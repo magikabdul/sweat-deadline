@@ -1,45 +1,262 @@
 # Garmin Connect integration
 
+Status: spike done (roadmap step 2, December 2026). Everything below marked **verified** was
+observed against the owner's real account; values in samples are anonymised and rounded.
+
 ## Two sources
 
 | Source | Access | Used for |
 |--------|--------|----------|
-| [Personal API](https://developer.garmin.com/gc-developer-program/personal/personal-faq/) (official) | API key created by the owner in Garmin Connect | activities and health data |
-| Garmin Connect web/mobile endpoints (unofficial) | login with e-mail, password and MFA code | challenges and their progress |
+| [Personal API](https://developer.garmin.com/gc-developer-program/personal/personal-faq/) (official) | API key created by the owner in Garmin Connect | optional: activities and daily summaries |
+| Garmin Connect mobile-app endpoints (unofficial) | tokens from a one-time login with e-mail, password and MFA code | challenges and their progress; activities |
 
-The owner accepted this split. Challenges are the core of the application and the official API does
-not document them; a user
-[reported 404](https://forums.garmin.com/developer/fit-sdk/f/discussion/448264/personal-api-request-for-read-only-badge-challenge-endpoints)
-for the challenge endpoints there in November 2026, without an answer from Garmin. The spike checks
-this again: if the official API serves challenges, the unofficial source is dropped.
+**The official API does not serve challenges** (verified from the documentation, December 2026).
+Its documented groups are daily summaries and stats (steps, stress, hydration), sleep, activities
+(list, details, FIT download), wellness, HRV, VO2 max, heart-rate zones, fitness age, weight,
+nutrition, weight goal, menstrual cycle and user settings
+([personal-api](https://developer.garmin.com/gc-developer-program/personal/personal-api/),
+[connect-personal-api-python](https://github.com/garmin/connect-personal-api-python)). There is
+no badge, badge-challenge, ad-hoc or virtual-challenge endpoint. A user
+[reported 404](https://forums.garmin.com/developer/connect-iq/i/bug-reports/personal-api-request-for-read-only-badge-challenge-endpoints)
+for `/badgechallenge-service/...` on `personal.connectapi.garmin.com` in November 2026; the
+request is marked "Acknowledged" with no answer. So the unofficial source is required.
 
 ## Personal API
 
-- The key is exchanged for an access token valid 24 hours; there are no refresh tokens, a new token
-  is requested with the key.
-- The key expires after at most one year, so the application has to warn before that date.
-- It is meant for personal use, not for applications with many users.
+- The key is exchanged for an access token valid 24 hours:
+  `POST https://personal.connectapi.garmin.com/personalapitoken-service/personal-api/personal-api-key/token`
+  with header `Authorization: ApiKey <key>`. No refresh tokens; a new token is requested with the key.
+- The key expires after 30, 90, 180 days or one year (chosen at creation); the application has to
+  warn before that date. Garmin also e-mails a reminder a week before.
+- Personal use only, not for applications with many users. No rate limits are documented.
+- **Not needed for the MVP:** everything the MVP needs, activities included, is readable with the
+  unofficial tokens (below). It becomes useful as a fallback for activities if Garmin blocks the
+  unofficial client. Creating a key is the owner's decision (open question below).
 
 ## Unofficial endpoints
 
-- Reference client: [python-garminconnect](https://github.com/cyberjunky/python-garminconnect),
-  which has methods for badge, ad-hoc and virtual challenges and supports MFA.
-- Garmin changed its login in March 2026 and broke older clients; login attempts can be rejected
-  with HTTP 429. Log in rarely and reuse the stored tokens.
+### Login (owner's computer only)
+
+The first login runs with [tools/garmin-login](../../tools/garmin-login/README.md), built on
+[python-garminconnect](https://github.com/cyberjunky/python-garminconnect) 0.3.22 (the `garth`
+library is deprecated since Garmin changed its login in March 2026). The login is a chain of
+SSO strategies that impersonate a browser's TLS fingerprint (`curl_cffi`), with deliberate pauses
+against Cloudflare, followed by the MFA step. This is why the login stays in Python on the owner's
+computer and is **not** ported to Java. Repeated logins are answered with HTTP 429/427.
+
+The login ends with the exchange of a CAS service ticket for DI OAuth2 tokens at
+`https://diauth.garmin.com/di-oauth2-service/oauth/token`. The tool stores only:
+
+```json
+{"di_token": "<JWT access token>", "di_refresh_token": "<opaque refresh token>", "di_client_id": "GARMIN_CONNECT_MOBILE_ANDROID_DI_2025Q2"}
+```
+
+### Tokens (verified)
+
+| Token | Format | Lifetime |
+|-------|--------|----------|
+| access (`di_token`) | JWT (RS-signed) with `iat`, `exp`, `client_id`, `scope`, `mfa`, ... | about 24 hours (`exp - iat`) |
+| refresh (`di_refresh_token`) | base64 of `{"refreshTokenValue": ..., "garminGuid": ...}`, no expiry claim | 30 days, rotated on each refresh (see [Refresh](#refresh)) |
+
+The access token is sent as `Authorization: Bearer <di_token>` to `https://connectapi.garmin.com`.
+
+### Refresh
+
+```
+POST https://diauth.garmin.com/di-oauth2-service/oauth/token
+Authorization: Basic base64("<di_client_id>:")
+Content-Type: application/x-www-form-urlencoded
+Accept: application/json
+
+grant_type=refresh_token&client_id=<di_client_id>&refresh_token=<di_refresh_token>
+```
+
+The response holds a new `access_token` and possibly a new `refresh_token`; when present, the new
+refresh token must replace the old one before anything else happens. Refresh is due when the
+access token is within ~15 minutes of `exp`, or after a 401.
+
+Verified with plain `java.net.http.HttpClient` (no TLS impersonation, `User-Agent` of our own):
+HTTP 200, and the new access token read challenges at once. The response (values redacted):
+
+```json
+{"access_token": "...", "token_type": "...", "refresh_token": "...", "scope": "...", "jti": "...",
+ "expires_in": 87529, "refresh_token_expires_in": 2591999}
+```
+
+- `expires_in` ~ 24 hours for the access token.
+- `refresh_token_expires_in` = **30 days**, and the refresh token is **rotated on every refresh**.
+  Presumably each refresh starts a new 30-day window (not verified over time): the application
+  must refresh at least every few days and must never lose the newest refresh token.
+- After a rotation the previous refresh token should be treated as dead. Two holders of the same
+  token chain (the owner's local file and the application) must not both refresh it.
+
+### Plain Java HTTP client (verified)
+
+Challenge reads work from `java.net.http.HttpClient` (JDK 21, default JSSE TLS, no impersonation):
+HTTP 200 both with the mobile-app headers the library sends (`User-Agent: GCM-Android-5.23`,
+`X-Garmin-User-Agent`, `X-Garmin-Client-Platform: Android`, ...) and with only `Authorization`
+and `Accept`. The library itself sends API reads through plain `requests`, and uses `curl_cffi`
+only for the SSO login and (when installed) the token endpoint. Send the mobile-app headers
+anyway, to look like the client the token was issued to.
+
+### Challenge endpoints (verified)
+
+All `GET` on `https://connectapi.garmin.com`, JSON arrays. `start` is 1-based for badge and
+virtual challenges and 0-based for ad-hoc ones.
+
+| Endpoint | Returns |
+|----------|---------|
+| `/badgechallenge-service/badgeChallenge/non-completed?start=1&limit=100` | **joined** Garmin challenges that have not ended: running and upcoming, earned or not |
+| `/badgechallenge-service/badgeChallenge/completed?start=1&limit=20` | joined challenges that **ended** (earned or not), oldest first |
+| `/badgechallenge-service/badgeChallenge/available?start=1&limit=100` | running challenges the owner **has not joined** (`userJoined: false`) |
+| `/badgechallenge-service/badgeChallenge/{uuid}` | one challenge, same fields as the lists |
+| `/badgechallenge-service/virtualChallenge/inProgress?start=1&limit=100` | joined virtual (expedition) challenges, no dates |
+| `/badgechallenge-service/virtualChallenge/available?start=1&limit=100` | virtual challenges not joined |
+| `/adhocchallenge-service/adHocChallenge/nonCompleted` | running ad-hoc (friend) challenges |
+| `/adhocchallenge-service/adHocChallenge/historical?start=0&limit=20` | ended ad-hoc challenges |
+| `/adhocchallenge-service/adHocChallenge/{uuid}` | one ad-hoc challenge with every player's progress |
+| `/badge-service/badge/attributes` | dictionaries: units, badge types, categories |
+
+**Joined vs available:** the endpoint decides it, and `userJoined` confirms it. Available entries
+have `badgeProgressValue: null`. The completed list is "ended", not "earned".
+
+### Badge challenge fields (verified)
+
+Sample (anonymised) from `non-completed`:
+
+```json
+{
+  "uuid": "00000000000000000000000000000001",
+  "badgeChallengeName": "December Step Month",
+  "badgeKey": "challenge_total_step_300k_2026_12",
+  "challengeCategoryId": 4,
+  "badgeChallengeStatusId": 2,
+  "startDate": "2026-12-01T00:00:00.0",
+  "endDate": "2026-12-31T23:59:59.0",
+  "badgeUnitId": 5,
+  "badgeTargetValue": 300000.0,
+  "badgeProgressValue": 75000.0,
+  "badgeEarnedDate": null,
+  "badgeTypeIds": [4, 6],
+  "badgePoints": 2,
+  "userJoined": true,
+  "joinDateLocal": null,
+  "joinable": true,
+  "premium": false
+}
+```
+
+| Field | Meaning |
+|-------|---------|
+| `uuid` | stable id of the challenge (also `badgeUuid`); `badgeId` is the numeric badge |
+| `badgeChallengeName` | English name, not localised |
+| `badgeKey` | machine key, e.g. `challenge_total_run_50miles_2026_12`; readable hint of sport and goal |
+| `startDate`, `endDate` | local dates without time zone, end at `23:59:59.0`; `null` for virtual challenges |
+| `badgeTargetValue` | goal in the unit of `badgeUnitId` |
+| `badgeProgressValue` | **current running total** for the owner; `null` when not joined |
+| `badgeEarnedDate` | local time the goal was reached; set while the challenge still runs |
+| `badgeUnitId` | see units below |
+| `badgeTypeIds` | `4` CUMULATIVE (progress towards a total), `1` ONE_TIME (single qualifying activity), `6` LIMITED_SINGLE; virtual challenges have only `4` |
+| `badgeChallengeStatusId` | observed: `1` upcoming, `2` running, `4` ended, `6` virtual (no dates) - inferred from data, not from a dictionary |
+| `challengeCategoryId` | observed: 1 running, 2 cycling, 3 swimming, 4 steps, 5 walking, 6 yoga, 7 strength, 9 any activity, 12 hiking (virtual), 13 climbing (virtual), 14 Connect features (photos, likes, podium) - inferred from names, no dictionary found |
+| `joinDateLocal` | always `null` in the observed data: the join date is not available |
+| `userJoined` | `true` in joined lists, `false` in available lists |
+
+Units (`/badge-service/badge/attributes`, values observed in the data):
+
+| `badgeUnitId` | Key | Value is in |
+|---------------|-----|-------------|
+| 0 | - | no measurable goal (ONE_TIME challenges: target and progress are `0.0`) |
+| 1 | `mi_km` | metres (distance) |
+| 2 | `ft_m` | metres (elevation, virtual climbs) |
+| 3 | `activities` | count of activities |
+| 4 | `days` | count of days |
+| 5 | `steps` | steps |
+| 7 | `seconds` | seconds of activity time |
+| 11 | `likes` | count |
+| 12 | `yd_m` | metres (swimming) |
+
+Units 6 (`mi`), 8 (`challenges`), 9 (`kilocalories`) and 10 (`weeks`) exist in the dictionary but
+were not seen; their scale is unverified.
+
+ONE_TIME challenges (for example "run 15 km in one go", "walk 3 miles on a weekend") have no
+progress: only `badgeEarnedDate` tells whether they are done.
+
+### Ad-hoc challenge fields (verified)
+
+Lists carry `uuid`, `adHocChallengeName` (localised, written by the creator), `startDate`,
+`endDate`, `socialChallengeStatusId` (`4` ended), `socialChallengeActivityTypeId` (observed `4`
+steps, `3` swimming), `userRanking`, `playerCount`, `ownerUserProfileId`. Only the detail endpoint
+has progress: `players[]` with `totalNumber`, **`todayNumber`**, `ranking`, `lastSyncTime` and the
+other players' names and avatars. There is no goal: ad-hoc challenges are a ranking. The owner had
+no running ad-hoc challenge during the spike, so `nonCompleted` was only seen empty.
+
+### Daily progress
+
+Badge and virtual challenges expose **only the current running total**; there is no daily
+breakdown and no history endpoint. Daily progress therefore comes from our own snapshots
+([../domain/challenges.md](../domain/challenges.md)). Ad-hoc challenges expose `todayNumber` as well.
+
+### Activities (verified)
+
+Progress can be explained from activities, read with the same tokens:
+
+- `GET /activitylist-service/activities/search/activities?startDate=YYYY-MM-DD&endDate=YYYY-MM-DD&start=0&limit=N`:
+  `activityId`, `activityName`, `activityType.typeKey` (`running`, `treadmill_running`,
+  `walking`, `strength_training`, `mobility`, ...), `startTimeLocal`, `distance` (m),
+  `duration` (s), `steps`, `calories`, and much more (96 fields). The duration of a strength
+  activity matched the progress gain of the strength challenge exactly.
+- The list can contain **duplicates** of one workout recorded by two sources (same start minute,
+  one without `steps`); deduplicate before summing.
+- `GET /usersummary-service/stats/steps/daily/{start}/{end}`: `calendarDate`, `totalSteps`,
+  `totalDistance` (m), `stepGoal` per day; explains step challenges.
+
+### Request budget
+
+One synchronisation: the profile check is not needed; `non-completed`, `available`,
+`virtualChallenge/inProgress`, `adHocChallenge/nonCompleted` (+ one detail per running ad-hoc
+challenge) and optionally one activity list and one steps range - about 5-7 requests, a few times
+a day. The spike used about 25 requests in total.
+
+## Rules for the integration
+
 - Garmin can change or block these endpoints at any time; the integration must fail loudly
   (log, UI banner, e-mail note) instead of silently reporting zero progress.
 - Requests are kept to a minimum: one synchronisation a few times a day, no polling loops.
-- The first login is done with a small command-line tool on the owner's computer: it asks for the
-  e-mail, password and MFA code and receives tokens. Only the tokens reach the application, which
-  stores them encrypted and refreshes them. The password never leaves the owner's computer except
-  to Garmin.
+- The password never leaves the owner's computer except to Garmin. Only tokens reach the
+  application, which stores them encrypted and refreshes them itself.
+- Never log tokens, the token endpoint's response body, or the challenge payloads at INFO level.
 
-## Data to read
+## Recommendation for the Java integration
 
-To be filled in by the spike: endpoints, request/response samples and field meanings for
-joined challenges, their goals, dates and per-user progress.
+Implement the integration in Java with Spring `WebClient`; no Python at run time.
+
+1. **Login stays outside the application.** The owner runs `tools/garmin-login` (MFA) when there
+   are no valid tokens; the application never sees the password.
+2. **Hand-over once.** The token file is passed to the application once through the secret
+   `GARMIN_BOOTSTRAP_TOKENS`, used only when the database holds no tokens yet. From then on the
+   application owns the token chain; the owner deletes the local file or uses `--force` next time
+   (a new login starts a new, independent chain).
+3. **Storage.** Tokens live in one database row, encrypted with AES-GCM using the key from the
+   secret `GARMIN_TOKEN_ENCRYPTION_KEY`, with the access token's `exp` and the refresh token's
+   expiry (now + `refresh_token_expires_in`) stored in clear for scheduling and alerts.
+4. **Refresh.** Before each synchronisation, when the access token expires within 15 minutes, and
+   once after a 401: POST to the token endpoint, then persist the rotated pair **before** using
+   it. Serialise refreshes (one in flight). A scheduled refresh at least daily keeps the 30-day
+   window open even when synchronisation is paused.
+5. **Reads.** `GET` the endpoints above with `Authorization: Bearer` and the mobile-app headers;
+   map `badgeUnitId`, keep raw ids and unknown values.
+6. **Failure.** A refused refresh (400/401) or 403/429 on reads marks the integration broken:
+   log, UI banner, note in the morning e-mail asking the owner to run the login tool again. No
+   retry loops against Garmin.
 
 ## Open questions
 
-- Token lifetime and whether a plain Java HTTP client can refresh tokens and read challenges.
-- Which endpoints expose daily progress versus only the current total.
+- Personal API key: create one as a fallback source of activities? Owner's decision; not needed
+  for the MVP.
+- Whether each refresh really extends the 30-day refresh window (observed once, not over time).
+  The application has to alert the owner when a refresh fails, so the login tool can be run again.
+- `badgeChallengeStatusId` and `challengeCategoryId` have no dictionary; the meanings above are
+  inferred. The model must store the raw ids and treat unknown values gracefully.
+- Running ad-hoc challenges were not observed (only ended ones).
+- Scale of units 6, 8, 9, 10 is unverified.

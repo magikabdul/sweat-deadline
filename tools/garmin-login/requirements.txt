@@ -1,0 +1,6 @@
+# Pinned for reproducible logins; update deliberately and re-test the login.
+garminconnect==0.3.22
+curl_cffi==0.17.1
+requests==2.34.2
+ua-generator==2.1.10
+tzdata==2026.6

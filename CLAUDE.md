@@ -45,6 +45,8 @@ no SMTP, Flyway disabled.
   (`status` today; `garmin`, `challenge`, `report` planned).
 - `src/main/resources/db/migration/` - Flyway migrations `V<n>__<description>.sql`.
 - `frontend/` - React UI.
+- `tools/garmin-login/` - Python login tool run by the owner on their computer (Garmin MFA login,
+  writes tokens outside the repository); not part of the build.
 - `.github/workflows/` - `CI.yml`, `sonar.yml`, `release.yml`.
 - `k8s/` - Kubernetes manifests; `secret.template.yaml` is the only place that defines the secrets.
 - `docs/` - domain documentation, index below.
@@ -63,5 +65,5 @@ Read only the file for the domain you are working on.
 | Frontend                                | [docs/frontend/overview.md](docs/frontend/overview.md)      |
 | CI/CD, Sonar, Docker Hub, secrets       | [docs/deployment/ci-cd.md](docs/deployment/ci-cd.md)        |
 | Kubernetes, database, domain            | [docs/deployment/kubernetes.md](docs/deployment/kubernetes.md) |
-| Secrets: template and rules             | [docs/deployment/secrets.md](docs/deployment/secrets.md)    |
+| Credentials: template and rules         | [docs/deployment/credentials.md](docs/deployment/credentials.md) |
 | Roadmap and open questions              | [docs/roadmap.md](docs/roadmap.md)                          |

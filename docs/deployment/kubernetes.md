@@ -13,7 +13,7 @@ by hand with `kubectl apply`. The Deployment, Service and Ingress are added in r
   filesystem with `/tmp` mounted, `automountServiceAccountToken: false`.
 - Metrics: the cluster Prometheus already scrapes `krisoo`; a pod opts in with the
   `prometheus.io/scrape`, `prometheus.io/port: "8081"` and `prometheus.io/path` annotations.
-- Credentials: [secrets.md](secrets.md).
+- Credentials: [credentials.md](credentials.md).
 
 ## Domain and access
 

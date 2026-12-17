@@ -98,7 +98,7 @@ workflow when a GitHub release is created: `magikabdul/sweat-deadline:<tag>` and
 
 The application is designed for a private home cluster and has no login of its own, so do not
 expose it to the internet. Manifests live in `k8s/`; credentials are applied from a file that is never
-committed - see [docs/deployment/secrets.md](docs/deployment/secrets.md).
+committed - see [docs/deployment/credentials.md](docs/deployment/credentials.md).
 
 # Documentation
 
