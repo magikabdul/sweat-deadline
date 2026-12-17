@@ -1,0 +1,35 @@
+spring:
+  application:
+    name: sweat-deadline
+  r2dbc:
+    url: r2dbc:postgresql://${DATABASE_HOST:localhost}:${DATABASE_PORT:5432}/${DATABASE_NAME:sweat-deadline}?sslMode=${DATABASE_SSL_MODE:prefer}
+    username: ${DATABASE_USERNAME:sweat-deadline}
+    password: ${DATABASE_PASSWORD:}
+  flyway:
+    url: jdbc:postgresql://${DATABASE_HOST:localhost}:${DATABASE_PORT:5432}/${DATABASE_NAME:sweat-deadline}?sslmode=${DATABASE_SSL_MODE:prefer}
+    user: ${DATABASE_USERNAME:sweat-deadline}
+    password: ${DATABASE_PASSWORD:}
+  mail:
+    host: ${MAIL_HOST:}
+    port: ${MAIL_PORT:465}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    protocol: smtps
+
+sweat-deadline:
+  version: '@project.version@'
+
+server:
+  port: 8080
+
+management:
+  server:
+    port: 8081
+  endpoints:
+    web:
+      exposure:
+        include: health, info, prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true

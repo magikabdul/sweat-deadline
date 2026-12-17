@@ -1,0 +1,67 @@
+# sweat-deadline
+
+Full-stack application that tracks the Garmin Connect challenges of its owner, stores a daily
+snapshot of their progress and sends a morning e-mail (7:00, Europe/Warsaw) with yesterday's
+progress and a plan for today. Single deployable: Spring Boot backend serving the React UI.
+
+## Working rules
+
+- Code, comments, commit messages and all documentation are in **English**. Conversation with
+  the owner is in **Polish**.
+- Never guess facts about the owner's environment (cluster, database host, mail server, Garmin
+  account). Ask, and record the answer in the matching `docs/` file.
+- Keep documentation current in the same change as the code. Each `docs/` file covers one
+  domain; add a new file rather than growing one file past its domain.
+- Every new secret goes into `k8s/secret.template.yaml` in the same change, with a placeholder and
+  a note where its value comes from. Never read `k8s/secret.yaml` and never ask for its values.
+- The repository is **public**: no e-mail addresses, IP addresses, hosting or account details of the
+  owner anywhere in it, including commit messages and pull requests.
+- A step the owner has to run by hand is given as one complete, paste-ready command.
+- `main` is protected: work on `feature/**` branches, merge by squash through a pull request.
+
+## Stack
+
+Java 21, Spring Boot 4.2.0, WebFlux (Project Reactor), R2DBC + PostgreSQL, Flyway (JDBC only for
+migrations), Spring Mail, Lombok. Frontend: React 19 + TypeScript + Vite 8 in `frontend/`, built
+by `frontend-maven-plugin` into `target/classes/static`. Maven, single module.
+
+## Commands
+
+| Task                        | Command                                    |
+|-----------------------------|--------------------------------------------|
+| Full build with tests       | `mvn package`                              |
+| Backend tests only          | `mvn test -Dskip.npm -Dskip.installnodenpm` |
+| Run the jar                 | `java -jar target/sweat-deadline-*.jar`    |
+| UI dev server (proxy /api)  | `cd frontend && npm run dev`               |
+| UI tests with coverage      | `cd frontend && npm test`                  |
+| UI lint                     | `cd frontend && npm run lint`              |
+
+Tests run with the `test` profile (`src/test/resources/application-test.yml`): no PostgreSQL,
+no SMTP, Flyway disabled.
+
+## Layout
+
+- `src/main/java/cloud/cholewa/sweatdeadline/` - backend, one package per domain
+  (`status` today; `garmin`, `challenge`, `report` planned).
+- `src/main/resources/db/migration/` - Flyway migrations `V<n>__<description>.sql`.
+- `frontend/` - React UI.
+- `.github/workflows/` - `CI.yml`, `sonar.yml`, `release.yml`.
+- `k8s/` - Kubernetes manifests; `secret.template.yaml` is the only place that defines the secrets.
+- `docs/` - domain documentation, index below.
+
+## Documentation index
+
+Read only the file for the domain you are working on.
+
+| Topic                                   | File                                                        |
+|-----------------------------------------|-------------------------------------------------------------|
+| Architecture, modules, data flow        | [docs/architecture/overview.md](docs/architecture/overview.md) |
+| Garmin Connect access, MFA, tokens      | [docs/garmin/integration.md](docs/garmin/integration.md)    |
+| Challenge model and daily snapshots     | [docs/domain/challenges.md](docs/domain/challenges.md)      |
+| Morning e-mail report                   | [docs/reports/morning-email.md](docs/reports/morning-email.md) |
+| REST API                                | [docs/api/rest.md](docs/api/rest.md)                        |
+| Frontend                                | [docs/frontend/overview.md](docs/frontend/overview.md)      |
+| CI/CD, Sonar, Docker Hub, secrets       | [docs/deployment/ci-cd.md](docs/deployment/ci-cd.md)        |
+| Kubernetes, database, domain            | [docs/deployment/kubernetes.md](docs/deployment/kubernetes.md) |
+| Secrets: template and rules             | [docs/deployment/secrets.md](docs/deployment/secrets.md)    |
+| Roadmap and open questions              | [docs/roadmap.md](docs/roadmap.md)                          |
