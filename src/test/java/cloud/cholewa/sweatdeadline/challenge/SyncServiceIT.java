@@ -20,6 +20,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import cloud.cholewa.sweatdeadline.garmin.GarminConnection;
 import cloud.cholewa.sweatdeadline.garmin.GarminTokenService;
 import cloud.cholewa.sweatdeadline.support.GarminSamples;
+import cloud.cholewa.sweatdeadline.support.GarminStub;
 import cloud.cholewa.sweatdeadline.support.IntegrationTest;
 import java.time.Duration;
 import java.time.Instant;
@@ -139,7 +140,7 @@ class SyncServiceIT extends IntegrationTest {
         SyncRun result = synchronise();
 
         assertThat(result.getStatus()).isEqualTo(SyncStatus.OK);
-        assertThat(GARMIN.requests(COMPLETED)).extracting(r -> r.query())
+        assertThat(GARMIN.requests(COMPLETED)).extracting(GarminStub.Request::query)
             .containsExactly("start=1&limit=2", "start=3&limit=2");
         Challenge steps = challenge(ChallengeSource.BADGE, STEPS_UUID);
         assertThat(steps.getState()).isEqualTo(ChallengeState.ENDED);
@@ -369,7 +370,7 @@ class SyncServiceIT extends IntegrationTest {
 
         assertThat(result.getStatus()).isEqualTo(SyncStatus.OK);
         assertThat(GARMIN.requests(TOKEN)).hasSize(2);
-        assertThat(GARMIN.requests(NON_COMPLETED)).extracting(r -> r.authorization())
+        assertThat(GARMIN.requests(NON_COMPLETED)).extracting(GarminStub.Request::authorization)
             .containsExactly("Bearer " + ACCESS_1, "Bearer " + ACCESS_1, "Bearer " + access2);
         assertThat(GARMIN.requests(TOKEN).getLast().body()).contains("refresh_token=cmVmcmVzaC0x");
     }
@@ -422,10 +423,10 @@ class SyncServiceIT extends IntegrationTest {
         slow.subscribe();
         waitUntilRunning();
 
-        assertThatThrownBy(() -> sync.synchronise(SyncTrigger.SCHEDULED).block())
-            .isInstanceOf(SyncRejectedException.class);
-        assertThatThrownBy(() -> sync.start(SyncTrigger.MANUAL).block())
-            .isInstanceOf(SyncRejectedException.class);
+        Mono<SyncRun> second = sync.synchronise(SyncTrigger.SCHEDULED);
+        Mono<SyncRun> manual = sync.start(SyncTrigger.MANUAL);
+        assertThatThrownBy(second::block).isInstanceOf(SyncRejectedException.class);
+        assertThatThrownBy(manual::block).isInstanceOf(SyncRejectedException.class);
         assertThat(slow.block().getStatus()).isEqualTo(SyncStatus.OK);
         assertThat(sync.isRunning()).isFalse();
     }

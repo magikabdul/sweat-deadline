@@ -45,6 +45,11 @@
 		<sonar.test.inclusions>src/test/**/*,frontend/src/**/*.test.tsx</sonar.test.inclusions>
 		<sonar.javascript.lcov.reportPaths>frontend/coverage/lcov.info</sonar.javascript.lcov.reportPaths>
 		<sonar.exclusions>frontend/src/**/*.test.tsx,**/model/**/*,frontend/node_modules/**/*,frontend/node/**/*</sonar.exclusions>
+		<!-- Sonar reads *.sql as Oracle PL/SQL; the Flyway migrations are PostgreSQL, so its PL/SQL rules
+		     (e.g. VARCHAR2 instead of VARCHAR) do not apply to them -->
+		<sonar.issue.ignore.multicriteria>postgres</sonar.issue.ignore.multicriteria>
+		<sonar.issue.ignore.multicriteria.postgres.ruleKey>plsql:*</sonar.issue.ignore.multicriteria.postgres.ruleKey>
+		<sonar.issue.ignore.multicriteria.postgres.resourceKey>src/main/resources/db/migration/**</sonar.issue.ignore.multicriteria.postgres.resourceKey>
 
 		<!--  frontend build-->
 		<node.version>v26.15.0</node.version>

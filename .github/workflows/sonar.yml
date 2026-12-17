@@ -9,11 +9,9 @@ jobs:
   build:
     name: Build and analyze
     runs-on: ubuntu-latest
-    # the default GITHUB_TOKEN is read-only; the last step comments on the PR when the gate fails
+    # the SonarQube Cloud GitHub App decorates pull requests with the gate status; the job only reads
     permissions:
       contents: read
-      pull-requests: write
-      issues: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -51,14 +49,3 @@ jobs:
         with:
           scanMetadataReportFile: target/sonar/report-task.txt
 
-      - name: Comment PR with SonarQube results
-        if: github.event_name == 'pull_request' && steps.sonar.outcome == 'failure'
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-        with:
-          script: |
-            github.rest.issues.createComment({
-              issue_number: context.issue.number,
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              body: '⚠️ **SonarQube Quality Gate failed**\n\nCheck the details in [SonarCloud](https://sonarcloud.io/project/configuration/GitHubActions?id=magikabdul_sweat-deadline)'
-            })

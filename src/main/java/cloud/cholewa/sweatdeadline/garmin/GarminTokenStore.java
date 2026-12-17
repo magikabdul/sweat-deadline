@@ -44,16 +44,18 @@ public class GarminTokenStore {
 
         @Override
         public boolean equals(Object other) {
-            return other instanceof Row row
-                && Arrays.equals(payload, row.payload)
-                && Objects.equals(accessExpiresAt, row.accessExpiresAt)
-                && Objects.equals(refreshExpiresAt, row.refreshExpiresAt)
-                && Objects.equals(refreshedAt, row.refreshedAt)
-                && origin == row.origin
-                && Objects.equals(bootstrapFingerprint, row.bootstrapFingerprint)
-                && loginRequired == row.loginRequired
-                && Objects.equals(loginRequiredReason, row.loginRequiredReason)
-                && Objects.equals(updatedAt, row.updatedAt);
+            return other instanceof Row(var otherPayload, var otherAccessExpiresAt, var otherRefreshExpiresAt,
+                                        var otherRefreshedAt, var otherOrigin, var otherFingerprint,
+                                        var otherLoginRequired, var otherReason, var otherUpdatedAt)
+                && Arrays.equals(payload, otherPayload)
+                && Objects.equals(accessExpiresAt, otherAccessExpiresAt)
+                && Objects.equals(refreshExpiresAt, otherRefreshExpiresAt)
+                && Objects.equals(refreshedAt, otherRefreshedAt)
+                && origin == otherOrigin
+                && Objects.equals(bootstrapFingerprint, otherFingerprint)
+                && loginRequired == otherLoginRequired
+                && Objects.equals(loginRequiredReason, otherReason)
+                && Objects.equals(updatedAt, otherUpdatedAt);
         }
 
         @Override

@@ -241,7 +241,7 @@ class GarminTokenServiceIT extends IntegrationTest {
     }
 
     private GarminProperties properties(String bootstrap, String key) {
-        return new GarminProperties(properties.apiBaseUrl(), properties.authBaseUrl(), properties.userAgent(), bootstrap, key,
+        return new GarminProperties(properties.apiBaseUrl(), properties.authBaseUrl(), properties.tokenPath(), properties.userAgent(), bootstrap, key,
             properties.refreshMargin(), properties.refreshMaxAge(), properties.timeout(), properties.completedPageSize(),
             properties.completedMaxPages());
     }

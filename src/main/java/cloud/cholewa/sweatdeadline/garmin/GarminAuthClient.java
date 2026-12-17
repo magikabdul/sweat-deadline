@@ -19,7 +19,6 @@ import reactor.core.publisher.Mono;
 @Component
 public class GarminAuthClient {
 
-    static final String TOKEN_PATH = "/di-oauth2-service/oauth/token";
     private static final String CALL = "Garmin token refresh";
 
     private final WebClient client;
@@ -53,7 +52,7 @@ public class GarminAuthClient {
     public Mono<TokenResponse> refresh(String clientId, String refreshToken) {
         String basic = Base64.getEncoder().encodeToString((clientId + ":").getBytes(StandardCharsets.UTF_8));
         return client.post()
-            .uri(TOKEN_PATH)
+            .uri(properties.tokenPath())
             .header(HttpHeaders.AUTHORIZATION, "Basic " + basic)
             .contentType(MediaType.APPLICATION_FORM_URLENCODED)
             .body(BodyInserters.fromFormData("grant_type", "refresh_token")

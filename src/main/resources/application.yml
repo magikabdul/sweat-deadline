@@ -23,6 +23,7 @@ sweat-deadline:
   garmin:
     api-base-url: https://connectapi.garmin.com
     auth-base-url: https://diauth.garmin.com
+    token-path: /di-oauth2-service/oauth/token
     # secrets, see docs/deployment/credentials.md; without them the application starts and reports Garmin as not set up
     bootstrap-tokens: ${GARMIN_BOOTSTRAP_TOKENS:}
     token-encryption-key: ${GARMIN_TOKEN_ENCRYPTION_KEY:}

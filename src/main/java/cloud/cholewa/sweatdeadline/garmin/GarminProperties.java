@@ -10,6 +10,7 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  *
  * @param apiBaseUrl          base URL of the challenge endpoints
  * @param authBaseUrl         base URL of the token endpoint
+ * @param tokenPath           path of the token endpoint (OAuth2 refresh) under {@code authBaseUrl}
  * @param userAgent           {@code User-Agent} sent with every request, the mobile app's one
  * @param bootstrapTokens     the token file of tools/garmin-login, used only while the database has no usable tokens
  * @param tokenEncryptionKey  base64 of 32 random bytes, the AES-GCM key of the stored tokens
@@ -23,6 +24,7 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 public record GarminProperties(
     @DefaultValue("https://connectapi.garmin.com") String apiBaseUrl,
     @DefaultValue("https://diauth.garmin.com") String authBaseUrl,
+    @DefaultValue("/di-oauth2-service/oauth/token") String tokenPath,
     @DefaultValue("GCM-Android-5.23") String userAgent,
     String bootstrapTokens,
     String tokenEncryptionKey,

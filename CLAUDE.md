@@ -32,6 +32,10 @@ progress and a plan for today. Single deployable: Spring Boot backend serving th
 - No magic numbers where the framework or the JDK has a constant: `HttpStatus.FORBIDDEN`,
   `HttpStatus.TOO_MANY_REQUESTS`, `HttpHeaders.RETRY_AFTER`, `MediaType.APPLICATION_JSON`, not
   `403`, `429` or string literals.
+- Sonar stays clean: a change leaves no open Sonar issue, minor ones and tests included, not only a
+  passing quality gate. Fix the code; a rule that does not fit this project (such as the Oracle
+  PL/SQL rules on the PostgreSQL migrations) is switched off in `pom.xml` with a comment why,
+  never left open or marked in the Sonar UI.
 
 ## Stack
 

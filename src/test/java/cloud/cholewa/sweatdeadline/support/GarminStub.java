@@ -14,6 +14,11 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 
 /**
  * A stubbed Garmin Connect (API and token endpoint) on a local port; no call ever reaches the real Garmin.
@@ -26,6 +31,9 @@ public final class GarminStub {
 
     public record Response(int status, String body, Duration delay) {
     }
+
+    private static final ScheduledExecutorService DELAYED =
+        Executors.newSingleThreadScheduledExecutor(Thread.ofPlatform().daemon().name("garmin-stub-delay").factory());
 
     private final HttpServer server;
     private final Map<String, Deque<Response>> queued = new HashMap<>();
@@ -85,22 +93,30 @@ public final class GarminStub {
         Response response;
         synchronized (this) {
             requests.add(new Request(exchange.getRequestMethod(), path, exchange.getRequestURI().getQuery(),
-                exchange.getRequestHeaders().getFirst("Authorization"), body));
+                exchange.getRequestHeaders().getFirst(HttpHeaders.AUTHORIZATION), body));
             Deque<Response> queue = queued.get(path);
             response = queue != null && !queue.isEmpty() ? queue.poll() : defaults.get(path);
         }
-        if (response == null) {
-            response = new Response(404, "{}", Duration.ZERO);
+        Response chosen = response != null ? response : new Response(HttpStatus.NOT_FOUND.value(), "{}", Duration.ZERO);
+        if (chosen.delay().isZero()) {
+            send(exchange, chosen);
+            return;
         }
-        if (!response.delay().isZero()) {
-            try {
-                Thread.sleep(response.delay().toMillis());
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-            }
+        // a slow Garmin: answered later from another thread, the handler thread is not blocked
+        DELAYED.schedule(() -> sendQuietly(exchange, chosen), chosen.delay().toMillis(), TimeUnit.MILLISECONDS);
+    }
+
+    private static void sendQuietly(HttpExchange exchange, Response response) {
+        try {
+            send(exchange, response);
+        } catch (IOException e) {
+            exchange.close();
         }
+    }
+
+    private static void send(HttpExchange exchange, Response response) throws IOException {
         byte[] bytes = response.body().getBytes(StandardCharsets.UTF_8);
-        exchange.getResponseHeaders().add("Content-Type", "application/json");
+        exchange.getResponseHeaders().add(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE);
         exchange.sendResponseHeaders(response.status(), bytes.length == 0 ? -1 : bytes.length);
         try (OutputStream out = exchange.getResponseBody()) {
             out.write(bytes);

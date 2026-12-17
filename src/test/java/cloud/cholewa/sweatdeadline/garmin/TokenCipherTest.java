@@ -56,7 +56,7 @@ class TokenCipherTest {
     }
 
     static GarminProperties properties(String bootstrap, String key) {
-        return new GarminProperties("http://api", "http://auth", "GCM-Android-5.23", bootstrap, key, Duration.ofMinutes(15),
+        return new GarminProperties("http://api", "http://auth", "/token", "GCM-Android-5.23", bootstrap, key, Duration.ofMinutes(15),
             Duration.ofHours(20), Duration.ofSeconds(30), 100, 10);
     }
 }
