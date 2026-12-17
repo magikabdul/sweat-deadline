@@ -9,7 +9,7 @@ challenge's `unit` (metres, seconds, steps, counts); the UI converts them for di
 | Method | Path | Response | Notes |
 |--------|------|----------|-------|
 | GET | `/api/status` | `{"application": "...", "version": "..."}` | used by the UI |
-| GET | `/api/challenges` | `ChallengeView[]` | upcoming and running challenges, most at risk first |
+| GET | `/api/challenges` | `ChallengeView[]` | upcoming and running challenges, most at risk first; one past its end date drops out at once, before the next synchronisation |
 | GET | `/api/challenges?month=2026-12` | `ChallengeView[]` | every challenge overlapping the month, ended and left ones included, by start date; 400 for a bad month |
 | GET | `/api/challenges/{id}` | `ChallengeView` | 404 when unknown |
 | GET | `/api/challenges/{id}/history` | `{challenge: ChallengeView, days: DayProgress[]}` | one entry per day from the first reading to today or the end date; 404 when unknown |

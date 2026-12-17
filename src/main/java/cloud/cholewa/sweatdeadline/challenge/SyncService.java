@@ -200,7 +200,7 @@ public class SyncService {
                 Map<String, Challenge> known = tuple.getT2().stream()
                     .collect(Collectors.toMap(c -> key(c.getSource(), c.getGarminUuid()), Function.identity()));
                 List<Challenge> vanished = vanished(succeeded, known.values());
-                return resolveVanished(vanished, today).flatMap(resolution -> transaction.transactional(
+                return resolveVanished(vanished).flatMap(resolution -> transaction.transactional(
                         write(run, succeeded, known, firstImport, vanished, resolution, now, today))
                     .flatMap(counts -> {
                         boolean complete = succeeded.size() == reads.size() && resolution.failure() == null;
@@ -237,7 +237,7 @@ public class SyncService {
      * Finds the final value of challenges gone from their joined list: in the list of ended challenges first, then
      * (badge challenges) one by one. A failed read leaves them unresolved, i.e. unchanged.
      */
-    private Mono<Resolution> resolveVanished(List<Challenge> vanished, LocalDate today) {
+    private Mono<Resolution> resolveVanished(List<Challenge> vanished) {
         if (vanished.isEmpty()) {
             return Mono.just(new Resolution(Map.of(), Map.of(), null));
         }
@@ -310,14 +310,19 @@ public class SyncService {
      */
     private Mono<Integer> upsertListed(SyncRun run, ChallengeSource source, GarminChallenge item, Challenge existing,
                                        boolean firstImport, Instant now, LocalDate today) {
+        // challenges found by the first import were joined at an unknown time
+        Instant joinedSeenAt = firstImport ? null : now;
         Challenge.ChallengeBuilder builder = existing != null
             ? existing.toBuilder()
-            : Challenge.builder().source(source).garminUuid(item.uuid()).firstSeenAt(now).joinedSeenAt(firstImport ? null : now);
+            : Challenge.builder().source(source).garminUuid(item.uuid()).firstSeenAt(now).joinedSeenAt(joinedSeenAt);
         LocalDateTime earnedAt = ChallengeMapper.dateTime(item.badgeEarnedDate());
+        if (earnedAt == null && existing != null) {
+            earnedAt = existing.getEarnedAt();
+        }
         Challenge challenge = ChallengeMapper.describe(builder, item)
             .state(ChallengeState.ACTIVE)
             .lastSeenAt(now)
-            .earnedAt(earnedAt != null ? earnedAt : existing != null ? existing.getEarnedAt() : null)
+            .earnedAt(earnedAt)
             .closedAt(null)
             .finalSource(null)
             .build();

@@ -26,6 +26,8 @@ public class GarminChallengeClient {
     static final String COMPLETED = "/badgechallenge-service/badgeChallenge/completed";
     static final String BADGE_CHALLENGE = "/badgechallenge-service/badgeChallenge/{uuid}";
     static final String VIRTUAL_IN_PROGRESS = "/badgechallenge-service/virtualChallenge/inProgress";
+    private static final String START = "start";
+    private static final String LIMIT = "limit";
     private static final int JOINED_LIMIT = 100;
     private static final ParameterizedTypeReference<List<GarminChallenge>> LIST = new ParameterizedTypeReference<>() {
     };
@@ -45,7 +47,7 @@ public class GarminChallengeClient {
      */
     public Mono<List<GarminChallenge>> joinedBadgeChallenges() {
         return getList("Garmin joined badge challenges", uri -> uri.path(NON_COMPLETED)
-            .queryParam("start", 1).queryParam("limit", JOINED_LIMIT).build());
+            .queryParam(START, 1).queryParam(LIMIT, JOINED_LIMIT).build());
     }
 
     /**
@@ -53,7 +55,7 @@ public class GarminChallengeClient {
      */
     public Mono<List<GarminChallenge>> joinedVirtualChallenges() {
         return getList("Garmin joined virtual challenges", uri -> uri.path(VIRTUAL_IN_PROGRESS)
-            .queryParam("start", 1).queryParam("limit", JOINED_LIMIT).build());
+            .queryParam(START, 1).queryParam(LIMIT, JOINED_LIMIT).build());
     }
 
     /**
@@ -62,7 +64,7 @@ public class GarminChallengeClient {
      */
     public Mono<List<GarminChallenge>> completedBadgeChallenges(int start) {
         return getList("Garmin ended badge challenges", uri -> uri.path(COMPLETED)
-            .queryParam("start", start).queryParam("limit", properties.completedPageSize()).build());
+            .queryParam(START, start).queryParam(LIMIT, properties.completedPageSize()).build());
     }
 
     /**
@@ -74,7 +76,9 @@ public class GarminChallengeClient {
     }
 
     private Mono<List<GarminChallenge>> getList(String call, Function<UriBuilder, URI> uri) {
-        return get(call, uri, LIST).defaultIfEmpty(List.of());
+        // only an explicit [] is an empty list: a missing body must not make every stored challenge look gone
+        return get(call, uri, LIST).switchIfEmpty(Mono.error(() -> new GarminException(GarminFailure.BAD_RESPONSE,
+            call + " answered without a body")));
     }
 
     private <T> Mono<T> get(String call, Function<UriBuilder, URI> uri, ParameterizedTypeReference<T> type) {

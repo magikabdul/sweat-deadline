@@ -47,13 +47,16 @@ public class ChallengeQueryService {
 
     /**
      * Joined challenges that are upcoming or running, most at risk first: running ones by pace ratio, then the
-     * others by end date.
+     * others by end date. A challenge past its end date is left out even while it is still stored as active, until
+     * the next synchronisation settles its final value.
      */
     public Mono<List<ChallengeView>> current() {
         LocalDate today = today();
         return challenges.findByState(ChallengeState.ACTIVE).collectList()
             .flatMap(list -> views(list, today))
-            .map(views -> views.stream().sorted(RISK_ORDER).toList());
+            .map(views -> views.stream()
+                .filter(view -> view.phase() != ChallengePhase.ENDED)
+                .sorted(RISK_ORDER).toList());
     }
 
     /**

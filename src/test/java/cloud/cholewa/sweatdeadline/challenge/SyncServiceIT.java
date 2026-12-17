@@ -470,6 +470,37 @@ class SyncServiceIT extends IntegrationTest {
         assertThat(runs.findFirstByOrderByStartedAtDesc().block().getErrorCode()).isEqualTo("INTERRUPTED");
     }
 
+    @Test
+    void aListAnsweredWithoutABodyLeavesTheChallengesUntouched() {
+        GARMIN.respond(NON_COMPLETED, 200, list(steps("75000.0", null), run("20000.0", null)));
+        synchronise();
+        at(2026, 12, 10, 23, 45);
+        GARMIN.respond(NON_COMPLETED, 200, "");
+
+        SyncRun result = synchronise();
+
+        assertThat(result.getBadgeStatus()).isEqualTo(SourceStatus.FAILED);
+        assertThat(challenge(ChallengeSource.BADGE, STEPS_UUID).getState()).isEqualTo(ChallengeState.ACTIVE);
+        assertThat(challenge(ChallengeSource.BADGE, RUN_UUID).getState()).isEqualTo(ChallengeState.ACTIVE);
+        assertThat(GARMIN.requests(COMPLETED)).isEmpty();
+    }
+
+    @Test
+    void aChallengePastItsEndDateLeavesTheCurrentListBeforeTheNextSync() {
+        GARMIN.respond(NON_COMPLETED, 200, list(steps("75000.0", null), oneTime(null)));
+        synchronise();
+        at(2026, 12, 14, 0, 30);
+
+        List<ChallengeView> current = queries.current().block();
+        List<ChallengeView> month = queries.month(java.time.YearMonth.of(2026, 12)).block();
+
+        Challenge oneTime = challenge(ChallengeSource.BADGE, ONE_TIME_UUID);
+        assertThat(oneTime.getState()).isEqualTo(ChallengeState.ACTIVE);
+        assertThat(current).extracting(ChallengeView::id).doesNotContain(oneTime.getId());
+        assertThat(current).extracting(ChallengeView::id).contains(challenge(ChallengeSource.BADGE, STEPS_UUID).getId());
+        assertThat(month).extracting(ChallengeView::id).contains(oneTime.getId());
+    }
+
     private SyncRun synchronise() {
         return sync.synchronise(SyncTrigger.SCHEDULED).block();
     }

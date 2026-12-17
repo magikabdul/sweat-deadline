@@ -81,6 +81,10 @@ No snapshot is stored for a challenge that has not started yet (progress is 0 by
 `error` (short text, never a token or a payload), `challenges`, `snapshots`. A run left `RUNNING`
 by a stopped application is closed as `FAILED`/`INTERRUPTED` at the next start.
 
+A list read counts only with a JSON array: a successful answer without a body is
+`BAD_RESPONSE` (the source `FAILED`), never an empty list, so stored challenges are not taken
+for gone.
+
 **garmin_token** - see [../garmin/integration.md](../garmin/integration.md#token-storage-and-refresh-implemented).
 
 ## Synchronisation

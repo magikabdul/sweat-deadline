@@ -3,12 +3,13 @@ package cloud.cholewa.sweatdeadline.garmin;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import cloud.cholewa.sweatdeadline.support.TestKeys;
 import java.time.Duration;
 import org.junit.jupiter.api.Test;
 
 class TokenCipherTest {
 
-    private static final String KEY = "dGVzdC1rZXktdGVzdC1rZXktdGVzdC1rZXktMDAwMDA=";
+    private static final String KEY = TestKeys.ENCRYPTION_KEY;
 
     @Test
     void encryptsWithAFreshNonceAndDecrypts() {

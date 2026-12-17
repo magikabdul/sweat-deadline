@@ -271,7 +271,10 @@ Package `garmin`: `GarminChallengeClient` (reads), `GarminAuthClient` (token end
   tools/garmin-login) is imported on first use. A SHA-256 fingerprint of its refresh token is
   stored, so the same file is never imported twice. When the stored chain needs a new login and
   the variable holds a **different** file (the owner logged in again and updated the Secret), the
-  new file replaces the chain; the old file does not revive a refused chain.
+  new file replaces the chain; the old file does not revive a refused chain. Both writes are
+  conditional on the row they were decided on (an insert only while there is no row, a
+  replacement only while the payload is still the one read), so a caller that read the table
+  earlier can never overwrite a chain that another caller imported or refreshed meanwhile.
 - **Storage.** One row: `payload` = 12-byte nonce + AES-256-GCM ciphertext (128-bit tag, fixed
   associated data) of the token JSON; key `GARMIN_TOKEN_ENCRYPTION_KEY` (base64 of 32 bytes).
   In clear: `access_expires_at` (the JWT's `exp`), `refresh_expires_at` (now +

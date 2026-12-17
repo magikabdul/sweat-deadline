@@ -66,8 +66,7 @@ public class GarminTokenService {
         }
         return current()
             .map(row -> {
-                String problem = row.loginRequired() ? describe(row.loginRequiredReason())
-                    : readable(row) ? null : describe(UNREADABLE);
+                String problem = problem(row);
                 return new GarminConnection(
                 problem != null ? State.LOGIN_REQUIRED : State.READY,
                 problem,
@@ -112,12 +111,14 @@ public class GarminTokenService {
 
     /**
      * The stored row; the bootstrap file is imported when there is none, or when the stored chain needs a new
-     * login and the bootstrap file is a different one (the owner logged in again).
+     * login and the bootstrap file is a different one (the owner logged in again). Both writes are conditional on
+     * the row they were decided on, so a caller that read the table earlier never overwrites a chain that another
+     * caller imported or refreshed in the meantime; the row is read again afterwards.
      */
     private Mono<Row> current() {
         return store.find()
-            .flatMap(row -> replacedByBootstrap(row) ? importBootstrap() : Mono.just(row))
-            .switchIfEmpty(Mono.defer(this::importBootstrap));
+            .flatMap(row -> replacedByBootstrap(row) ? importBootstrap(row) : Mono.just(row))
+            .switchIfEmpty(Mono.defer(() -> importBootstrap(null)));
     }
 
     private boolean replacedByBootstrap(Row row) {
@@ -125,7 +126,7 @@ public class GarminTokenService {
             && bootstrap.map(tokens -> !tokens.refreshTokenFingerprint().equals(row.bootstrapFingerprint())).orElse(false);
     }
 
-    private Mono<Row> importBootstrap() {
+    private Mono<Row> importBootstrap(Row seen) {
         if (bootstrap.isEmpty()) {
             return Mono.empty();
         }
@@ -141,10 +142,14 @@ public class GarminTokenService {
             false,
             null,
             now);
-        return store.save(row)
-            .doOnSuccess(ignored -> log.info("Garmin tokens imported from GARMIN_BOOTSTRAP_TOKENS; "
-                + "the application owns the token chain from now on"))
-            .thenReturn(row);
+        return (seen == null ? store.insertIfAbsent(row) : store.replace(row, seen.payload()))
+            .doOnNext(imported -> {
+                if (imported) {
+                    log.info("Garmin tokens imported from GARMIN_BOOTSTRAP_TOKENS; "
+                        + "the application owns the token chain from now on");
+                }
+            })
+            .then(store.find());
     }
 
     /**
@@ -220,6 +225,13 @@ public class GarminTokenService {
         return tokens != null
             ? Mono.just(tokens)
             : Mono.error(new GarminException(GarminFailure.LOGIN_REQUIRED, describe(UNREADABLE)));
+    }
+
+    private String problem(Row row) {
+        if (row.loginRequired()) {
+            return describe(row.loginRequiredReason());
+        }
+        return readable(row) ? null : describe(UNREADABLE);
     }
 
     private boolean readable(Row row) {

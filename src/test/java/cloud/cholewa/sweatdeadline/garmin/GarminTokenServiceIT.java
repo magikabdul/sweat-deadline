@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import cloud.cholewa.sweatdeadline.support.GarminSamples;
 import cloud.cholewa.sweatdeadline.support.IntegrationTest;
+import cloud.cholewa.sweatdeadline.support.TestKeys;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
@@ -16,7 +17,9 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.r2dbc.core.DatabaseClient;
 import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 import tools.jackson.databind.json.JsonMapper;
 
 @ExtendWith(OutputCaptureExtension.class)
@@ -37,6 +40,8 @@ class GarminTokenServiceIT extends IntegrationTest {
     private GarminProperties properties;
     @Autowired
     private JsonMapper mapper;
+    @Autowired
+    private DatabaseClient db;
 
     @Test
     void bootstrapTokensAreImportedOnceAndStoredEncrypted() {
@@ -153,7 +158,7 @@ class GarminTokenServiceIT extends IntegrationTest {
     @Test
     void aWrongKeyIsReportedButRestoringTheRightKeyRecoversTheChain() {
         tokens.connection().block();
-        TokenCipher otherKey = new TokenCipher(properties("", "b3RoZXIta2V5LW90aGVyLWtleS1vdGhlci1rZXktMDA="));
+        TokenCipher otherKey = new TokenCipher(properties("", TestKeys.OTHER_KEY));
         GarminTokenService wrongKey = new GarminTokenService(store, otherKey, authClient, properties, mapper, CLOCK);
 
         assertThatThrownBy(() -> wrongKey.accessToken().block())
@@ -172,10 +177,10 @@ class GarminTokenServiceIT extends IntegrationTest {
     @Test
     void unreadableTokensAreReplacedByANewLogin() {
         tokens.connection().block();
-        TokenCipher otherKey = new TokenCipher(properties("", "b3RoZXIta2V5LW90aGVyLWtleS1vdGhlci1rZXktMDA="));
+        TokenCipher otherKey = new TokenCipher(properties("", TestKeys.OTHER_KEY));
         String newAccess = GarminSamples.jwt(Instant.parse("2026-12-11T06:00:00Z"), "new-login");
         GarminTokenService newLogin = new GarminTokenService(store, otherKey, authClient,
-            properties(GarminSamples.tokenFile(newAccess, "bmV3LWxvZ2lu"), "b3RoZXIta2V5LW90aGVyLWtleS1vdGhlci1rZXktMDA="),
+            properties(GarminSamples.tokenFile(newAccess, "bmV3LWxvZ2lu"), TestKeys.OTHER_KEY),
             mapper, CLOCK);
 
         assertThat(newLogin.connection().block().state()).isEqualTo(GarminConnection.State.READY);
@@ -194,6 +199,43 @@ class GarminTokenServiceIT extends IntegrationTest {
         assertThat(store.find().block()).isNull();
     }
 
+    @Test
+    void aLateBootstrapImportNeverOverwritesARefreshedChain() {
+        GARMIN.respond(TOKEN, 200, GarminSamples.tokenResponse(ACCESS_1, REFRESH_1));
+        tokens.accessToken().block();
+        assertThat(store.find().block().origin()).isEqualTo(GarminTokenStore.TokenOrigin.REFRESH);
+        // a caller that read the table before the first import finishes its import after the refresh
+        GarminTokenService late = new GarminTokenService(new StaleStore(db, null), cipher, authClient, properties,
+            mapper, CLOCK);
+
+        GarminConnection connection = late.connection().block();
+
+        assertThat(connection.state()).isEqualTo(GarminConnection.State.READY);
+        assertThat(connection.refreshedAt()).isNotNull();
+        GarminTokenStore.Row row = store.find().block();
+        assertThat(row.origin()).isEqualTo(GarminTokenStore.TokenOrigin.REFRESH);
+        assertThat(cipher.decrypt(row.payload())).contains(REFRESH_1);
+    }
+
+    @Test
+    void aLateBootstrapReplacementNeverOverwritesANewerChain() {
+        GARMIN.respond(TOKEN, 200, GarminSamples.tokenResponse(ACCESS_1, REFRESH_1));
+        tokens.accessToken().block();
+        GarminTokenStore.Row current = store.find().block();
+        // a caller that still sees an older chain that needed a new login, from another bootstrap file
+        GarminTokenStore.Row outdated = new GarminTokenStore.Row(cipher.encrypt("{}"), current.accessExpiresAt(), null,
+            null, GarminTokenStore.TokenOrigin.BOOTSTRAP, "an-older-bootstrap-file", true, "REFRESH_REJECTED",
+            current.updatedAt());
+        GarminTokenService late = new GarminTokenService(new StaleStore(db, outdated), cipher, authClient, properties,
+            mapper, CLOCK);
+
+        late.connection().block();
+
+        GarminTokenStore.Row row = store.find().block();
+        assertThat(row.origin()).isEqualTo(GarminTokenStore.TokenOrigin.REFRESH);
+        assertThat(cipher.decrypt(row.payload())).contains(REFRESH_1);
+    }
+
     private GarminTokenService service(String bootstrap) {
         return new GarminTokenService(store, cipher, authClient, properties(bootstrap, ENCRYPTION_KEY), mapper, CLOCK);
     }
@@ -202,5 +244,26 @@ class GarminTokenServiceIT extends IntegrationTest {
         return new GarminProperties(properties.apiBaseUrl(), properties.authBaseUrl(), properties.userAgent(), bootstrap, key,
             properties.refreshMargin(), properties.refreshMaxAge(), properties.timeout(), properties.completedPageSize(),
             properties.completedMaxPages());
+    }
+
+    /** A store whose first read returns an outdated view of the table ({@code null}: no row yet). */
+    private static final class StaleStore extends GarminTokenStore {
+
+        private final GarminTokenStore.Row firstView;
+        private boolean first = true;
+
+        StaleStore(DatabaseClient db, GarminTokenStore.Row firstView) {
+            super(db);
+            this.firstView = firstView;
+        }
+
+        @Override
+        public Mono<Row> find() {
+            if (first) {
+                first = false;
+                return Mono.justOrEmpty(firstView);
+            }
+            return super.find();
+        }
     }
 }

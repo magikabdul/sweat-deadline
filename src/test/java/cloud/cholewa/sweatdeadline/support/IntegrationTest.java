@@ -29,8 +29,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 @Import(IntegrationTest.ClockConfig.class)
 public abstract class IntegrationTest {
 
-    /** Test-only AES key (base64 of 32 ASCII bytes), never used outside tests. */
-    public static final String ENCRYPTION_KEY = "dGVzdC1rZXktdGVzdC1rZXktdGVzdC1rZXktMDAwMDA=";
+    public static final String ENCRYPTION_KEY = TestKeys.ENCRYPTION_KEY;
     public static final LocalDateTime START = LocalDateTime.of(2026, 12, 10, 6, 40);
     public static final String BOOTSTRAP_ACCESS = GarminSamples.jwt(Instant.parse("2026-12-10T20:00:00Z"), "bootstrap");
     public static final String BOOTSTRAP_REFRESH = "Ym9vdHN0cmFwLXJlZnJlc2g=";

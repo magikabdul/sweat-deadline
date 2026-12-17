@@ -1,6 +1,8 @@
 package cloud.cholewa.sweatdeadline.garmin;
 
 import java.time.Instant;
+import java.util.Arrays;
+import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.springframework.r2dbc.core.DatabaseClient;
 import org.springframework.stereotype.Repository;
@@ -12,6 +14,12 @@ import reactor.core.publisher.Mono;
 @Repository
 @RequiredArgsConstructor
 public class GarminTokenStore {
+
+    private static final String INSERT = """
+        INSERT INTO garmin_token (id, payload, access_expires_at, refresh_expires_at, refreshed_at, origin,
+                                  bootstrap_fingerprint, login_required, login_required_reason, updated_at)
+        VALUES (1, :payload, :accessExpiresAt, :refreshExpiresAt, :refreshedAt, :origin,
+                :fingerprint, :loginRequired, :reason, :updatedAt)""";
 
     private final DatabaseClient db;
 
@@ -32,6 +40,26 @@ public class GarminTokenStore {
         String loginRequiredReason,
         Instant updatedAt
     ) {
+
+        @Override
+        public boolean equals(Object other) {
+            return other instanceof Row row
+                && Arrays.equals(payload, row.payload)
+                && Objects.equals(accessExpiresAt, row.accessExpiresAt)
+                && Objects.equals(refreshExpiresAt, row.refreshExpiresAt)
+                && Objects.equals(refreshedAt, row.refreshedAt)
+                && origin == row.origin
+                && Objects.equals(bootstrapFingerprint, row.bootstrapFingerprint)
+                && loginRequired == row.loginRequired
+                && Objects.equals(loginRequiredReason, row.loginRequiredReason)
+                && Objects.equals(updatedAt, row.updatedAt);
+        }
+
+        @Override
+        public int hashCode() {
+            return 31 * Arrays.hashCode(payload) + Objects.hash(accessExpiresAt, refreshExpiresAt, refreshedAt, origin,
+                bootstrapFingerprint, loginRequired, loginRequiredReason, updatedAt);
+        }
 
         @Override
         public String toString() {
@@ -59,12 +87,11 @@ public class GarminTokenStore {
             .one();
     }
 
+    /**
+     * Stores {@code row}, replacing whatever is there: used for a rotated pair, which Garmin has already issued.
+     */
     public Mono<Void> save(Row row) {
-        DatabaseClient.GenericExecuteSpec spec = db.sql("""
-                INSERT INTO garmin_token (id, payload, access_expires_at, refresh_expires_at, refreshed_at, origin,
-                                          bootstrap_fingerprint, login_required, login_required_reason, updated_at)
-                VALUES (1, :payload, :accessExpiresAt, :refreshExpiresAt, :refreshedAt, :origin,
-                        :fingerprint, :loginRequired, :reason, :updatedAt)
+        return bindRow(db.sql(INSERT + """
                 ON CONFLICT (id) DO UPDATE SET
                     payload = EXCLUDED.payload,
                     access_expires_at = EXCLUDED.access_expires_at,
@@ -74,7 +101,43 @@ public class GarminTokenStore {
                     bootstrap_fingerprint = EXCLUDED.bootstrap_fingerprint,
                     login_required = EXCLUDED.login_required,
                     login_required_reason = EXCLUDED.login_required_reason,
-                    updated_at = EXCLUDED.updated_at""")
+                    updated_at = EXCLUDED.updated_at"""), row)
+            .then();
+    }
+
+    /**
+     * Stores {@code row} only when there is no row yet; {@code false} when another caller stored one first.
+     */
+    public Mono<Boolean> insertIfAbsent(Row row) {
+        return bindRow(db.sql(INSERT + " ON CONFLICT (id) DO NOTHING"), row)
+            .fetch().rowsUpdated()
+            .map(count -> count > 0);
+    }
+
+    /**
+     * Replaces the stored row only while its payload is still {@code expectedPayload}; {@code false} when another
+     * caller changed it in the meantime.
+     */
+    public Mono<Boolean> replace(Row row, byte[] expectedPayload) {
+        return bindRow(db.sql("""
+                UPDATE garmin_token SET
+                    payload = :payload,
+                    access_expires_at = :accessExpiresAt,
+                    refresh_expires_at = :refreshExpiresAt,
+                    refreshed_at = :refreshedAt,
+                    origin = :origin,
+                    bootstrap_fingerprint = :fingerprint,
+                    login_required = :loginRequired,
+                    login_required_reason = :reason,
+                    updated_at = :updatedAt
+                WHERE id = 1 AND payload = :expectedPayload"""), row)
+            .bind("expectedPayload", expectedPayload)
+            .fetch().rowsUpdated()
+            .map(count -> count > 0);
+    }
+
+    private static DatabaseClient.GenericExecuteSpec bindRow(DatabaseClient.GenericExecuteSpec spec, Row row) {
+        spec = spec
             .bind("payload", row.payload())
             .bind("accessExpiresAt", row.accessExpiresAt())
             .bind("origin", row.origin().name())
@@ -83,8 +146,7 @@ public class GarminTokenStore {
             .bind("updatedAt", row.updatedAt());
         spec = bindNullable(spec, "refreshExpiresAt", row.refreshExpiresAt(), Instant.class);
         spec = bindNullable(spec, "refreshedAt", row.refreshedAt(), Instant.class);
-        spec = bindNullable(spec, "reason", row.loginRequiredReason(), String.class);
-        return spec.then();
+        return bindNullable(spec, "reason", row.loginRequiredReason(), String.class);
     }
 
     public Mono<Void> markLoginRequired(String reason, Instant now) {
