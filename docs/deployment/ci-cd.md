@@ -6,7 +6,7 @@ Workflows in `.github/workflows/`, modelled on the owner's smart-home services.
 |---------------|-------------------------------------------|-----------------------------------------------------|
 | `CI.yml`      | push to `main` and `feature/**`, manual   | `mvn package` (UI + tests), Discord notification    |
 | `sonar.yml`   | push to `main`, pull requests             | tests with JaCoCo, SonarCloud analysis, quality gate; the SonarQube Cloud GitHub App comments the gate status on each pull request |
-| `release.yml` | GitHub release created, manual            | sets version from the tag, pushes image to Docker Hub |
+| `release.yml` | GitHub release created, manual            | sets version from the tag, pushes image to Docker Hub (`<version>` and `latest`; the cluster uses only the version tag) |
 
 ## Tests and Docker
 
@@ -33,10 +33,76 @@ the PostgreSQL migrations in `src/main/resources/db/migration/`.
 | `DOCKERHUB_TOKEN`    | `release.yml` | Docker Hub access token                 |
 | `DISCORD_WEBHOOK`    | `CI.yml`      | optional; without it no message is sent |
 
-## Releases
+## Definition of done
 
-Create a GitHub release with a tag such as `1.0.0`. The image is published as
-`magikabdul/sweat-deadline:1.0.0` and `magikabdul/sweat-deadline:latest`.
+A change is not done when it is merged. Every change, backend or UI, ends with:
+
+1. **UI changes only:** the interface is shown to the owner (screenshots or a running local build)
+   and their remarks are applied **before** the pull request is merged.
+2. After the owner's merge: a new version is released through `release.yml` and the pipeline
+   and the image on Docker Hub are checked.
+3. That version is deployed to the cluster and checked: pod ready, `/actuator/health` UP, the
+   changed behaviour exercised against the running application.
+4. Documentation matches what runs (`docs/deployment/kubernetes.md` names the deployed version).
+
+Only the owner merges pull requests; nothing is merged or set to auto-merge by the assistant.
+
+## Release and deploy
+
+Versions are semantic (`0.1.0`, `0.2.0`, ...); the tag has no `v` prefix because `release.yml`
+uses the tag name as the Maven version and the image tag.
+
+1. The owner merges the pull request of the change. Check that `main` is green (`CI.yml`,
+   `sonar.yml`).
+2. The version is decided here, by the assistant (semantic; the owner is told which and why). The
+   pull request does not bump the image tag.
+3. Create the release (this triggers `release.yml`):
+
+   ```shell
+   gh release create 0.1.0 --repo magikabdul/sweat-deadline --target main --title 0.1.0 --notes "<what changed, in a few lines>"
+   ```
+
+4. Wait for the pipeline and check that the image exists:
+
+   ```shell
+   gh run list --repo magikabdul/sweat-deadline --workflow release.yml --limit 1
+   docker manifest inspect magikabdul/sweat-deadline:0.1.0
+   ```
+
+5. Only now write the released version into the image tag of `k8s/sweat-deadline.yaml` (small
+   `feature/deploy-<version>` pull request; the owner merges it). Between that merge and the
+   `kubectl apply` git is ahead of the cluster. Then deploy, with the owner's yes:
+
+   ```shell
+   kubectl --context home apply -f k8s/sweat-deadline.yaml
+   kubectl --context home -n krisoo rollout status deployment/sweat-deadline
+   ```
+
+6. Check the deployment:
+
+   ```shell
+   kubectl --context home -n krisoo get pods -l app=sweat-deadline
+   kubectl --context home -n krisoo logs deployment/sweat-deadline --tail=100
+   ```
+
+   then open `https://sweat.home.cholewa.dev`, call `GET /api/status` and `GET /api/sync`, and check
+   the log for errors and for private data. The management port is not behind the ingress; to read
+   `/actuator/health` use `kubectl -n krisoo port-forward deployment/sweat-deadline 8081`.
+
+### Rollback
+
+```shell
+kubectl --context home -n krisoo rollout undo deployment/sweat-deadline
+kubectl --context home -n krisoo rollout status deployment/sweat-deadline
+```
+
+The cluster now runs the previous image while `main` names the newer tag: revert the tag in a
+pull request (or fix forward with a new version) so git and the cluster agree again; until then
+nobody may `kubectl apply` the manifest from `main`.
+Flyway migrations only go forward: a version that added a migration cannot simply be rolled back
+to the previous image, which does not know the new schema. So each migration must stay readable
+by the previous version (add, do not drop or rename, in one release), and when it does not, the
+rollback is the database restore from [backup.md](backup.md) plus the previous image.
 
 ## Repository rules
 

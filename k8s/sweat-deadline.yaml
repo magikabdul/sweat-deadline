@@ -1,0 +1,327 @@
+# Everything sweat-deadline needs in the cluster, applied with one command:
+#   kubectl --context home apply -f k8s/sweat-deadline.yaml
+# The Secret `sweat-deadline-secrets` is separate (secret.template.yaml) and must exist first.
+#
+# One replica. The default rolling update starts the new pod before the old one stops, so for a
+# moment two schedulers and two holders of the Garmin token chain overlap; the application guards
+# the synchronisation with a minimum interval, but see docs/deployment/kubernetes.md.
+# The image tag is a released version (checked on Docker Hub before it is written here), see
+# docs/deployment/ci-cd.md.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sweat-deadline
+  namespace: krisoo
+  labels:
+    app: sweat-deadline
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: sweat-deadline
+  template:
+    metadata:
+      labels:
+        app: sweat-deadline
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8081"
+        prometheus.io/path: /actuator/prometheus
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: sweat-deadline
+          image: magikabdul/sweat-deadline:0.1.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+            - name: management
+              containerPort: 8081
+          env:
+            # the image sets it too; here it is explicit, as the day boundary depends on it
+            - name: TZ
+              value: Europe/Warsaw
+            # not secret, but the server's address stays out of this public repository
+            - name: DATABASE_HOST
+              valueFrom:
+                secretKeyRef:
+                  name: sweat-deadline-secrets
+                  key: database-host
+            - name: DATABASE_NAME
+              value: sweat-deadline
+            - name: DATABASE_SSL_MODE
+              value: require
+            - name: DATABASE_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: sweat-deadline-secrets
+                  key: database-username
+            - name: DATABASE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: sweat-deadline-secrets
+                  key: database-password
+            # optional: without them the application starts and reports Garmin as not set up (GET /api/sync)
+            - name: GARMIN_TOKEN_ENCRYPTION_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: sweat-deadline-secrets
+                  key: garmin-token-encryption-key
+                  optional: true
+            - name: GARMIN_BOOTSTRAP_TOKENS
+              valueFrom:
+                secretKeyRef:
+                  name: sweat-deadline-secrets
+                  key: garmin-bootstrap-tokens
+                  optional: true
+            # optional until the morning e-mail is implemented
+            - name: MAIL_HOST
+              valueFrom:
+                secretKeyRef:
+                  name: sweat-deadline-secrets
+                  key: mail-host
+                  optional: true
+            - name: MAIL_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: sweat-deadline-secrets
+                  key: mail-username
+                  optional: true
+            - name: MAIL_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: sweat-deadline-secrets
+                  key: mail-password
+                  optional: true
+            # the mail server offers only port 587 with STARTTLS (and plain 25), not 465
+            - name: MAIL_PORT
+              value: "587"
+            - name: SPRING_MAIL_PROTOCOL
+              value: smtp
+            - name: SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE
+              value: "true"
+            - name: SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_REQUIRED
+              value: "true"
+            # there is no SMTP yet (the morning e-mail is not implemented); remove this when it is
+            - name: MANAGEMENT_HEALTH_MAIL_ENABLED
+              value: "false"
+          startupProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: management
+            periodSeconds: 10
+            failureThreshold: 30
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: management
+            periodSeconds: 15
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: management
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 100m
+              memory: 512Mi
+              ephemeral-storage: 64Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+              ephemeral-storage: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ ALL ]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 128Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: sweat-deadline
+  namespace: krisoo
+  labels:
+    app: sweat-deadline
+spec:
+  type: ClusterIP
+  selector:
+    app: sweat-deadline
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: sweat-home-cholewa-dev
+  namespace: krisoo
+spec:
+  secretName: sweat-home-cholewa-dev-tls
+  commonName: sweat.home.cholewa.dev
+  dnsNames:
+    - sweat.home.cholewa.dev
+  issuerRef:
+    kind: ClusterIssuer
+    name: letsencrypt-dns
+  privateKey:
+    rotationPolicy: Always
+---
+# Home network only: the application has no login, so the host exists only as a local DNS record
+# (Pi-hole) and is not added to any tunnel.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: sweat-deadline
+  namespace: krisoo
+  annotations:
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts:
+        - sweat.home.cholewa.dev
+      secretName: sweat-home-cholewa-dev-tls
+  rules:
+    - host: sweat.home.cholewa.dev
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: sweat-deadline
+                port:
+                  name: http
+---
+# Daily dump of the database to a Cloudflare R2 bucket (S3 API). 03:30 is after the 03:15 token
+# refresh and well before the 06:40 synchronisation. Retention (14 days) is a lifecycle rule on the
+# bucket, not code. Restore: docs/deployment/backup.md.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: sweat-deadline-backup
+  namespace: krisoo
+  labels:
+    app: sweat-deadline-backup
+spec:
+  schedule: "30 3 * * *"
+  timeZone: Europe/Warsaw
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 900
+      template:
+        metadata:
+          labels:
+            app: sweat-deadline-backup
+        spec:
+          restartPolicy: OnFailure
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            seccompProfile:
+              type: RuntimeDefault
+          initContainers:
+            - name: dump
+              image: postgres:17.12-alpine
+              command: [ sh, -ec ]
+              args:
+                - |
+                  pg_dump --format=custom --no-owner --file="/backup/sweat-deadline-$(date +%Y-%m-%d).dump" \
+                    --host="$DATABASE_HOST" --username="$DATABASE_USERNAME" --dbname=sweat-deadline
+                  ls -l /backup
+              env:
+                - name: TZ
+                  value: Europe/Warsaw
+                - name: PGSSLMODE
+                  value: require
+                - name: DATABASE_HOST
+                  valueFrom:
+                    secretKeyRef: { name: sweat-deadline-secrets, key: database-host }
+                - name: DATABASE_USERNAME
+                  valueFrom:
+                    secretKeyRef: { name: sweat-deadline-secrets, key: database-username }
+                - name: PGPASSWORD
+                  valueFrom:
+                    secretKeyRef: { name: sweat-deadline-secrets, key: database-password }
+              resources:
+                requests: { cpu: 50m, memory: 64Mi }
+                limits: { cpu: 500m, memory: 256Mi }
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: [ ALL ]
+              volumeMounts:
+                - { name: backup, mountPath: /backup }
+          containers:
+            - name: upload
+              image: amazon/aws-cli:2.44.2
+              command: [ sh, -ec ]
+              args:
+                - |
+                  aws s3 cp /backup/ "s3://$BACKUP_BUCKET/" --recursive --endpoint-url "$BACKUP_ENDPOINT"
+                  aws s3 ls "s3://$BACKUP_BUCKET/" --endpoint-url "$BACKUP_ENDPOINT"
+              env:
+                - name: HOME
+                  value: /tmp
+                - name: AWS_DEFAULT_REGION
+                  value: auto
+                # R2 does not accept the default checksums of recent aws-cli versions
+                - name: AWS_REQUEST_CHECKSUM_CALCULATION
+                  value: when_required
+                - name: AWS_RESPONSE_CHECKSUM_VALIDATION
+                  value: when_required
+                - name: BACKUP_ENDPOINT
+                  valueFrom:
+                    secretKeyRef: { name: sweat-deadline-secrets, key: backup-s3-endpoint }
+                - name: BACKUP_BUCKET
+                  valueFrom:
+                    secretKeyRef: { name: sweat-deadline-secrets, key: backup-s3-bucket }
+                - name: AWS_ACCESS_KEY_ID
+                  valueFrom:
+                    secretKeyRef: { name: sweat-deadline-secrets, key: backup-s3-access-key-id }
+                - name: AWS_SECRET_ACCESS_KEY
+                  valueFrom:
+                    secretKeyRef: { name: sweat-deadline-secrets, key: backup-s3-secret-access-key }
+              resources:
+                requests: { cpu: 50m, memory: 128Mi }
+                limits: { cpu: 500m, memory: 256Mi }
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: [ ALL ]
+              volumeMounts:
+                - { name: backup, mountPath: /backup }
+                - { name: tmp, mountPath: /tmp }
+          volumes:
+            - name: backup
+              emptyDir:
+                sizeLimit: 512Mi
+            - name: tmp
+              emptyDir:
+                sizeLimit: 64Mi

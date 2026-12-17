@@ -318,7 +318,7 @@ The application starts and serves the UI and the API without an encryption key o
 **Not verified against the real account** (tests use a stubbed Garmin with the anonymised
 samples): the whole Java client end to end, the paging of `completed`, the single-challenge
 endpoint for ended challenges, and how ended virtual challenges are reported. The owner's check
-is part of roadmap step 5.
+is part of roadmap step 4.
 
 ## Open questions
 

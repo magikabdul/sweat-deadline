@@ -17,12 +17,23 @@ reads them key by key through `secretKeyRef`.
 
 | Key                 | Environment variable | Origin                                         |
 |---------------------|----------------------|------------------------------------------------|
+| `database-host`     | `DATABASE_HOST`      | address of the local PostgreSQL server (kept out of the public repository) |
 | `database-username` | `DATABASE_USERNAME`  | role on the local PostgreSQL server            |
 | `database-password` | `DATABASE_PASSWORD`  | password of that role                          |
-| `mail-username`     | `MAIL_USERNAME`      | address of the sending mailbox                 |
+| `mail-host`         | `MAIL_HOST`          | SMTP server of the sending mailbox (host name only); the Deployment sets port 587 with required STARTTLS, the only encrypted port the server offers |
+| `mail-username`     | `MAIL_USERNAME`      | address of the sending mailbox |
 | `mail-password`     | `MAIL_PASSWORD`      | password of that mailbox                       |
+| `backup-s3-endpoint` | `BACKUP_ENDPOINT`   | R2 S3 endpoint `https://<account-id>.r2.cloudflarestorage.com`, used by the backup CronJob only |
+| `backup-s3-bucket`  | `BACKUP_BUCKET`      | name of the R2 bucket for the dumps ([backup.md](backup.md)) |
+| `backup-s3-access-key-id` | `AWS_ACCESS_KEY_ID` | access key id of an R2 token limited to that bucket (Object Read & Write) |
+| `backup-s3-secret-access-key` | `AWS_SECRET_ACCESS_KEY` | secret of that token |
 | `garmin-token-encryption-key` | `GARMIN_TOKEN_ENCRYPTION_KEY` | 32 random bytes, base64; generated once by the owner (command below). Encrypts the Garmin tokens in the database; losing it means logging in to Garmin again |
 | `garmin-bootstrap-tokens` | `GARMIN_BOOTSTRAP_TOKENS` | contents of `~/.sweat-deadline/garmin_tokens.json` written by [tools/garmin-login](../../tools/garmin-login/README.md); read only while the database holds no Garmin tokens, stale after the first refresh ([garmin/integration.md](../garmin/integration.md#recommendation-for-the-java-integration)) |
+
+The two Garmin keys and the three `mail-*` keys are `optional` in the Deployment, so the pod starts before they exist. The
+database keys are required: a missing one stops the application pod with `CreateContainerConfigError`.
+The `backup-s3-*` keys are used only by the backup CronJob: without them its pod fails, the
+application is not affected.
 
 Without `GARMIN_TOKEN_ENCRYPTION_KEY` or `GARMIN_BOOTSTRAP_TOKENS` the application still starts and
 reports the missing piece at `GET /api/sync`. `GARMIN_BOOTSTRAP_TOKENS` may stay in the Secret after

@@ -1,14 +1,36 @@
 # Kubernetes deployment
 
 Target: the owner's home Kubernetes cluster, namespace `krisoo` (exists already and hosts the
-owner's other private applications). Manifests are kept in `k8s/` of this repository and applied
-by hand with `kubectl apply`. The Deployment, Service and Ingress are added in roadmap step 5.
+owner's other private applications). Everything the application needs is one file,
+`k8s/sweat-deadline.yaml` (Deployment, Service, Certificate, Ingress and the backup CronJob), applied
+by hand:
+
+```shell
+kubectl --context home apply -f k8s/sweat-deadline.yaml
+```
+
+The Secret is separate: `k8s/secret.template.yaml` is the schema, the owner's filled-in copy
+`k8s/secret.yaml` is applied once and after each change of a key ([credentials.md](credentials.md)).
+Never apply the whole `k8s/` directory, it would overwrite the real Secret with the placeholders.
+Release and deploy procedure, rollback: [ci-cd.md](ci-cd.md#release-and-deploy).
 
 ## Application
 
 - Image: `magikabdul/sweat-deadline:<tag>`, ports 8080 (HTTP) and 8081 (actuator).
 - Probes: `/actuator/health/liveness` and `/actuator/health/readiness` on 8081.
-- One replica (the scheduler runs in the application).
+- One replica, default rolling update (owner's decision). The new pod starts before the old one
+  stops, so for a moment two schedulers and two holders of the Garmin token chain overlap. The
+  synchronisation has a minimum interval, but a refresh by both at once could rotate the refresh
+  token twice and kill the chain; then a fresh login with `tools/garmin-login` is needed. If this
+  ever happens, add `strategy: {type: Recreate}` (a few seconds of downtime on each deploy instead).
+- The image tag in `sweat-deadline.yaml` is pinned, never `latest`, and is written only after the
+  image of that version was checked on Docker Hub.
+- Memory: request 512Mi, limit 1Gi (the JVM takes 75% of the limit as heap; the rest is metaspace,
+  threads, Netty buffers). Check the real usage after the first deployment and adjust.
+- Time zone: `TZ=Europe/Warsaw` (the image also sets it and contains `tzdata`); the application
+  takes the day boundary and cron zone from `sweat-deadline.zone`, not from the pod.
+- Without SMTP the mail health indicator would report DOWN, so the Deployment sets
+  `MANAGEMENT_HEALTH_MAIL_ENABLED=false` until the morning e-mail exists. The probes do not use it.
 - Reference: the `ristretto` Deployment in the same namespace - non-root user, read-only root
   filesystem with `/tmp` mounted, `automountServiceAccountToken: false`.
 - Metrics: the cluster Prometheus already scrapes `krisoo`; a pod opts in with the
@@ -28,10 +50,11 @@ by hand with `kubectl apply`. The Deployment, Service and Ingress are added in r
 - The owner's local PostgreSQL 17 server in the home network, outside the cluster. This repository is
   public, so its address is not written down here - ask the owner.
 - `DATABASE_SSL_MODE=require`: the server supports SSL with a self-signed certificate.
-- Database and role for this application: to be created before the first deployment.
+- Database `sweat-deadline` and a role of the same name that owns it: created before the first
+  deployment. The host comes from the Secret key `database-host`, so it never appears in git.
 - Tables are created only by the Flyway migrations of the application, never by hand.
 
 ## Open questions
 
-- Connection from a pod to the database server has not been tested yet.
-- Daily backup of the database. None exists today, and lost snapshots cannot be read from Garmin again.
+- Connection from a pod to the database server has not been tested yet (done at first deployment).
+- The backup is built ([backup.md](backup.md)) but has not run yet and no restore was tried.

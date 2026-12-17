@@ -47,3 +47,6 @@ k8s/secret.yaml
 __pycache__/
 *.pyc
 .venv/
+
+### Wrangler (Cloudflare CLI) ###
+.wrangler/
