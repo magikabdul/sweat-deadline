@@ -18,6 +18,28 @@ spring:
 
 sweat-deadline:
   version: '@project.version@'
+  # the day a reading belongs to, and the zone of the cron expressions below
+  zone: Europe/Warsaw
+  garmin:
+    api-base-url: https://connectapi.garmin.com
+    auth-base-url: https://diauth.garmin.com
+    token-path: /di-oauth2-service/oauth/token
+    # secrets, see docs/deployment/credentials.md; without them the application starts and reports Garmin as not set up
+    bootstrap-tokens: ${GARMIN_BOOTSTRAP_TOKENS:}
+    token-encryption-key: ${GARMIN_TOKEN_ENCRYPTION_KEY:}
+    refresh-margin: 15m
+    refresh-max-age: 20h
+    timeout: 30s
+  sync:
+    scheduling-enabled: true
+    # shortly before the 07:00 report, so it has fresh data
+    morning-cron: ${SYNC_MORNING_CRON:0 40 6 * * *}
+    # late in the evening, closing the day
+    evening-cron: ${SYNC_EVENING_CRON:0 45 23 * * *}
+    token-refresh-cron: 0 15 3 * * *
+    on-startup: true
+    min-interval: 10m
+    stale-after: 18h
 
 server:
   port: 8080

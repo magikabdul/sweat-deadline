@@ -1,12 +1,103 @@
 # REST API
 
-Base path `/api`, JSON, served on port 8080 by WebFlux.
+Base path `/api`, JSON, served on port 8080 by WebFlux. No authentication: the application is
+reachable from the home network only. Dates are ISO (`2026-12-11`), times are ISO instants in UTC
+(`2026-12-11T05:40:00Z`), days are Europe/Warsaw days. Values are in the base unit of the
+challenge's `unit` (metres, seconds, steps, counts); the UI converts them for display. Errors use
+`application/problem+json`.
 
-| Method | Path          | Response                                   | Notes             |
-|--------|---------------|--------------------------------------------|-------------------|
-| GET    | `/api/status` | `{"application": "...", "version": "..."}` | used by the UI    |
+| Method | Path | Response | Notes |
+|--------|------|----------|-------|
+| GET | `/api/status` | `{"application": "...", "version": "..."}` | used by the UI |
+| GET | `/api/challenges` | `ChallengeView[]` | upcoming and running challenges, most at risk first; one past its end date drops out at once, before the next synchronisation |
+| GET | `/api/challenges?month=2026-12` | `ChallengeView[]` | every challenge overlapping the month, ended and left ones included, by start date; 400 for a bad month |
+| GET | `/api/challenges/{id}` | `ChallengeView` | 404 when unknown |
+| GET | `/api/challenges/{id}/history` | `{challenge: ChallengeView, days: DayProgress[]}` | one entry per day from the first reading to today or the end date; 404 when unknown |
+| GET | `/api/days/{date}` | `DayChanges` | `date` is an ISO date, `today` or `yesterday`; 400 otherwise |
+| GET | `/api/sync` | `SyncState` | Garmin connection and synchronisation state, for the banner |
+| POST | `/api/sync` | `202` + `SyncRunView` | starts a synchronisation in the background; `409` while one runs, `429` + `Retry-After` within 10 minutes of the previous one |
+
+The same data is available to the e-mail report as Java services: `ChallengeQueryService`
+(`current()`, `month()`, `one()`, `history()`, `day()`, `syncState()`, `today()`), returning the
+records below.
+
+## ChallengeView
+
+| Field | Notes |
+|-------|-------|
+| `id` | |
+| `source` | `BADGE`, `VIRTUAL` |
+| `name`, `badgeKey` | Garmin's English name and machine key |
+| `kind` | `CUMULATIVE`, `ONE_TIME` |
+| `categoryId` | Garmin's raw sport category, for an icon ([integration.md](../garmin/integration.md#badge-challenge-fields-verified)) |
+| `unit`, `unitId` | `DISTANCE_M`, `ELEVATION_M`, `SWIM_M`, `ACTIVITIES`, `DAYS`, `STEPS`, `SECONDS`, `LIKES`, `NONE`, `UNKNOWN`; raw id |
+| `goal` | null without a measurable goal |
+| `startDate`, `endDate` | null for virtual challenges |
+| `state` | `ACTIVE`, `ENDED`, `LEFT` |
+| `phase` | `UPCOMING`, `RUNNING`, `ENDED`, `LEFT` (from the dates) |
+| `progress`, `progressAt` | Garmin's running total at the latest reading and its time; null before the first reading |
+| `percent` | of the goal, one decimal, capped at 100; null without a goal |
+| `earned`, `earnedAt` | `earnedAt` is Garmin's local date-time |
+| `joinedSeenAt` | when the application first saw it joined; null if it was joined before the first import |
+| `finalSource` | for ended challenges: `COMPLETED`, `DETAIL`, `LAST_SNAPSHOT` |
+| `pace` | `{status, daysLeft, remaining, requiredPerDay, plannedPerDay, expectedByToday, paceRatio}`; status `DONE`, `ON_TRACK`, `BEHIND`, `MISSED`, `UPCOMING`, `NOT_APPLICABLE` ([challenges.md](../domain/challenges.md#required-pace)) |
+
+## DayProgress
+
+`{date, progress, delta, quality, baseDate, baseAt, endAt, closed, includesEarlierDays, fullDay}`.
+
+- `quality`: `COMPLETE`, `FROM_START`, `SPANS_DAYS` (the delta also holds progress made before
+  `date`, since the reading at `baseAt`), `IN_PROGRESS` (today, not closed yet), `NOT_CLOSED` (a
+  past day whose evening run failed or was missed: progress only up to `endAt`), `PARTIAL` (the
+  delta counts from the first reading at `baseAt`), `BASELINE` (first reading, no delta) or
+  `NO_DATA` (no reading that day: `progress` and `delta` are null, never zero).
+- `closed`: the day's last reading closes the day. `includesEarlierDays`: the delta starts before
+  `date`. `fullDay`: the delta is exactly that day's progress (`COMPLETE` or `FROM_START`).
+
+Definitions in [challenges.md](../domain/challenges.md#daily-delta).
+
+## DayChanges
+
+```json
+{
+  "date": "2026-12-11",
+  "challenges": [{"challenge": {"...": "ChallengeView"}, "progress": {"...": "DayProgress"}}],
+  "joined": ["ChallengeView"],
+  "earned": ["ChallengeView"],
+  "ended": ["ChallengeView"],
+  "syncRuns": ["SyncRunView"]
+}
+```
+
+`challenges` holds every challenge running that day (once first seen), by name. `joined`,
+`earned` and `ended` are the challenges first seen joined, earned, or on their last day that day.
+`syncRuns` are the synchronisations started that day, failed ones included. `ChallengeView`s
+carry today's progress and pace.
+
+## SyncState and SyncRunView
+
+```json
+{
+  "garmin": {"state": "READY", "reason": null, "accessExpiresAt": "...", "refreshExpiresAt": "...", "refreshedAt": "..."},
+  "loginNeeded": false,
+  "running": false,
+  "lastRun": {"id": 12, "trigger": "SCHEDULED", "startedAt": "...", "finishedAt": "...", "status": "OK",
+              "badgeStatus": "OK", "virtualStatus": "OK", "errorCode": null, "error": null,
+              "challenges": 8, "snapshots": 7},
+  "lastSuccessfulRun": {"...": "SyncRunView, the latest run that read the badge challenges"},
+  "stale": false
+}
+```
+
+- `garmin.state`: `READY`, `NOT_CONFIGURED` (encryption key missing or invalid), `NO_TOKENS`,
+  `LOGIN_REQUIRED`; `reason` says what to do in plain words.
+- `loginNeeded`: **"Garmin login needed again"** - the owner has to run tools/garmin-login and
+  hand the tokens over (`NO_TOKENS` or `LOGIN_REQUIRED`).
+- `lastRun.errorCode`: why the last run failed, e.g. `FORBIDDEN` or `RATE_LIMITED` (Garmin
+  blocked the client; the next scheduled run tries again), `UNAVAILABLE`, `BAD_RESPONSE`.
+- `lastSuccessfulRun`: the latest run that read the joined badge challenges (a run that read only
+  the virtual list does not count).
+- `stale`: the badge challenges were not read within 18 hours.
 
 Actuator (port 8081): `/actuator/health`, `/actuator/health/liveness`,
 `/actuator/health/readiness`, `/actuator/info`, `/actuator/prometheus` (Micrometer Prometheus registry).
-
-Planned endpoints (Garmin login, challenges, history) are added here with their implementation.

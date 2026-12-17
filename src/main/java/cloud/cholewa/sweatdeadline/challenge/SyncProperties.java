@@ -1,0 +1,28 @@
+package cloud.cholewa.sweatdeadline.challenge;
+
+import java.time.Duration;
+import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.bind.DefaultValue;
+
+/**
+ * Synchronisation schedule (cron in {@code sweat-deadline.zone}, Europe/Warsaw) and its guards.
+ *
+ * @param schedulingEnabled  run the scheduled jobs and the start-up synchronisation; off in tests
+ * @param morningCron        must finish shortly before the 07:00 report, so the report has fresh data
+ * @param eveningCron        late in the evening: closes the day
+ * @param tokenRefreshCron   keeps the Garmin token chain alive even without synchronisations (refreshes only when due)
+ * @param onStartup          synchronise at start-up when the last successful run is older than {@code staleAfter}
+ * @param minInterval        no synchronisation at start-up or on demand within this time after the previous one started
+ * @param staleAfter         data older than this is reported as stale
+ */
+@ConfigurationProperties("sweat-deadline.sync")
+public record SyncProperties(
+    @DefaultValue("true") boolean schedulingEnabled,
+    @DefaultValue("0 40 6 * * *") String morningCron,
+    @DefaultValue("0 45 23 * * *") String eveningCron,
+    @DefaultValue("0 15 3 * * *") String tokenRefreshCron,
+    @DefaultValue("true") boolean onStartup,
+    @DefaultValue("10m") Duration minInterval,
+    @DefaultValue("18h") Duration staleAfter
+) {
+}

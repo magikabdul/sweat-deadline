@@ -110,7 +110,7 @@ virtual challenges and 0-based for ad-hoc ones.
 | Endpoint | Returns |
 |----------|---------|
 | `/badgechallenge-service/badgeChallenge/non-completed?start=1&limit=100` | **joined** Garmin challenges that have not ended: running and upcoming, earned or not |
-| `/badgechallenge-service/badgeChallenge/completed?start=1&limit=20` | joined challenges that **ended** (earned or not), oldest first |
+| `/badgechallenge-service/badgeChallenge/completed?start=1&limit=20` | joined challenges that **ended** (earned or not), oldest first; paging beyond the first page not verified ([challenges.md](../domain/challenges.md#paging-of-the-completed-list)) |
 | `/badgechallenge-service/badgeChallenge/available?start=1&limit=100` | running challenges the owner **has not joined** (`userJoined: false`) |
 | `/badgechallenge-service/badgeChallenge/{uuid}` | one challenge, same fields as the lists |
 | `/badgechallenge-service/virtualChallenge/inProgress?start=1&limit=100` | joined virtual (expedition) challenges, no dates |
@@ -220,9 +220,11 @@ Progress can be explained from activities, read with the same tokens:
 
 ### Request budget
 
-One synchronisation: the profile check is not needed; `non-completed`, `available`,
-`virtualChallenge/inProgress` and optionally one activity list and one steps range - about 3-5
-requests, a few times a day. The spike used about 25 requests in total.
+One synchronisation: `non-completed` and `virtualChallenge/inProgress`, plus a token refresh about
+once a day - 2-3 requests, twice a day. Only when a challenge vanished from a joined list (it
+ended or was left, a few times a month): the pages of `completed` and one
+`badgeChallenge/{uuid}` per vanished badge challenge not found there. The spike used about 25
+requests in total.
 
 ## Rules for the integration
 
@@ -256,18 +258,81 @@ Implement the integration in Java with Spring `WebClient`; no Python at run time
    log, UI banner, note in the morning e-mail asking the owner to run the login tool again. No
    retry loops against Garmin.
 
+## Implementation (roadmap step 3)
+
+Package `garmin`: `GarminChallengeClient` (reads), `GarminAuthClient` (token endpoint),
+`GarminTokenService` (token chain), `GarminTokenStore` (table `garmin_token`), `TokenCipher`
+(AES-GCM). Configuration under `sweat-deadline.garmin` in `application.yml`; secrets in
+[../deployment/credentials.md](../deployment/credentials.md).
+
+### Token storage and refresh (implemented)
+
+- **Bootstrap.** While the table holds no tokens, `GARMIN_BOOTSTRAP_TOKENS` (the file of
+  tools/garmin-login) is imported on first use. A SHA-256 fingerprint of its refresh token is
+  stored, so the same file is never imported twice. When the stored chain needs a new login and
+  the variable holds a **different** file (the owner logged in again and updated the Secret), the
+  new file replaces the chain; the old file does not revive a refused chain. Both writes are
+  conditional on the row they were decided on (an insert only while there is no row, a
+  replacement only while the payload is still the one read), so a caller that read the table
+  earlier can never overwrite a chain that another caller imported or refreshed meanwhile.
+- **Storage.** One row: `payload` = 12-byte nonce + AES-256-GCM ciphertext (128-bit tag, fixed
+  associated data) of the token JSON; key `GARMIN_TOKEN_ENCRYPTION_KEY` (base64 of 32 bytes).
+  In clear: `access_expires_at` (the JWT's `exp`), `refresh_expires_at` (now +
+  `refresh_token_expires_in`, unknown until the first refresh), `refreshed_at`, `origin`,
+  `login_required` and its reason.
+- **When to refresh.** Before a read, when the access token expires within `refresh-margin`
+  (15 min), when it was never refreshed (so the first synchronisation after the bootstrap takes the
+  chain over at once), or when the last refresh is older than `refresh-max-age` (20 h). With the
+  two daily synchronisations and the 03:15 keep-alive this means about one refresh a day.
+- **Rotation.** The rotated pair is saved (with up to three database retries) **before** the new
+  access token is used. A refresh that started always completes and saves, even if its caller is
+  cancelled. Only one refresh runs at a time; concurrent callers share it, and a caller that
+  arrives after it finished uses the stored token instead of refreshing again.
+- **401 on a read:** one refresh, one repeat of the request. A second 401 marks the chain
+  `LOGIN_REQUIRED`.
+- **Refused refresh (400/401):** the chain is marked `LOGIN_REQUIRED`; nothing retries it.
+- **Tokens that do not decrypt** (wrong `GARMIN_TOKEN_ENCRYPTION_KEY`): reported as
+  `LOGIN_REQUIRED` with a reason naming the key, but **not** stored as such, so restoring the right
+  key recovers the chain; a different bootstrap file (a new login) replaces it.
+- **403, 429:** the synchronisation stops (no further request in that run, the virtual list is
+  skipped), the chain is **not** marked; the next scheduled run tries again. No retry loops.
+- **Network errors, 5xx, timeouts (30 s), unreadable bodies:** that list fails; the run goes on
+  with the other list.
+- **Never logged:** tokens, the token endpoint's response, challenge payloads. Exceptions carry
+  the call name and HTTP status only; `toString()` of every token-holding type is redacted.
+  Verified by a test that captures the log output of a full refresh.
+
+### Headers
+
+`Authorization: Bearer`, `Accept: application/json`, `User-Agent: GCM-Android-5.23`
+(`sweat-deadline.garmin.user-agent`) and `X-Garmin-Client-Platform: Android`. The library's
+`X-Garmin-User-Agent` value was not recorded in the spike, so it is not sent rather than guessed;
+reads were verified to work with `Authorization` and `Accept` alone.
+
+### Status
+
+The application starts and serves the UI and the API without an encryption key or tokens;
+`GET /api/sync` reports `NOT_CONFIGURED`, `NO_TOKENS` or `LOGIN_REQUIRED` with a reason and
+`loginNeeded: true`, and every synchronisation is recorded as failed with that code.
+
+**Not verified against the real account** (tests use a stubbed Garmin with the anonymised
+samples): the whole Java client end to end, the paging of `completed`, the single-challenge
+endpoint for ended challenges, and how ended virtual challenges are reported. The owner's check
+is part of roadmap step 5.
+
 ## Open questions
 
 Decided by the owner: no Personal API key for the MVP; revisit when a use for it appears.
 Ad-hoc challenges (created by hand by the owner or friends, ranking only) are ignored.
 
-For roadmap step 3, to be settled with the owner when the challenges backend is built:
+Settled in roadmap step 3 (defaults, the owner may change them):
 
 - **Status and category ids.** Garmin labels each challenge with numbers it does not explain: a
   status (`badgeChallengeStatusId`) and a sport category (`challengeCategoryId`). The meanings in
-  the tables above were deduced from the owner's own challenges. The application does not depend
-  on the status id (it derives "upcoming / running / ended" from the dates) and uses the category
-  only for display (icon, grouping), so a wrong guess costs a wrong icon, not wrong progress.
+  the tables above were deduced from the owner's own challenges. The application does not use the
+  status id (it derives "upcoming / running / ended" from the dates) and stores the category only
+  for display (icon, grouping), so a wrong guess costs a wrong icon, not wrong progress.
 - **Rare units.** Garmin's unit dictionary also has `mi`, `challenges`, `kilocalories` and
   `weeks`, but none of the owner's challenges used them, so the exact scale of their values is
-  unknown. A challenge with such a unit is shown with its raw numbers and a warning in the log.
+  unknown. Such a challenge is stored with unit `UNKNOWN` and its raw id, shown with its raw
+  numbers, and logged once as a warning.

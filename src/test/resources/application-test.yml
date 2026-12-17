@@ -1,7 +1,13 @@
-# Tests run without PostgreSQL and SMTP: the R2DBC pool connects lazily, Flyway is off.
+# Tests run without SMTP. Unit and slice tests run without PostgreSQL (the R2DBC pool connects lazily,
+# Flyway is off); the *IT tests start PostgreSQL 17 with Testcontainers and turn Flyway on.
 spring:
   flyway:
     enabled: false
+
+sweat-deadline:
+  sync:
+    # no scheduled jobs and no start-up synchronisation in tests; tests call the services
+    scheduling-enabled: false
 
 management:
   server:

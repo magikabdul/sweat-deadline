@@ -12,7 +12,17 @@
 
 ## Content (planned)
 
-1. Yesterday: progress made per challenge, challenges completed, new challenges available.
+The data comes from `ChallengeQueryService` (package `challenge`, see
+[../api/rest.md](../api/rest.md)): `day(yesterday)` for point 1, `current()` (already sorted by
+risk) for point 2, `syncState()` for point 3. The morning synchronisation runs at 06:40, so the
+report has fresh data. Only a delta with `fullDay: true` (`COMPLETE`, `FROM_START`) is
+"yesterday's progress". The others are reported with their qualification: `NO_DATA` as "no data",
+never as zero; `NOT_CLOSED` as "at least X, the evening reading is missing" (the rest appears in
+today's figure); `SPANS_DAYS` as "X since `baseAt`" (includes earlier days); `BASELINE` as "tracking
+started"; `PARTIAL` as "X since `baseAt`". If `syncState().stale` or `loginNeeded`, say so first.
+
+1. Yesterday: progress made per challenge, challenges completed, challenges joined. ("New
+   challenges available" needs the `available` list, not read yet - roadmap after the MVP.)
 2. Today: per active challenge the required pace, ordered by risk of not finishing.
 3. Warnings: challenges that can no longer be finished, Garmin login expired, sync failures.
 

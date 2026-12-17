@@ -24,7 +24,13 @@ reads them key by key through `secretKeyRef`.
 | `garmin-token-encryption-key` | `GARMIN_TOKEN_ENCRYPTION_KEY` | 32 random bytes, base64; generated once by the owner (command below). Encrypts the Garmin tokens in the database; losing it means logging in to Garmin again |
 | `garmin-bootstrap-tokens` | `GARMIN_BOOTSTRAP_TOKENS` | contents of `~/.sweat-deadline/garmin_tokens.json` written by [tools/garmin-login](../../tools/garmin-login/README.md); read only while the database holds no Garmin tokens, stale after the first refresh ([garmin/integration.md](../garmin/integration.md#recommendation-for-the-java-integration)) |
 
-Values that are not private (ports, database name) are plain `env` entries of the Deployment.
+Without `GARMIN_TOKEN_ENCRYPTION_KEY` or `GARMIN_BOOTSTRAP_TOKENS` the application still starts and
+reports the missing piece at `GET /api/sync`. `GARMIN_BOOTSTRAP_TOKENS` may stay in the Secret after
+the hand-over: it is imported only while the database has no tokens, or when the stored chain needs
+a new login and the file is a different one (a fresh login).
+
+Values that are not private (ports, database name, `SYNC_MORNING_CRON`, `SYNC_EVENING_CRON`) are
+plain `env` entries of the Deployment.
 The recipient address gets its own key when the e-mail report is implemented.
 
 Generate the token encryption key in PowerShell:

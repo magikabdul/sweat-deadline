@@ -18,6 +18,24 @@ progress and a plan for today. Single deployable: Spring Boot backend serving th
   owner anywhere in it, including commit messages and pull requests.
 - A step the owner has to run by hand is given as one complete, paste-ready command.
 - `main` is protected: work on `feature/**` branches, merge by squash through a pull request.
+- Every controller method, exception handlers included, returns `Mono<ResponseEntity<T>>`, where
+  `T` is the response model (`ChallengeView`, `List<ChallengeView>`, `ProblemDetail`); a streamed
+  body is `Mono<ResponseEntity<Flux<T>>>`. Never a bare `Mono<T>`, `Flux<T>` or `ResponseEntity<T>`.
+- No nested code in operator lambdas. A lambda passed to `map`, `flatMap`, `filter`,
+  `onErrorResume`, `subscribe` and the like (Reactor or `Stream`) is a method reference or one
+  plain call; a stream pipeline, a builder chain, a ternary operator, an `if` or a `{ }` block
+  inside it goes into a named private method:
+  `.map(this::byStartDate)`, not `.map(views -> views.stream().sorted(...).toList())`.
+- No `if` / `else if` chains. Map a value to a result with a `switch` expression (pattern
+  matching for types, `case null, default` for a value that may not resolve), a stream, or a
+  method on the enum. Early-return guard clauses are fine.
+- No magic numbers where the framework or the JDK has a constant: `HttpStatus.FORBIDDEN`,
+  `HttpStatus.TOO_MANY_REQUESTS`, `HttpHeaders.RETRY_AFTER`, `MediaType.APPLICATION_JSON`, not
+  `403`, `429` or string literals.
+- Sonar stays clean: a change leaves no open Sonar issue, minor ones and tests included, not only a
+  passing quality gate. Fix the code; a rule that does not fit this project (such as the Oracle
+  PL/SQL rules on the PostgreSQL migrations) is switched off in `pom.xml` with a comment why,
+  never left open or marked in the Sonar UI.
 
 ## Stack
 
@@ -36,13 +54,15 @@ by `frontend-maven-plugin` into `target/classes/static`. Maven, single module.
 | UI tests with coverage      | `cd frontend && npm test`                  |
 | UI lint                     | `cd frontend && npm run lint`              |
 
-Tests run with the `test` profile (`src/test/resources/application-test.yml`): no PostgreSQL,
-no SMTP, Flyway disabled.
+Tests run with the `test` profile (`src/test/resources/application-test.yml`): no SMTP, no
+scheduled jobs. Unit and slice tests (`*Test`) need no database; integration tests (`*IT`) start
+PostgreSQL 17 with Testcontainers (Docker must be running) and a stubbed Garmin
+(`src/test/java/.../support/`) - tests never call the real Garmin.
 
 ## Layout
 
 - `src/main/java/cloud/cholewa/sweatdeadline/` - backend, one package per domain
-  (`status` today; `garmin`, `challenge`, `report` planned).
+  (`status`, `garmin`, `challenge`; `report` planned).
 - `src/main/resources/db/migration/` - Flyway migrations `V<n>__<description>.sql`.
 - `frontend/` - React UI.
 - `tools/garmin-login/` - Python login tool run by the owner on their computer (Garmin MFA login,

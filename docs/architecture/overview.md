@@ -17,8 +17,8 @@ Garmin Connect ──(HTTPS)──> garmin ──> challenge ──> PostgreSQL
 | Package     | Responsibility                                                       | Status   |
 |-------------|----------------------------------------------------------------------|----------|
 | `status`    | `GET /api/status` - application name and version for the UI          | done     |
-| `garmin`    | Access to both Garmin APIs, token storage and refresh                | planned  |
-| `challenge` | Challenge model, daily snapshots, "what changed today", pace math    | planned  |
+| `garmin`    | Unofficial Garmin Connect client, encrypted token storage and refresh | done     |
+| `challenge` | Challenge model, synchronisation, snapshots, daily delta, pace, REST API | done  |
 | `report`    | Morning e-mail: content, template, scheduling                        | planned  |
 
 ## Technical choices
@@ -27,7 +27,16 @@ Garmin Connect ──(HTTPS)──> garmin ──> challenge ──> PostgreSQL
   run on `Schedulers.boundedElastic()`.
 - **Flyway** runs over JDBC at startup; the application itself uses only R2DBC.
 - **Scheduling:** Spring `@Scheduled` with cron in the `Europe/Warsaw` zone (the image sets
-  `TZ=Europe/Warsaw`). One replica, so no distributed lock is needed.
+  `TZ=Europe/Warsaw`): synchronisations at 06:40 and 23:45, token keep-alive at 03:15
+  ([challenges.md](../domain/challenges.md#schedule)). One replica, so no distributed lock is
+  needed; synchronisations are serialised in memory.
+- **Time:** one `Clock` bean in `sweat-deadline.zone`; every "day" (snapshots, deltas, pace) is a
+  Europe/Warsaw day.
+- **Data flow of one synchronisation:** `SyncService` reads Garmin through
+  `GarminChallengeClient` (which gets a fresh access token from `GarminTokenService`), then writes
+  challenges, snapshots and the `sync_run` in one transaction. `ChallengeQueryService` derives
+  deltas and pace from the stored snapshots for the REST API and the e-mail report.
 - **Database:** local PostgreSQL 17, see [kubernetes.md](../deployment/kubernetes.md#database).
+  Tables `challenge`, `challenge_snapshot`, `sync_run`, `garmin_token` (migration `V1`).
 - **Ports:** 8080 application and UI, 8081 actuator (health probes, Prometheus).
 - **UI** is served from `classpath:/static` by the same application - no separate web server.
