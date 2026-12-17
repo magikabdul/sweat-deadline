@@ -26,6 +26,12 @@ progress and a plan for today. Single deployable: Spring Boot backend serving th
   plain call; a stream pipeline, a builder chain, a ternary operator, an `if` or a `{ }` block
   inside it goes into a named private method:
   `.map(this::byStartDate)`, not `.map(views -> views.stream().sorted(...).toList())`.
+- No `if` / `else if` chains. Map a value to a result with a `switch` expression (pattern
+  matching for types, `case null, default` for a value that may not resolve), a stream, or a
+  method on the enum. Early-return guard clauses are fine.
+- No magic numbers where the framework or the JDK has a constant: `HttpStatus.FORBIDDEN`,
+  `HttpStatus.TOO_MANY_REQUESTS`, `HttpHeaders.RETRY_AFTER`, `MediaType.APPLICATION_JSON`, not
+  `403`, `429` or string literals.
 
 ## Stack
 

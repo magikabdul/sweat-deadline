@@ -3,6 +3,7 @@ package cloud.cholewa.sweatdeadline.garmin;
 import java.util.concurrent.TimeoutException;
 import org.springframework.core.codec.CodecException;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClientRequestException;
@@ -25,32 +26,28 @@ final class GarminHttp {
     }
 
     static GarminException failureFor(HttpStatusCode status, String call) {
-        int code = status.value();
-        GarminFailure failure;
-        if (code == 403) {
-            failure = GarminFailure.FORBIDDEN;
-        } else if (code == 429) {
-            failure = GarminFailure.RATE_LIMITED;
-        } else if (code == 404) {
-            failure = GarminFailure.NOT_FOUND;
-        } else if (status.is5xxServerError()) {
-            failure = GarminFailure.UNAVAILABLE;
-        } else {
-            failure = GarminFailure.BAD_RESPONSE;
-        }
-        return new GarminException(failure, call + " answered HTTP " + code);
+        return new GarminException(failure(status), call + " answered HTTP " + status.value());
+    }
+
+    private static GarminFailure failure(HttpStatusCode status) {
+        return switch (HttpStatus.resolve(status.value())) {
+            case FORBIDDEN -> GarminFailure.FORBIDDEN;
+            case NOT_FOUND -> GarminFailure.NOT_FOUND;
+            case TOO_MANY_REQUESTS -> GarminFailure.RATE_LIMITED;
+            case null, default -> status.is5xxServerError() ? GarminFailure.UNAVAILABLE : GarminFailure.BAD_RESPONSE;
+        };
     }
 
     static Throwable translate(Throwable error, String call) {
-        if (error instanceof GarminException) {
-            return error;
-        }
-        if (error instanceof WebClientRequestException || error instanceof TimeoutException) {
-            return new GarminException(GarminFailure.UNAVAILABLE, call + " is unreachable: " + error.getClass().getSimpleName());
-        }
-        if (error instanceof CodecException) {
-            return new GarminException(GarminFailure.BAD_RESPONSE, call + " returned a response that cannot be read");
-        }
-        return error;
+        return switch (error) {
+            case WebClientRequestException e -> unreachable(e, call);
+            case TimeoutException e -> unreachable(e, call);
+            case CodecException e -> new GarminException(GarminFailure.BAD_RESPONSE, call + " returned a response that cannot be read");
+            default -> error;
+        };
+    }
+
+    private static GarminException unreachable(Throwable error, String call) {
+        return new GarminException(GarminFailure.UNAVAILABLE, call + " is unreachable: " + error.getClass().getSimpleName());
     }
 }

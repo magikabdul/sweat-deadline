@@ -5,6 +5,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.BodyInserters;
@@ -73,11 +74,11 @@ public class GarminAuthClient {
     }
 
     private static GarminException failure(ClientResponse response) {
-        int code = response.statusCode().value();
-        if (code == 400 || code == 401) {
-            return new GarminException(GarminFailure.LOGIN_REQUIRED, CALL + " was refused with HTTP " + code);
-        }
-        return GarminHttp.failureFor(response.statusCode(), CALL);
+        return switch (HttpStatus.resolve(response.statusCode().value())) {
+            case BAD_REQUEST, UNAUTHORIZED -> new GarminException(GarminFailure.LOGIN_REQUIRED,
+                CALL + " was refused with HTTP " + response.statusCode().value());
+            case null, default -> GarminHttp.failureFor(response.statusCode(), CALL);
+        };
     }
 
     private static boolean hasAccessToken(TokenResponse token) {

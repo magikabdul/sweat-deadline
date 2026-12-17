@@ -14,6 +14,9 @@ import java.util.List;
 public final class ProgressCalculator {
 
     private static final int SCALE = 3;
+    private static final Comparator<ChallengeSnapshot> LATEST_READING = Comparator
+        .comparing(ChallengeSnapshot::getProgressDate)
+        .thenComparing(ChallengeSnapshot::getSyncedAt);
 
     private ProgressCalculator() {
     }
@@ -30,22 +33,17 @@ public final class ProgressCalculator {
             .filter(s -> !s.getProgressDate().isAfter(day))
             .sorted(Comparator.comparing(ChallengeSnapshot::getSyncedAt))
             .toList();
-        ChallengeSnapshot end = null;
-        ChallengeSnapshot firstOfDay = null;
-        ChallengeSnapshot previous = null;
-        for (ChallengeSnapshot snapshot : sorted) {
-            if (snapshot.getProgressDate().equals(day)) {
-                end = snapshot;
-                if (firstOfDay == null) {
-                    firstOfDay = snapshot;
-                }
-            } else if (previous == null || !snapshot.getProgressDate().isBefore(previous.getProgressDate())) {
-                previous = snapshot;
-            }
-        }
-        if (end == null) {
+        List<ChallengeSnapshot> ofDay = sorted.stream().filter(s -> s.getProgressDate().equals(day)).toList();
+        // the last reading of the latest earlier day
+        ChallengeSnapshot previous = sorted.stream()
+            .filter(s -> s.getProgressDate().isBefore(day))
+            .max(LATEST_READING)
+            .orElse(null);
+        if (ofDay.isEmpty()) {
             return DayProgress.noData(day);
         }
+        ChallengeSnapshot firstOfDay = ofDay.getFirst();
+        ChallengeSnapshot end = ofDay.getLast();
         BigDecimal progress = end.getProgress();
         if (previous != null) {
             boolean includesEarlierDays = !(previous.getProgressDate().equals(day.minusDays(1)) && previous.isClosesDay());
