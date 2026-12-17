@@ -33,8 +33,8 @@ public class SyncController {
     private final Clock clock;
 
     @GetMapping
-    public Mono<SyncState> state() {
-        return queries.syncState();
+    public Mono<ResponseEntity<SyncState>> state() {
+        return queries.syncState().map(ResponseEntity::ok);
     }
 
     /**
@@ -48,14 +48,16 @@ public class SyncController {
     }
 
     @ExceptionHandler(SyncRejectedException.class)
-    public ResponseEntity<ProblemDetail> rejected(SyncRejectedException e) {
-        if (e.getNotBefore() == null) {
-            return ResponseEntity.status(HttpStatus.CONFLICT)
-                .body(ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage()));
-        }
-        long seconds = Math.max(1, Duration.between(clock.instant(), e.getNotBefore()).toSeconds());
-        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
-            .header(HttpHeaders.RETRY_AFTER, Long.toString(seconds))
-            .body(ProblemDetail.forStatusAndDetail(HttpStatus.TOO_MANY_REQUESTS, e.getMessage()));
+    public Mono<ResponseEntity<ProblemDetail>> rejected(SyncRejectedException e) {
+        return Mono.fromSupplier(() -> {
+            if (e.getNotBefore() == null) {
+                return ResponseEntity.status(HttpStatus.CONFLICT)
+                    .body(ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage()));
+            }
+            long seconds = Math.max(1, Duration.between(clock.instant(), e.getNotBefore()).toSeconds());
+            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header(HttpHeaders.RETRY_AFTER, Long.toString(seconds))
+                .body(ProblemDetail.forStatusAndDetail(HttpStatus.TOO_MANY_REQUESTS, e.getMessage()));
+        });
     }
 }

@@ -1,6 +1,7 @@
 package cloud.cholewa.sweatdeadline.status;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -23,7 +24,7 @@ public class StatusController {
     }
 
     @GetMapping
-    public Mono<StatusResponse> status() {
-        return Mono.just(status);
+    public Mono<ResponseEntity<StatusResponse>> status() {
+        return Mono.just(ResponseEntity.ok(status));
     }
 }

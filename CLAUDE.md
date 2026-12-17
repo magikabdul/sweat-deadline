@@ -18,6 +18,9 @@ progress and a plan for today. Single deployable: Spring Boot backend serving th
   owner anywhere in it, including commit messages and pull requests.
 - A step the owner has to run by hand is given as one complete, paste-ready command.
 - `main` is protected: work on `feature/**` branches, merge by squash through a pull request.
+- Every controller method, exception handlers included, returns `Mono<ResponseEntity<T>>`, where
+  `T` is the response model (`ChallengeView`, `List<ChallengeView>`, `ProblemDetail`); a streamed
+  body is `Mono<ResponseEntity<Flux<T>>>`. Never a bare `Mono<T>`, `Flux<T>` or `ResponseEntity<T>`.
 
 ## Stack
 

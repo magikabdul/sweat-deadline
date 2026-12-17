@@ -6,6 +6,7 @@ import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -27,8 +28,8 @@ public class DayController {
      * @param date ISO date, {@code today} or {@code yesterday}, in Europe/Warsaw
      */
     @GetMapping("/{date}")
-    public Mono<DayChanges> day(@PathVariable String date) {
-        return Mono.fromCallable(() -> parse(date)).flatMap(queries::day);
+    public Mono<ResponseEntity<DayChanges>> day(@PathVariable String date) {
+        return Mono.fromCallable(() -> parse(date)).flatMap(queries::day).map(ResponseEntity::ok);
     }
 
     private LocalDate parse(String date) {
