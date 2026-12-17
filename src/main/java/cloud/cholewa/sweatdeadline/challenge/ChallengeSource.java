@@ -7,5 +7,7 @@ public enum ChallengeSource {
     /** Garmin badge challenge with dates ({@code badgeChallenge/non-completed}). */
     BADGE,
     /** Virtual (expedition) challenge without dates ({@code virtualChallenge/inProgress}). */
-    VIRTUAL
+    VIRTUAL,
+    /** The weekly ad-hoc step challenge with friends ({@code challenge-service/challenge/active}). */
+    AD_HOC
 }

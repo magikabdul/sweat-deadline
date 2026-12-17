@@ -109,8 +109,8 @@ virtual challenges and 0-based for ad-hoc ones.
 
 | Endpoint | Returns |
 |----------|---------|
-| `/badgechallenge-service/badgeChallenge/non-completed?start=1&limit=100` | **joined** Garmin challenges that have not ended: running and upcoming, earned or not |
-| `/badgechallenge-service/badgeChallenge/completed?start=1&limit=20` | joined challenges that **ended** (earned or not), oldest first; paging beyond the first page not verified ([challenges.md](../domain/challenges.md#paging-of-the-completed-list)) |
+| `/badgechallenge-service/badgeChallenge/non-completed?start=1&limit=100&includeExclusive=true` | **joined** Garmin challenges that have not ended: running and upcoming, earned or not. Without `includeExclusive=true` the exclusive (Garmin Connect+) challenges are missing, see [Exclusive challenges](#exclusive-challenges) |
+| `/badgechallenge-service/badgeChallenge/completed?start=1&limit=20&includeExclusive=true` | joined challenges that **ended** (earned or not), oldest first; paging beyond the first page not verified ([challenges.md](../domain/challenges.md#paging-of-the-completed-list)) |
 | `/badgechallenge-service/badgeChallenge/available?start=1&limit=100` | running challenges the owner **has not joined** (`userJoined: false`) |
 | `/badgechallenge-service/badgeChallenge/{uuid}` | one challenge, same fields as the lists |
 | `/badgechallenge-service/virtualChallenge/inProgress?start=1&limit=100` | joined virtual (expedition) challenges, no dates |
@@ -122,6 +122,40 @@ virtual challenges and 0-based for ad-hoc ones.
 
 **Joined vs available:** the endpoint decides it, and `userJoined` confirms it. Available entries
 have `badgeProgressValue: null`. The completed list is "ended", not "earned".
+
+### Exclusive challenges
+
+The first real synchronisation (17 December 2026) returned 18 challenges while the Garmin Connect
+page showed 31. The page itself requests `badgeChallenge/non-completed`, `.../available` and
+`.../completed` with the extra parameter **`includeExclusive=true`** (observed in the network log of
+the web page, not guessed); the application had called them without it. The missing monthly challenges
+("December live activity", calorie burn, body battery, meditation, stress, intense cardio, heart
+walking, brisk walking, epic hikes, descents, HRV balance, "Intense December") are the exclusive ones.
+The application now sends the parameter on `non-completed` and `completed`.
+
+**Not yet verified:** that these endpoints really return the 12 missing exclusive challenges with the parameter (the 13th missing one is the weekly step challenge, below) (the web
+page's own request could not be replayed without its session headers, and reading them is not done).
+The check is the first synchronisation after the release: `GET /api/challenges` must list them.
+Their units are probably among the rare ones (9 kilocalories, 8 challenges, 10 weeks), which are
+stored as `UNKNOWN` with raw numbers until their scale is seen.
+
+### Weekly step challenge
+
+The weekly friend challenge "40K steps" is not an `adhocchallenge-service` challenge: the Garmin Connect
+page reads it from `GET /challenge-service/challenge/active` (finished ones from `/previous`). The answer is
+`{reasonCode, reasonMessage, challengeDTOs[]}`; a challenge has `challengeId`, `challengeLevelDTO`
+(`key` "40K", `expectedStepCount` 40000), `startTimeInTimezone`, `endTimeInTimezone` (the instant after the
+last day, e.g. `2026-12-21T00:00:00.0` for a week ending on the 20th), `evalTimeInTimezone`,
+`challengeStatusDTO` and `players[]` (`userProfileId`, `totalSteps`, `dailyStepCounts[]`,
+`currentRanking`, `isWinner`). Observed in the web page's network log (December 2026); the path on
+`connectapi.garmin.com` and the field names there are **not yet verified**.
+
+The owner wants this challenge, but only while the monthly "Steps Podium" challenge is not earned. The
+application therefore reads it ([challenges.md](../domain/challenges.md#weekly-step-challenge)): one request
+for the owner's profile id (`GET /userprofile-service/socialProfile`, field `profileId` only, no other id is assumed
+equal to the players' `userProfileId`; not yet verified either, a missing field fails the read with `BAD_RESPONSE`) to find the owner among `players[]`, then `challenge/active`. The entry is mapped to the
+badge-challenge shape (goal = `expectedStepCount`, unit steps, progress = the owner's `totalSteps`, end = last
+second of the last day). The ranking itself is not stored.
 
 ### Badge challenge fields (verified)
 
@@ -187,9 +221,9 @@ progress: only `badgeEarnedDate` tells whether they are done.
 
 ### Ad-hoc challenge fields (verified, out of scope)
 
-The owner decided to ignore ad-hoc challenges: the application does not read them. Kept here
-for reference.
-
+The owner decided to ignore the ad-hoc challenges of `adhocchallenge-service`: the application does not
+read them. Kept here for reference. The weekly "40K steps" challenge is the exception and comes from
+`challenge-service` ([above](#weekly-step-challenge)).
 
 Lists carry `uuid`, `adHocChallengeName` (localised, written by the creator), `startDate`,
 `endDate`, `socialChallengeStatusId` (`4` ended), `socialChallengeActivityTypeId` (observed `4`
@@ -220,8 +254,8 @@ Progress can be explained from activities, read with the same tokens:
 
 ### Request budget
 
-One synchronisation: `non-completed` and `virtualChallenge/inProgress`, plus a token refresh about
-once a day - 2-3 requests, twice a day. Only when a challenge vanished from a joined list (it
+One synchronisation: `non-completed`, `virtualChallenge/inProgress`, the owner's profile and
+`challenge/active`, plus a token refresh about once a day - 4-5 requests, twice a day. Only when a challenge vanished from a joined list (it
 ended or was left, a few times a month): the pages of `completed` and one
 `badgeChallenge/{uuid}` per vanished badge challenge not found there. The spike used about 25
 requests in total.
@@ -323,7 +357,8 @@ is part of roadmap step 4.
 ## Open questions
 
 Decided by the owner: no Personal API key for the MVP; revisit when a use for it appears.
-Ad-hoc challenges (created by hand by the owner or friends, ranking only) are ignored.
+Ad-hoc challenges of `adhocchallenge-service` (created by hand by the owner or friends, ranking only) are
+ignored; only the weekly step challenge is read, and hidden once Steps Podium is earned.
 
 Settled in roadmap step 3 (defaults, the owner may change them):
 

@@ -26,6 +26,7 @@ public class SyncRun {
     private SyncStatus status;
     private SourceStatus badgeStatus;
     private SourceStatus virtualStatus;
+    private SourceStatus adHocStatus;
     /** A {@link cloud.cholewa.sweatdeadline.garmin.GarminFailure} name, or {@code INTERNAL}. */
     private String errorCode;
     /** Short description, never a token or a payload. */
