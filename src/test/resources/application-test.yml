@@ -1,0 +1,13 @@
+# Tests run without PostgreSQL and SMTP: the R2DBC pool connects lazily, Flyway is off.
+spring:
+  flyway:
+    enabled: false
+
+management:
+  server:
+    port: 0
+  health:
+    mail:
+      enabled: false
+    r2dbc:
+      enabled: false
