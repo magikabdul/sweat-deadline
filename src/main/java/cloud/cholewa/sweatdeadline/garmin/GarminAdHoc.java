@@ -28,7 +28,8 @@ final class GarminAdHoc {
 
     static List<GarminChallenge> of(GarminAdHocChallenges active, long ownerId) {
         if (active.challengeDTOs() == null) {
-            return List.of();
+            // only an explicit [] is "no challenge": a missing list must not make stored challenges look gone
+            throw new GarminException(GarminFailure.BAD_RESPONSE, "Garmin ad-hoc challenges answered without a challenge list");
         }
         return active.challengeDTOs().stream()
             .filter(Objects::nonNull)

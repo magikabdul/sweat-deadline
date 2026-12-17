@@ -1,6 +1,7 @@
 package cloud.cholewa.sweatdeadline.garmin;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import cloud.cholewa.sweatdeadline.garmin.model.GarminAdHocChallenges;
 import cloud.cholewa.sweatdeadline.garmin.model.GarminChallenge;
@@ -43,7 +44,13 @@ class GarminAdHocTest {
             dto(null, level("40K", 40000), players(OWNER, 1, 8L, 5)));
 
         assertThat(GarminAdHoc.of(active, OWNER)).isEmpty();
-        assertThat(GarminAdHoc.of(new GarminAdHocChallenges(null), OWNER)).isEmpty();
+        assertThat(GarminAdHoc.of(new GarminAdHocChallenges(List.of()), OWNER)).isEmpty();
+    }
+
+    @Test
+    void aMissingListIsABadResponseNotAnEmptyOne() {
+        assertThatThrownBy(() -> GarminAdHoc.of(new GarminAdHocChallenges(null), OWNER))
+            .isInstanceOfSatisfying(GarminException.class, e -> assertThat(e.getFailure()).isEqualTo(GarminFailure.BAD_RESPONSE));
     }
 
     private static GarminAdHocChallenges active(GarminAdHocChallenges.Challenge... items) {

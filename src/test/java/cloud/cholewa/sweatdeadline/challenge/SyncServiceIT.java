@@ -569,6 +569,21 @@ class SyncServiceIT extends IntegrationTest {
     }
 
     @Test
+    void aWeeklyAnswerWithoutAChallengeListKeepsTheStoredChallenge() {
+        GARMIN.respond(NON_COMPLETED, 200, list(steps("75000.0", null)));
+        GARMIN.respond(ACTIVE_AD_HOC, 200, weekly(26632));
+        synchronise();
+        at(2026, 12, 14, 6, 40);
+        GARMIN.respond(ACTIVE_AD_HOC, 200, "{}");
+
+        SyncRun result = synchronise();
+
+        assertThat(result.getAdHocStatus()).isEqualTo(SourceStatus.FAILED);
+        assertThat(result.getErrorCode()).isEqualTo("BAD_RESPONSE");
+        assertThat(challenge(ChallengeSource.AD_HOC, WEEKLY_ID).getState()).isEqualTo(ChallengeState.ACTIVE);
+    }
+
+    @Test
     void aWeeklyChallengeThatEndedIsClosedWithoutLookingInTheEndedList() {
         GARMIN.respond(NON_COMPLETED, 200, list(steps("75000.0", null)));
         GARMIN.respond(ACTIVE_AD_HOC, 200, weekly(41000));
