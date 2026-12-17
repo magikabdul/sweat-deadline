@@ -1,0 +1,40 @@
+[
+  {
+    "uuid": "00000000000000000000000000000001",
+    "badgeChallengeName": "December Step Month",
+    "badgeKey": "challenge_total_step_300k_2026_12",
+    "challengeCategoryId": 4,
+    "badgeChallengeStatusId": 2,
+    "startDate": "2026-12-01T00:00:00.0",
+    "endDate": "2026-12-31T23:59:59.0",
+    "badgeUnitId": 5,
+    "badgeTargetValue": 300000.0,
+    "badgeProgressValue": 75000.0,
+    "badgeEarnedDate": null,
+    "badgeTypeIds": [4, 6],
+    "badgePoints": 2,
+    "userJoined": true,
+    "joinDateLocal": null,
+    "joinable": true,
+    "premium": false
+  },
+  {
+    "uuid": "00000000000000000000000000000003",
+    "badgeChallengeName": "Weekend 15K",
+    "badgeKey": "challenge_run_15k_2026_12",
+    "challengeCategoryId": 1,
+    "badgeChallengeStatusId": 1,
+    "startDate": "2026-12-12T00:00:00.0",
+    "endDate": "2026-12-13T23:59:59.0",
+    "badgeUnitId": 0,
+    "badgeTargetValue": 0.0,
+    "badgeProgressValue": 0.0,
+    "badgeEarnedDate": null,
+    "badgeTypeIds": [1],
+    "badgePoints": 1,
+    "userJoined": true,
+    "joinDateLocal": null,
+    "joinable": true,
+    "premium": false
+  }
+]

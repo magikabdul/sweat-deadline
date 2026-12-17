@@ -8,6 +8,15 @@ Workflows in `.github/workflows/`, modelled on the owner's smart-home services.
 | `sonar.yml`   | push to `main`, pull requests             | tests with JaCoCo, SonarCloud analysis, quality gate |
 | `release.yml` | GitHub release created, manual            | sets version from the tag, pushes image to Docker Hub |
 
+## Tests and Docker
+
+`mvn package` runs the `*IT` integration tests against PostgreSQL 17 started by
+[Testcontainers](https://java.testcontainers.org/) (image `postgres:17-alpine`), so a Docker
+engine is required wherever the build runs. GitHub's `ubuntu-latest` runners have Docker
+preinstalled and Testcontainers uses it without configuration; locally, Docker Desktop (or any
+Docker engine) must be running. Garmin is never called by tests: a stub HTTP server in the test
+sources answers with the anonymised samples.
+
 ## Required repository secrets
 
 | Secret               | Used by       | Notes                                   |

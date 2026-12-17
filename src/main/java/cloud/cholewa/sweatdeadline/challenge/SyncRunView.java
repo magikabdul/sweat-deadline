@@ -1,0 +1,27 @@
+package cloud.cholewa.sweatdeadline.challenge;
+
+import java.time.Instant;
+
+/**
+ * One synchronisation as the API shows it.
+ */
+public record SyncRunView(
+    long id,
+    SyncTrigger trigger,
+    Instant startedAt,
+    Instant finishedAt,
+    SyncStatus status,
+    SourceStatus badgeStatus,
+    SourceStatus virtualStatus,
+    String errorCode,
+    String error,
+    Integer challenges,
+    Integer snapshots
+) {
+
+    public static SyncRunView of(SyncRun run) {
+        return new SyncRunView(run.getId(), run.getTrigger(), run.getStartedAt(), run.getFinishedAt(), run.getStatus(),
+            run.getBadgeStatus(), run.getVirtualStatus(), run.getErrorCode(), run.getError(), run.getChallenges(),
+            run.getSnapshots());
+    }
+}

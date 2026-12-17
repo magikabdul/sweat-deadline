@@ -1,0 +1,35 @@
+package cloud.cholewa.sweatdeadline.challenge;
+
+import java.time.Instant;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+import org.springframework.data.annotation.Id;
+import org.springframework.data.relational.core.mapping.Table;
+
+/**
+ * One synchronisation attempt, kept also when it failed.
+ */
+@Data
+@Builder(toBuilder = true)
+@NoArgsConstructor
+@AllArgsConstructor
+@Table("sync_run")
+public class SyncRun {
+
+    @Id
+    private Long id;
+    private SyncTrigger trigger;
+    private Instant startedAt;
+    private Instant finishedAt;
+    private SyncStatus status;
+    private SourceStatus badgeStatus;
+    private SourceStatus virtualStatus;
+    /** A {@link cloud.cholewa.sweatdeadline.garmin.GarminFailure} name, or {@code INTERNAL}. */
+    private String errorCode;
+    /** Short description, never a token or a payload. */
+    private String error;
+    private Integer challenges;
+    private Integer snapshots;
+}

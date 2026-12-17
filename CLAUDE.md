@@ -36,13 +36,15 @@ by `frontend-maven-plugin` into `target/classes/static`. Maven, single module.
 | UI tests with coverage      | `cd frontend && npm test`                  |
 | UI lint                     | `cd frontend && npm run lint`              |
 
-Tests run with the `test` profile (`src/test/resources/application-test.yml`): no PostgreSQL,
-no SMTP, Flyway disabled.
+Tests run with the `test` profile (`src/test/resources/application-test.yml`): no SMTP, no
+scheduled jobs. Unit and slice tests (`*Test`) need no database; integration tests (`*IT`) start
+PostgreSQL 17 with Testcontainers (Docker must be running) and a stubbed Garmin
+(`src/test/java/.../support/`) - tests never call the real Garmin.
 
 ## Layout
 
 - `src/main/java/cloud/cholewa/sweatdeadline/` - backend, one package per domain
-  (`status` today; `garmin`, `challenge`, `report` planned).
+  (`status`, `garmin`, `challenge`; `report` planned).
 - `src/main/resources/db/migration/` - Flyway migrations `V<n>__<description>.sql`.
 - `frontend/` - React UI.
 - `tools/garmin-login/` - Python login tool run by the owner on their computer (Garmin MFA login,

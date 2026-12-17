@@ -39,8 +39,8 @@ do each day to finish on time. This application:
 - shows the challenges of the month in a web UI,
 - sends a morning e-mail at 7:00 with yesterday's progress and a plan for today.
 
-> **Status:** project skeleton. The Garmin integration, the challenge model and the e-mail
-> are being built - see [docs/roadmap.md](docs/roadmap.md).
+> **Status:** the Garmin integration, the challenge model and the REST API are built; the UI and
+> the e-mail are next - see [docs/roadmap.md](docs/roadmap.md).
 
 # Tech stack
 
@@ -61,7 +61,8 @@ mvn package
 ```
 
 Maven installs its own Node.js into `frontend/node`, builds the UI into
-`target/classes/static` and packages one jar. No local Node.js is needed.
+`target/classes/static` and packages one jar. No local Node.js is needed. The integration tests
+start PostgreSQL in Docker (Testcontainers), so Docker must be running.
 
 ## Run locally
 
@@ -69,7 +70,7 @@ Maven installs its own Node.js into `frontend/node`, builds the UI into
 java -jar target/sweat-deadline-0.0.1-SNAPSHOT.jar
 ```
 
-- UI and API: <http://localhost:8080> (`GET /api/status`)
+- UI and API: <http://localhost:8080> (`GET /api/status`, `GET /api/challenges`, [all endpoints](docs/api/rest.md))
 - Actuator: <http://localhost:8081/actuator/health>
 
 For UI work run `npm run dev` in `frontend/`; Vite proxies `/api` to the backend on port 8080.
@@ -88,6 +89,10 @@ For UI work run `npm run dev` in `frontend/`; Vite proxies `/api` to the backend
 | `MAIL_PORT`         | `465`                         | SMTP port (implicit TLS)    |
 | `MAIL_USERNAME`     | _(empty)_                     | SMTP user and sender        |
 | `MAIL_PASSWORD`     | _(empty)_                     | SMTP password               |
+| `GARMIN_TOKEN_ENCRYPTION_KEY` | _(empty)_           | AES key of the stored Garmin tokens ([credentials](docs/deployment/credentials.md)) |
+| `GARMIN_BOOTSTRAP_TOKENS` | _(empty)_               | token file of `tools/garmin-login`, imported once |
+| `SYNC_MORNING_CRON` | `0 40 6 * * *`                | morning synchronisation (Europe/Warsaw) |
+| `SYNC_EVENING_CRON` | `0 45 23 * * *`               | evening synchronisation (Europe/Warsaw) |
 
 ## Docker
 

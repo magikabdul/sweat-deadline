@@ -1,0 +1,66 @@
+package cloud.cholewa.sweatdeadline.challenge;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+
+/**
+ * A challenge with its latest progress and required pace, as the UI and the e-mail report show it.
+ * Values are in the base unit of {@code unit} (metres, seconds, steps, counts).
+ *
+ * @param progress     Garmin's running total at the latest reading; {@code null} before the first reading
+ * @param progressAt   time of that reading
+ * @param percent      progress as a percentage of the goal, capped at 100
+ * @param joinedSeenAt when the application first saw it joined; {@code null} if it was joined before the first import
+ */
+public record ChallengeView(
+    long id,
+    ChallengeSource source,
+    String name,
+    String badgeKey,
+    ChallengeKind kind,
+    Integer categoryId,
+    ChallengeUnit unit,
+    Integer unitId,
+    BigDecimal goal,
+    LocalDate startDate,
+    LocalDate endDate,
+    ChallengeState state,
+    ChallengePhase phase,
+    BigDecimal progress,
+    Instant progressAt,
+    BigDecimal percent,
+    boolean earned,
+    LocalDateTime earnedAt,
+    Instant joinedSeenAt,
+    FinalSource finalSource,
+    Pace pace
+) {
+
+    static ChallengeView of(Challenge challenge, ChallengeSnapshot latest, LocalDate today) {
+        BigDecimal progress = latest != null ? latest.getProgress() : null;
+        return new ChallengeView(
+            challenge.getId(),
+            challenge.getSource(),
+            challenge.getName(),
+            challenge.getBadgeKey(),
+            challenge.getKind(),
+            challenge.getCategoryId(),
+            challenge.getUnit(),
+            challenge.getUnitId(),
+            challenge.getGoal(),
+            challenge.getStartDate(),
+            challenge.getEndDate(),
+            challenge.getState(),
+            ProgressCalculator.phase(challenge, today),
+            progress,
+            latest != null ? latest.getSyncedAt() : null,
+            ProgressCalculator.percent(challenge.getGoal(), progress),
+            challenge.getEarnedAt() != null,
+            challenge.getEarnedAt(),
+            challenge.getJoinedSeenAt(),
+            challenge.getFinalSource(),
+            ProgressCalculator.pace(challenge, progress, today));
+    }
+}

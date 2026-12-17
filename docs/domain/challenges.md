@@ -1,15 +1,16 @@
 # Challenges domain
 
+Code: package `challenge` (model, synchronisation, read side), schema in
+`src/main/resources/db/migration/V1__challenges.sql`.
+
 ## Concepts
 
 - **Challenge** - a Garmin Connect challenge the owner has joined: name, kind, goal, unit, start
   and end date.
-- **Snapshot** - the progress of every active challenge as read at one synchronisation, stored
-  with its timestamp. Daily history comes from snapshots, because Garmin exposes only the current
-  running total (verified in the spike, see [../garmin/integration.md](../garmin/integration.md)).
-- **Daily delta** - the difference between the last snapshot of a day and the last snapshot of
-  the previous day: what was achieved that day, which challenges were joined, completed or
-  newly appeared.
+- **Snapshot** - Garmin's running total of one challenge as read at one synchronisation. Daily
+  history comes from snapshots, because Garmin exposes only the current running total (verified
+  in the spike, see [../garmin/integration.md](../garmin/integration.md)).
+- **Daily delta** - what was achieved on one day (definition [below](#daily-delta)).
 - **Required pace** - what is still needed per remaining day to finish on time:
   `(goal - progress) / days left`, including today.
 
@@ -20,20 +21,22 @@
 | Garmin challenge, cumulative (`badgeTypeIds` has 4) | `badgeChallenge/non-completed` | `badgeTargetValue` | running total `badgeProgressValue` | yes |
 | Garmin challenge, one-time (`badgeTypeIds` has 1, unit 0) | same | none | none; only `badgeEarnedDate` | yes |
 | Virtual (expedition) | `virtualChallenge/inProgress` | `badgeTargetValue` | running total | none |
-| Available, not joined | `badgeChallenge/available` | `badgeTargetValue` | none | yes |
+| Ended (earned or not) | `badgeChallenge/completed` | `badgeTargetValue` | final total | yes |
 
 Ad-hoc challenges (created by hand by the owner or friends, a ranking without a goal) are out of
-scope by the owner's decision and are not read.
+scope by the owner's decision and are not read. Available (not joined) challenges are not read
+either in step 3.
 
-The join date is not exposed (`joinDateLocal` is always `null`): "joined today" is detected as a
-challenge that appears in the joined list and was absent from the previous snapshot.
+The join date is not exposed (`joinDateLocal` is always `null`): "joined" is detected as a
+challenge that appears in a joined list and was absent before.
 
-## Proposed model (for roadmap step 3)
+## Model
 
-Values are stored in Garmin's base unit (metres, seconds, steps, counts) and converted only for
-display. Raw Garmin ids are kept, so unknown values do not break the synchronisation.
+Values are stored in Garmin's base unit (metres, seconds, steps, counts) as `NUMERIC(16,3)` and
+converted only for display. Raw Garmin ids are kept, so unknown values do not break the
+synchronisation.
 
-**challenge** - one row per Garmin challenge ever seen.
+**challenge** - one row per joined Garmin challenge ever seen.
 
 | Column | From | Notes |
 |--------|------|-------|
@@ -42,35 +45,178 @@ display. Raw Garmin ids are kept, so unknown values do not break the synchronisa
 | `garmin_uuid` | `uuid` | unique with `source` |
 | `name` | `badgeChallengeName` | |
 | `badge_key` | `badgeKey` | |
-| `kind` | `badgeTypeIds` | `CUMULATIVE`, `ONE_TIME` |
-| `category_id` | `challengeCategoryId` | raw id |
-| `unit` | `badgeUnitId` | enum `DISTANCE_M`, `ELEVATION_M`, `SWIM_M`, `ACTIVITIES`, `DAYS`, `STEPS`, `SECONDS`, `LIKES`, `NONE`, `UNKNOWN`; plus raw `unit_id` |
-| `goal` | `badgeTargetValue` | numeric; null when there is no measurable goal |
+| `kind` | `badgeTypeIds`, `badgeUnitId` | `CUMULATIVE` when the types contain 4 (or are missing); `ONE_TIME` otherwise or when the unit is 0 |
+| `category_id` | `challengeCategoryId` | raw id, display only |
+| `unit`, `unit_id` | `badgeUnitId` | enum `DISTANCE_M`, `ELEVATION_M`, `SWIM_M`, `ACTIVITIES`, `DAYS`, `STEPS`, `SECONDS`, `LIKES`, `NONE`, `UNKNOWN`; plus the raw id. `UNKNOWN` is logged once as a warning and shown with raw numbers |
+| `goal` | `badgeTargetValue` | null for one-time challenges and targets of 0 |
 | `start_date`, `end_date` | `startDate`, `endDate` | `LocalDate`; null for virtual challenges |
-| `joined` | `userJoined` / presence in a joined list | |
-| `first_seen_at`, `joined_seen_at` | synchronisation time | replaces the missing join date |
-| `earned_at` | `badgeEarnedDate` | `LocalDateTime`, Garmin local time |
-| `ended` | in the `completed` list or `end_date` passed | |
+| `state` | - | `ACTIVE` (in a joined list), `ENDED`, `LEFT` (see [Synchronisation](#synchronisation)) |
+| `first_seen_at`, `last_seen_at` | synchronisation time | |
+| `joined_seen_at` | synchronisation time | when it first appeared in a joined list; **null** when it was already there at the first import of its list, because the join date is then unknown |
+| `earned_at` | `badgeEarnedDate` | `LocalDateTime`, Garmin's local time |
+| `closed_at`, `final_source` | - | when it was seen ended or left; where the final value came from: `COMPLETED`, `DETAIL`, `LAST_SNAPSHOT` |
 
-**challenge_snapshot** - one row per joined, running challenge and synchronisation.
+"Upcoming", "running" and "ended" are derived from the dates (`ChallengePhase`); the status id
+`badgeChallengeStatusId` is not used.
+
+**challenge_snapshot** - one row per challenge and synchronisation that read it.
 
 | Column | Notes |
 |--------|-------|
 | `challenge_id`, `synced_at` | unique together |
-| `progress` | `badgeProgressValue` |
-| `earned` | whether `earned_at` was set at that moment |
+| `sync_run_id` | the run that read it |
+| `progress_date` | the day the value belongs to: the day of the read in Europe/Warsaw, but never after the challenge's `end_date` (virtual: never after the day it was earned) |
+| `progress` | `badgeProgressValue`; a challenge without a value gets no snapshot |
+| `earned` | whether `badgeEarnedDate` was set |
+| `closes_day` | whether this reading closes its day ([Closed days](#closed-days)) |
+| `source` | `LIST`, `COMPLETED`, `DETAIL` |
 
-**sync_run** - `started_at`, `finished_at`, `status` (`OK`, `PARTIAL`, `FAILED`), `error`; makes
-broken synchronisations visible instead of showing zero progress.
+No snapshot is stored for a challenge that has not started yet (progress is 0 by definition).
 
-Derived, not stored: daily delta (last snapshot of a day minus last snapshot of the previous day,
-so the first day of a challenge counts from 0), required pace (`goal - progress` over the days
-left including today, only for `CUMULATIVE` with dates), and "at risk".
+**sync_run** - one row per synchronisation attempt, failed ones included: `trigger`
+(`SCHEDULED`, `STARTUP`, `MANUAL`), `started_at`, `finished_at`, `status` (`RUNNING`, `OK`,
+`PARTIAL`, `FAILED`), `badge_status` and `virtual_status` (`OK`, `FAILED`, `SKIPPED`),
+`error_code` (a `GarminFailure` such as `LOGIN_REQUIRED`, `FORBIDDEN`, `RATE_LIMITED`,
+`UNAVAILABLE`, `BAD_RESPONSE`, `NO_TOKENS`, `NOT_CONFIGURED`, or `INTERNAL`, `INTERRUPTED`),
+`error` (short text, never a token or a payload), `challenges`, `snapshots`. A run left `RUNNING`
+by a stopped application is closed as `FAILED`/`INTERRUPTED` at the next start.
 
-Not stored for the MVP: available challenges (read live for "new challenges you have not joined",
-or one table later), activities (read on demand to explain a day's progress; the activity list may
+**garmin_token** - see [../garmin/integration.md](../garmin/integration.md#token-storage-and-refresh-implemented).
+
+## Synchronisation
+
+`SyncService`, one at a time (a second request while one runs is rejected):
+
+1. Read `badgeChallenge/non-completed`, then `virtualChallenge/inProgress`. A failure that makes
+   further requests pointless (login required, 403, 429, no tokens) skips the second list.
+2. For every list read successfully: create or update each listed challenge (state `ACTIVE`) and
+   store its snapshot.
+3. A challenge that is `ACTIVE` but missing from a list **read successfully** "vanished". Its
+   final value is looked up:
+   1. in `badgeChallenge/completed`, paged (see [Paging of the completed list](#paging-of-the-completed-list));
+   2. for badge challenges not found there, in `badgeChallenge/{uuid}`: if its end date passed,
+      that is the final value (`DETAIL`); if Garmin still reports it joined and running, nothing
+      changes (logged as an anomaly);
+   3. found nowhere: `ENDED` with the last reading kept (`LAST_SNAPSHOT`) when the end date passed
+      or the goal was earned, otherwise `LEFT` (the owner left it).
+
+   A found final value is stored as a snapshot whose `progress_date` is the end date, so progress
+   made between the last evening reading and the end of the challenge is not lost but closes the
+   challenge's last day. `earned_at` is taken from the same entry.
+4. Garmin is read first; everything is written in one transaction afterwards.
+5. A list that could not be read changes nothing: its challenges keep their last snapshot and are
+   never marked ended or left. If the completed list cannot be read, vanished challenges stay
+   `ACTIVE` and the next run tries again (run status `PARTIAL`).
+
+Run status: `OK` when every list and every lookup succeeded, `PARTIAL` when something was read,
+`FAILED` when nothing was read. Freshness ("stale") follows the badge list only: a run that read
+just the virtual list does not make the data fresh.
+
+A synchronisation runs on its own subscription: a caller that goes away (a client disconnecting
+during `POST /api/sync`) neither stops it half-way nor blocks later runs.
+
+### Schedule
+
+Cron in `sweat-deadline.zone` (Europe/Warsaw), configurable:
+
+| Job | Default | Why |
+|-----|---------|-----|
+| morning synchronisation | `0 40 6 * * *` (`SYNC_MORNING_CRON`) | finishes 20 minutes before the 07:00 report, so the report has fresh data and the final values of challenges that ended at midnight |
+| evening synchronisation | `0 45 23 * * *` (`SYNC_EVENING_CRON`) | closes the day: the last reading before midnight |
+| token keep-alive | `0 15 3 * * *` | refreshes the Garmin tokens when due, so the 30-day chain stays alive without synchronisations |
+| start-up synchronisation | at application start | only when the data is stale: the joined badge challenges were not read within `stale-after` (18 h) |
+
+`POST /api/sync` and the start-up run are refused within `min-interval` (10 minutes) of the
+previous run's start, which also keeps a crash-looping pod from hammering Garmin. Scheduling is off
+with `sweat-deadline.sync.scheduling-enabled=false` (tests).
+
+Garmin itself is only as fresh as the owner's last watch sync: progress synchronised to Garmin
+after the evening run (e.g. steps of the evening uploaded the next morning) is counted on the
+next day. This is inherent to reading running totals.
+
+### Paging of the completed list
+
+`completed` is documented as **oldest first**, so `start=1&limit=20` returns the oldest entries,
+not the recent ones. The application reads it only when a challenge vanished, page by page with
+`limit = completed-page-size` (100) and `start` advancing by entries (1, 101, 201, ...), and stops
+when every wanted challenge is found, a page is shorter than the limit, a page brings no entry not
+seen before, or `completed-max-pages` (10) pages were read.
+
+**Not verified:** whether `start` counts entries or pages, whether `limit` is capped, and whether
+the order really stays oldest first beyond the first page. If `start` counts pages, entries beyond
+the first page are missed; the single-challenge lookup and the last-snapshot fallback then still
+close the challenge, only possibly without the last hours of progress. Whether
+`badgeChallenge/{uuid}` returns the owner's progress for an ended challenge, and whether ended
+virtual challenges appear in `completed`, is not verified either.
+
+## Daily delta
+
+### Closed days
+
+A day D is **closed** by a reading attributed to D that was taken at or after the last time the
+evening cron (`sweat-deadline.sync.evening-cron`) fires on D - the scheduled evening run, or any
+manual or start-up run later that evening - or by a final value (`COMPLETED`, `DETAIL`) read on a
+later day and attributed back to D, which closes an ended challenge's last day. `DayClosing`
+decides it when the snapshot is written and stores it in `challenge_snapshot.closes_day`, so a
+later change of the cron does not rewrite history. A reading up to 30 seconds before that time
+still counts, because the scheduler may fire a moment early. A day on which the evening cron does not fire
+(e.g. a weekday-only cron) is never closed by time.
+
+### Definition
+
+For challenge C and day D (Europe/Warsaw), using `progress_date`:
+
+- **end** = the last snapshot (by `synced_at`) with `progress_date = D`;
+- **base** = the last snapshot with the latest `progress_date < D`.
+
+The start side:
+
+| Case | Quality | Delta |
+|------|---------|-------|
+| no snapshot on D (synchronisations missed or failed) | `NO_DATA` | none: **unknown, never zero** |
+| base is the closing reading of D-1 | `COMPLETE` | end - base |
+| base is older than D-1, or a reading of D-1 that did not close it | `SPANS_DAYS` | end - base: it also holds progress made before D, since `baseAt`; `includesEarlierDays` is true |
+| no base, and C started on D | `FROM_START` | end - 0 |
+| no base, C already in progress, one reading on D | `BASELINE` | none: the first reading of a challenge already in progress (first run mid-month, joined late) is a baseline, not a day's progress |
+| no base, C already in progress, several readings on D | `PARTIAL` | end - first reading of D (`baseAt`) |
+
+The end side overrides the quality (except `BASELINE` and `NO_DATA`) when D's last reading did
+not close it:
+
+| Case | Quality | Meaning |
+|------|---------|---------|
+| D is today | `IN_PROGRESS` | progress so far, up to `endAt`; the day is still open |
+| D is a past day | `NOT_CLOSED` | the evening run failed or was missed: progress only up to `endAt`, the rest is counted on the next day with a reading (whose quality is then `SPANS_DAYS`, or `IN_PROGRESS`/`NOT_CLOSED` with `includesEarlierDays`) |
+
+`fullDay` is true only for `COMPLETE` and `FROM_START`: the delta is exactly that day's progress.
+Every other quality must be presented with its qualification, never as a plain day's total.
+
+A day's view (`DayChanges`) also lists the challenges first seen joined that day
+(`joined_seen_at`), earned that day (`earned_at`), ending that day (`end_date`), and every
+synchronisation started that day with its outcome, so a failed day is visible next to its
+`NO_DATA` entries.
+
+## Required pace
+
+For a `CUMULATIVE` challenge with a goal and dates, on day T with the latest progress P:
+
+- `daysLeft` = days from T to the end date, both included;
+- `remaining` = max(goal - P, 0); `requiredPerDay` = remaining / daysLeft;
+- `plannedPerDay` = goal / all days of the challenge; `expectedByToday` = plannedPerDay x days
+  before T;
+- `paceRatio` = requiredPerDay / plannedPerDay: above 1 means catching up; current challenges are
+  sorted by it (most at risk first);
+- status: `DONE` (earned or goal reached), `ON_TRACK` (P >= expectedByToday), `BEHIND`, `MISSED`
+  (ended without the goal), `UPCOMING`, `NOT_APPLICABLE` (one-time challenges, virtual challenges
+  without dates).
+
+## Not stored for the MVP
+
+Available challenges (a future "new challenges you have not joined" needs one more list and
+probably a table), activities (read on demand to explain a day's progress; the activity list may
 contain duplicates of one workout recorded by two sources).
 
 ## Status
 
-Model proposed from real data (spike, December 2026). Tables are created in roadmap step 3.
+Implemented in roadmap step 3 and tested against a stubbed Garmin with the anonymised samples;
+not yet run against the owner's real account (that check belongs to deployment, step 5).

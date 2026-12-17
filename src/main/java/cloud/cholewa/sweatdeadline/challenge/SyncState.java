@@ -1,0 +1,22 @@
+package cloud.cholewa.sweatdeadline.challenge;
+
+import cloud.cholewa.sweatdeadline.garmin.GarminConnection;
+
+/**
+ * State of the Garmin connection and of the synchronisations.
+ *
+ * @param loginNeeded       the owner has to run tools/garmin-login (again) and hand the tokens over
+ * @param running           a synchronisation is running now
+ * @param lastRun           the latest synchronisation, whatever its outcome
+ * @param lastSuccessfulRun the latest one that read the joined badge challenges
+ * @param stale             the badge challenges were not read within {@code sweat-deadline.sync.stale-after}
+ */
+public record SyncState(
+    GarminConnection garmin,
+    boolean loginNeeded,
+    boolean running,
+    SyncRunView lastRun,
+    SyncRunView lastSuccessfulRun,
+    boolean stale
+) {
+}
