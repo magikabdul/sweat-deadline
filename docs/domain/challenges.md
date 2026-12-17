@@ -223,4 +223,4 @@ contain duplicates of one workout recorded by two sources).
 ## Status
 
 Implemented in roadmap step 3 and tested against a stubbed Garmin with the anonymised samples;
-not yet run against the owner's real account (that check belongs to deployment, step 5).
+not yet run against the owner's real account (that check belongs to deployment, roadmap step 4).

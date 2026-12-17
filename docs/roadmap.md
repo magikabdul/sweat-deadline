@@ -7,12 +7,18 @@
 3. **Challenges backend** - database model, synchronisation, daily snapshots, required pace.
    _(done: REST API in [api/rest.md](api/rest.md), model and delta rules in
    [domain/challenges.md](domain/challenges.md); tested against a stubbed Garmin, the check against
-   the real account belongs to step 5)_
-4. **User-facing part**, two independent pieces:
-   - UI: challenges of the month, "what is new today", history;
-   - morning e-mail at 07:00 ([reports/morning-email.md](reports/morning-email.md)).
-5. **Deployment** - manifests, database, DNS, first release, first synchronisation against the
-   real Garmin account (hand-over of the tokens, `GET /api/sync`). This completes the MVP.
+   the real account belongs to step 4)_
+4. **Deployment** - manifests, database, daily backup, DNS, release `0.1.0`, first synchronisation
+   against the real Garmin account (hand-over of the tokens, `GET /api/sync`). Moved forward by
+   the owner: every change is released and deployed, so the running application comes first.
+   See [deployment/kubernetes.md](deployment/kubernetes.md).
+5. **UI** - challenges of the month, "what is new today", history. The interface is shown to the
+   owner and their remarks are applied before the merge; then release and deployment.
+6. **Morning e-mail** at 07:00 ([reports/morning-email.md](reports/morning-email.md)); then release
+   and deployment. This completes the MVP.
+
+Each step ends with its own release and cluster deployment, see the definition of done in
+[deployment/ci-cd.md](deployment/ci-cd.md#definition-of-done).
 
 ## After the MVP
 

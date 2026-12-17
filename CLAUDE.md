@@ -37,6 +37,21 @@ progress and a plan for today. Single deployable: Spring Boot backend serving th
   PL/SQL rules on the PostgreSQL migrations) is switched off in `pom.xml` with a comment why,
   never left open or marked in the Sonar UI.
 
+## Definition of done
+
+A change is done only when it runs in the cluster, not when it is merged. Every change ends with:
+
+1. UI changes: the interface shown to the owner and their remarks applied **before** the merge.
+2. After the owner's merge: a new version released through `release.yml` (version chosen by the assistant, the owner
+   told), pipeline and Docker Hub image checked; only then the image tag in `k8s/sweat-deadline.yaml`
+   is set to it.
+3. That version deployed to the cluster (`kubectl --context home`) and checked: pod ready, health
+   UP, the changed behaviour exercised, logs free of errors and private data.
+
+Procedure, rollback and the pinned-tag rule: [docs/deployment/ci-cd.md](docs/deployment/ci-cd.md#release-and-deploy).
+Every action on the live system (database, DNS, `kubectl apply`, release) is announced to the owner
+and waits for their yes; one approval covers only the action named.
+
 ## Stack
 
 Java 21, Spring Boot 4.2.0, WebFlux (Project Reactor), R2DBC + PostgreSQL, Flyway (JDBC only for
@@ -68,7 +83,8 @@ PostgreSQL 17 with Testcontainers (Docker must be running) and a stubbed Garmin
 - `tools/garmin-login/` - Python login tool run by the owner on their computer (Garmin MFA login,
   writes tokens outside the repository); not part of the build.
 - `.github/workflows/` - `CI.yml`, `sonar.yml`, `release.yml`.
-- `k8s/` - Kubernetes manifests; `secret.template.yaml` is the only place that defines the secrets.
+- `k8s/` - Kubernetes manifests (all in `sweat-deadline.yaml`);
+  `secret.template.yaml` is the only place that defines the secrets.
 - `docs/` - domain documentation, index below.
 
 ## Documentation index
@@ -85,5 +101,6 @@ Read only the file for the domain you are working on.
 | Frontend                                | [docs/frontend/overview.md](docs/frontend/overview.md)      |
 | CI/CD, Sonar, Docker Hub, secrets       | [docs/deployment/ci-cd.md](docs/deployment/ci-cd.md)        |
 | Kubernetes, database, domain            | [docs/deployment/kubernetes.md](docs/deployment/kubernetes.md) |
+| Database backup and restore             | [docs/deployment/backup.md](docs/deployment/backup.md)      |
 | Credentials: template and rules         | [docs/deployment/credentials.md](docs/deployment/credentials.md) |
 | Roadmap and open questions              | [docs/roadmap.md](docs/roadmap.md)                          |
