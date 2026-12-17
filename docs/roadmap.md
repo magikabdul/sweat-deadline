@@ -1,8 +1,9 @@
 # Roadmap
 
-1. **Repository and skeleton** - build, UI bundling, CI, Sonar, release, docs. _(this change)_
+1. **Repository and skeleton** - build, UI bundling, CI, Sonar, release, docs. _(done)_
 2. **Garmin spike** - login with MFA, tokens, reading challenges; compare the official and the
-   unofficial API; document the endpoints in [garmin/integration.md](garmin/integration.md).
+   unofficial API; document the endpoints in [garmin/integration.md](garmin/integration.md). _(done: the official
+   API has no challenges; Java can refresh tokens and read challenges with a plain HTTP client)_
 3. **Challenges backend** - database model, synchronisation, daily snapshots, required pace.
 4. **User-facing part**, two independent pieces:
    - UI: challenges of the month, "what is new today", history;

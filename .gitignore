@@ -42,3 +42,8 @@ frontend/coverage/
 .env
 *.local.yml
 k8s/secret.yaml
+
+### Python (tools/) ###
+__pycache__/
+*.pyc
+.venv/
