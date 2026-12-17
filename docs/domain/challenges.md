@@ -20,8 +20,10 @@
 | Garmin challenge, cumulative (`badgeTypeIds` has 4) | `badgeChallenge/non-completed` | `badgeTargetValue` | running total `badgeProgressValue` | yes |
 | Garmin challenge, one-time (`badgeTypeIds` has 1, unit 0) | same | none | none; only `badgeEarnedDate` | yes |
 | Virtual (expedition) | `virtualChallenge/inProgress` | `badgeTargetValue` | running total | none |
-| Ad-hoc (friends) | `adHocChallenge/nonCompleted` + detail | none (ranking) | `totalNumber`, `todayNumber`, `ranking` | yes |
 | Available, not joined | `badgeChallenge/available` | `badgeTargetValue` | none | yes |
+
+Ad-hoc challenges (created by hand by the owner or friends, a ranking without a goal) are out of
+scope by the owner's decision and are not read.
 
 The join date is not exposed (`joinDateLocal` is always `null`): "joined today" is detected as a
 challenge that appears in the joined list and was absent from the previous snapshot.
@@ -36,12 +38,12 @@ display. Raw Garmin ids are kept, so unknown values do not break the synchronisa
 | Column | From | Notes |
 |--------|------|-------|
 | `id` | generated | |
-| `source` | - | `BADGE`, `VIRTUAL`, `ADHOC` |
+| `source` | - | `BADGE`, `VIRTUAL` |
 | `garmin_uuid` | `uuid` | unique with `source` |
-| `name` | `badgeChallengeName` / `adHocChallengeName` | |
-| `badge_key` | `badgeKey` | null for ad-hoc |
-| `kind` | `badgeTypeIds` | `CUMULATIVE`, `ONE_TIME`, `RANKING` (ad-hoc) |
-| `category_id` | `challengeCategoryId` / `socialChallengeActivityTypeId` | raw id |
+| `name` | `badgeChallengeName` | |
+| `badge_key` | `badgeKey` | |
+| `kind` | `badgeTypeIds` | `CUMULATIVE`, `ONE_TIME` |
+| `category_id` | `challengeCategoryId` | raw id |
 | `unit` | `badgeUnitId` | enum `DISTANCE_M`, `ELEVATION_M`, `SWIM_M`, `ACTIVITIES`, `DAYS`, `STEPS`, `SECONDS`, `LIKES`, `NONE`, `UNKNOWN`; plus raw `unit_id` |
 | `goal` | `badgeTargetValue` | numeric; null when there is no measurable goal |
 | `start_date`, `end_date` | `startDate`, `endDate` | `LocalDate`; null for virtual challenges |
@@ -55,9 +57,7 @@ display. Raw Garmin ids are kept, so unknown values do not break the synchronisa
 | Column | Notes |
 |--------|-------|
 | `challenge_id`, `synced_at` | unique together |
-| `progress` | `badgeProgressValue` or ad-hoc `totalNumber` |
-| `today_progress` | ad-hoc `todayNumber`; null otherwise |
-| `ranking` | ad-hoc only |
+| `progress` | `badgeProgressValue` |
 | `earned` | whether `earned_at` was set at that moment |
 
 **sync_run** - `started_at`, `finished_at`, `status` (`OK`, `PARTIAL`, `FAILED`), `error`; makes

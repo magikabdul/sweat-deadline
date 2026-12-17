@@ -55,8 +55,8 @@ The login ends with the exchange of a CAS service ticket for DI OAuth2 tokens at
 
 | Token | Format | Lifetime |
 |-------|--------|----------|
-| access (`di_token`) | JWT (RS-signed) with `iat`, `exp`, `client_id`, `scope`, `mfa`, ... | about 24 hours (`exp - iat`) |
-| refresh (`di_refresh_token`) | base64 of `{"refreshTokenValue": ..., "garminGuid": ...}`, no expiry claim | 30 days, rotated on each refresh (see [Refresh](#refresh)) |
+| access (`di_token`) | JWT (RS-signed) with `iat`, `exp`, `client_id`, `scope`, `mfa`, ... | 20-24 hours, varies per issue; always use `exp` |
+| refresh (`di_refresh_token`) | base64 of `{"refreshTokenValue": ..., "garminGuid": ...}`, no expiry claim | 30 days from the last refresh, rotated on each refresh (see [Refresh](#refresh)) |
 
 The access token is sent as `Authorization: Bearer <di_token>` to `https://connectapi.garmin.com`.
 
@@ -83,10 +83,13 @@ HTTP 200, and the new access token read challenges at once. The response (values
  "expires_in": 87529, "refresh_token_expires_in": 2591999}
 ```
 
-- `expires_in` ~ 24 hours for the access token.
+- `expires_in`: lifetime of the new access token; observed 87529 s and, 21 minutes later,
+  73461 s (24.3 h and 20.4 h). It is not a constant: schedule refreshes from `exp`.
 - `refresh_token_expires_in` = **30 days**, and the refresh token is **rotated on every refresh**.
-  Presumably each refresh starts a new 30-day window (not verified over time): the application
-  must refresh at least every few days and must never lose the newest refresh token.
+  Two refreshes 21 minutes apart (the first 10 minutes after the login) both returned
+  2591999 s, so **each refresh starts a new 30-day window** (a fixed window would have shrunk).
+  The application keeps the chain alive simply by refreshing at least every few days, and must
+  never lose the newest refresh token.
 - After a rotation the previous refresh token should be treated as dead. Two holders of the same
   token chain (the owner's local file and the application) must not both refresh it.
 
@@ -182,7 +185,11 @@ were not seen; their scale is unverified.
 ONE_TIME challenges (for example "run 15 km in one go", "walk 3 miles on a weekend") have no
 progress: only `badgeEarnedDate` tells whether they are done.
 
-### Ad-hoc challenge fields (verified)
+### Ad-hoc challenge fields (verified, out of scope)
+
+The owner decided to ignore ad-hoc challenges: the application does not read them. Kept here
+for reference.
+
 
 Lists carry `uuid`, `adHocChallengeName` (localised, written by the creator), `startDate`,
 `endDate`, `socialChallengeStatusId` (`4` ended), `socialChallengeActivityTypeId` (observed `4`
@@ -195,7 +202,7 @@ no running ad-hoc challenge during the spike, so `nonCompleted` was only seen em
 
 Badge and virtual challenges expose **only the current running total**; there is no daily
 breakdown and no history endpoint. Daily progress therefore comes from our own snapshots
-([../domain/challenges.md](../domain/challenges.md)). Ad-hoc challenges expose `todayNumber` as well.
+([../domain/challenges.md](../domain/challenges.md)).
 
 ### Activities (verified)
 
@@ -214,9 +221,8 @@ Progress can be explained from activities, read with the same tokens:
 ### Request budget
 
 One synchronisation: the profile check is not needed; `non-completed`, `available`,
-`virtualChallenge/inProgress`, `adHocChallenge/nonCompleted` (+ one detail per running ad-hoc
-challenge) and optionally one activity list and one steps range - about 5-7 requests, a few times
-a day. The spike used about 25 requests in total.
+`virtualChallenge/inProgress` and optionally one activity list and one steps range - about 3-5
+requests, a few times a day. The spike used about 25 requests in total.
 
 ## Rules for the integration
 
@@ -252,11 +258,16 @@ Implement the integration in Java with Spring `WebClient`; no Python at run time
 
 ## Open questions
 
-- Personal API key: create one as a fallback source of activities? Owner's decision; not needed
-  for the MVP.
-- Whether each refresh really extends the 30-day refresh window (observed once, not over time).
-  The application has to alert the owner when a refresh fails, so the login tool can be run again.
-- `badgeChallengeStatusId` and `challengeCategoryId` have no dictionary; the meanings above are
-  inferred. The model must store the raw ids and treat unknown values gracefully.
-- Running ad-hoc challenges were not observed (only ended ones).
-- Scale of units 6, 8, 9, 10 is unverified.
+Decided by the owner: no Personal API key for the MVP; revisit when a use for it appears.
+Ad-hoc challenges (created by hand by the owner or friends, ranking only) are ignored.
+
+For roadmap step 3, to be settled with the owner when the challenges backend is built:
+
+- **Status and category ids.** Garmin labels each challenge with numbers it does not explain: a
+  status (`badgeChallengeStatusId`) and a sport category (`challengeCategoryId`). The meanings in
+  the tables above were deduced from the owner's own challenges. The application does not depend
+  on the status id (it derives "upcoming / running / ended" from the dates) and uses the category
+  only for display (icon, grouping), so a wrong guess costs a wrong icon, not wrong progress.
+- **Rare units.** Garmin's unit dictionary also has `mi`, `challenges`, `kilocalories` and
+  `weeks`, but none of the owner's challenges used them, so the exact scale of their values is
+  unknown. A challenge with such a unit is shown with its raw numbers and a warning in the log.
