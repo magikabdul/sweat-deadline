@@ -81,8 +81,16 @@ def ask_mfa_code() -> str:
     return input("MFA code from Garmin (e-mail or authenticator app): ").strip()
 
 
-def try_stored_tokens(garmin_cls: Any, token_file: Path) -> Any | None:
-    """Log in with stored tokens only; return the API object or None."""
+def try_stored_tokens(
+    garmin_cls: Any, token_file: Path, auth_error: type[BaseException]
+) -> Any | None:
+    """Log in with stored tokens only; return the API object or None.
+
+    Only an authentication error (missing or unreadable tokens, or tokens
+    Garmin rejects with 401/403) leads to a new login. Rate limits (429),
+    timeouts and server errors propagate: they say nothing about the tokens,
+    and a login attempt during a rate limit would only extend the lockout.
+    """
     if not token_file.is_file():
         return None
     api = garmin_cls()
@@ -91,7 +99,7 @@ def try_stored_tokens(garmin_cls: Any, token_file: Path) -> Any | None:
         # refreshes them when they expire soon (writing them back) and loads
         # the profile, which fails if Garmin no longer accepts them.
         api.login(str(token_file))
-    except Exception as err:  # noqa: BLE001 - any failure means "log in again"
+    except auth_error as err:
         print(f"Stored tokens cannot be used ({type(err).__name__}); a new login is needed.")
         return None
     return api
@@ -109,8 +117,10 @@ def login_with_credentials(garmin_cls: Any, token_file: Path) -> Any:
     return api
 
 
-def run(token_file: Path, force: bool, garmin_cls: Any) -> int:
-    api = None if force else try_stored_tokens(garmin_cls, token_file)
+def run(
+    token_file: Path, force: bool, garmin_cls: Any, auth_error: type[BaseException]
+) -> int:
+    api = None if force else try_stored_tokens(garmin_cls, token_file, auth_error)
     if api is not None:
         print("Stored tokens are valid; no login was needed.")
     else:
@@ -146,10 +156,11 @@ def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.WARNING)
     logging.getLogger("garminconnect").setLevel(logging.ERROR)
 
-    from garminconnect import Garmin  # imported late so --help works without it
+    # Imported late so --help works without the library.
+    from garminconnect import Garmin, GarminConnectAuthenticationError
 
     try:
-        return run(args.tokens.expanduser(), args.force, Garmin)
+        return run(args.tokens.expanduser(), args.force, Garmin, GarminConnectAuthenticationError)
     except KeyboardInterrupt:
         print("\nCancelled.")
         return 130

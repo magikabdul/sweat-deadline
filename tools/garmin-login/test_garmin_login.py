@@ -33,9 +33,14 @@ class FakeClient:
         Path(path).write_text("{}", encoding="utf-8")
 
 
+class FakeAuthError(Exception):
+    pass
+
+
 class FakeGarmin:
     instances: list["FakeGarmin"] = []
     stored_tokens_work = True
+    stored_tokens_error: Exception | None = None
 
     def __init__(self, email=None, password=None, prompt_mfa=None) -> None:
         self.email, self.password, self.prompt_mfa = email, password, prompt_mfa
@@ -45,8 +50,10 @@ class FakeGarmin:
 
     def login(self, *args) -> None:
         self.login_args = args
+        if args and FakeGarmin.stored_tokens_error is not None:
+            raise FakeGarmin.stored_tokens_error
         if args and not FakeGarmin.stored_tokens_work:
-            raise RuntimeError("token rejected")
+            raise FakeAuthError("token rejected")
         if self.prompt_mfa:
             self.prompt_mfa()
 
@@ -78,6 +85,7 @@ class RunTest(unittest.TestCase):
     def setUp(self) -> None:
         FakeGarmin.instances = []
         FakeGarmin.stored_tokens_work = True
+        FakeGarmin.stored_tokens_error = None
         self.tmp = tempfile.TemporaryDirectory()
         self.token_file = Path(self.tmp.name) / "tokens.json"
 
@@ -87,7 +95,7 @@ class RunTest(unittest.TestCase):
     def test_reuses_valid_stored_tokens_without_prompting(self) -> None:
         self.token_file.write_text("{}", encoding="utf-8")
         with mock.patch("builtins.input") as ask, mock.patch("getpass.getpass") as hidden:
-            self.assertEqual(garmin_login.run(self.token_file, False, FakeGarmin), 0)
+            self.assertEqual(garmin_login.run(self.token_file, False, FakeGarmin, FakeAuthError), 0)
         ask.assert_not_called()
         hidden.assert_not_called()
         self.assertEqual(len(FakeGarmin.instances), 1)
@@ -100,7 +108,7 @@ class RunTest(unittest.TestCase):
             mock.patch("getpass.getpass", return_value="s3cret-pw"),
             mock.patch("builtins.print") as printed,
         ):
-            self.assertEqual(garmin_login.run(self.token_file, False, FakeGarmin), 0)
+            self.assertEqual(garmin_login.run(self.token_file, False, FakeGarmin, FakeAuthError), 0)
         fresh = FakeGarmin.instances[-1]
         self.assertEqual(fresh.login_args, ())
         self.assertEqual(fresh.client.dumped_to, str(self.token_file))
@@ -108,13 +116,25 @@ class RunTest(unittest.TestCase):
         for secret in ("s3cret-pw", "123456", fresh.client.di_token, "opaque-refresh"):
             self.assertNotIn(secret, output)
 
+    def test_rate_limit_on_stored_tokens_does_not_trigger_a_login(self) -> None:
+        self.token_file.write_text("{}", encoding="utf-8")
+        FakeGarmin.stored_tokens_error = RuntimeError("HTTP 429")
+        with (
+            mock.patch("builtins.input") as ask,
+            mock.patch("getpass.getpass") as hidden,
+            self.assertRaises(RuntimeError),
+        ):
+            garmin_login.run(self.token_file, False, FakeGarmin, FakeAuthError)
+        ask.assert_not_called()
+        hidden.assert_not_called()
+
     def test_force_skips_stored_tokens(self) -> None:
         self.token_file.write_text("{}", encoding="utf-8")
         with (
             mock.patch("builtins.input", side_effect=["me@example.com", "123456"]),
             mock.patch("getpass.getpass", return_value="pw"),
         ):
-            garmin_login.run(self.token_file, True, FakeGarmin)
+            garmin_login.run(self.token_file, True, FakeGarmin, FakeAuthError)
         self.assertEqual(len(FakeGarmin.instances), 1)
         self.assertEqual(FakeGarmin.instances[0].email, "me@example.com")
 
@@ -124,7 +144,7 @@ class RunTest(unittest.TestCase):
             mock.patch("getpass.getpass", return_value=""),
             self.assertRaises(SystemExit),
         ):
-            garmin_login.run(self.token_file, False, FakeGarmin)
+            garmin_login.run(self.token_file, False, FakeGarmin, FakeAuthError)
 
     def test_main_reports_failure_without_traceback(self) -> None:
         with (
