@@ -44,20 +44,27 @@ public class SyncController {
     @PostMapping
     public Mono<ResponseEntity<SyncRunView>> start() {
         return sync.start(SyncTrigger.MANUAL)
-            .map(run -> ResponseEntity.status(HttpStatus.ACCEPTED).body(SyncRunView.of(run)));
+            .map(SyncRunView::of)
+            .map(SyncController::accepted);
     }
 
     @ExceptionHandler(SyncRejectedException.class)
     public Mono<ResponseEntity<ProblemDetail>> rejected(SyncRejectedException e) {
-        return Mono.fromSupplier(() -> {
-            if (e.getNotBefore() == null) {
-                return ResponseEntity.status(HttpStatus.CONFLICT)
-                    .body(ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage()));
-            }
-            long seconds = Math.max(1, Duration.between(clock.instant(), e.getNotBefore()).toSeconds());
-            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
-                .header(HttpHeaders.RETRY_AFTER, Long.toString(seconds))
-                .body(ProblemDetail.forStatusAndDetail(HttpStatus.TOO_MANY_REQUESTS, e.getMessage()));
-        });
+        return Mono.fromSupplier(() -> problem(e));
+    }
+
+    private static ResponseEntity<SyncRunView> accepted(SyncRunView run) {
+        return ResponseEntity.status(HttpStatus.ACCEPTED).body(run);
+    }
+
+    private ResponseEntity<ProblemDetail> problem(SyncRejectedException e) {
+        if (e.getNotBefore() == null) {
+            return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage()));
+        }
+        long seconds = Math.max(1, Duration.between(clock.instant(), e.getNotBefore()).toSeconds());
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+            .header(HttpHeaders.RETRY_AFTER, Long.toString(seconds))
+            .body(ProblemDetail.forStatusAndDetail(HttpStatus.TOO_MANY_REQUESTS, e.getMessage()));
     }
 }

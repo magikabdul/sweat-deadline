@@ -1,5 +1,6 @@
 package cloud.cholewa.sweatdeadline.challenge;
 
+import cloud.cholewa.sweatdeadline.garmin.GarminConnection;
 import cloud.cholewa.sweatdeadline.garmin.GarminTokenService;
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -27,11 +28,14 @@ import reactor.core.publisher.Mono;
 public class ChallengeQueryService {
 
     private static final Comparator<ChallengeView> RISK_ORDER = Comparator
-        .comparing((ChallengeView v) -> v.phase() != ChallengePhase.RUNNING)
-        .thenComparing(v -> v.pace() != null && v.pace().paceRatio() != null ? v.pace().paceRatio() : BigDecimal.valueOf(-1),
-            Comparator.reverseOrder())
+        .comparing(ChallengeQueryService::notRunning)
+        .thenComparing(ChallengeQueryService::paceRatio, Comparator.reverseOrder())
         .thenComparing(ChallengeView::endDate, Comparator.nullsLast(Comparator.naturalOrder()))
         .thenComparing(ChallengeView::name);
+    private static final Comparator<ChallengeView> MONTH_ORDER = Comparator
+        .comparing(ChallengeView::startDate, Comparator.nullsLast(Comparator.naturalOrder()))
+        .thenComparing(ChallengeView::name);
+    private static final Comparator<DayChanges.Entry> BY_NAME = Comparator.comparing(ChallengeQueryService::name);
 
     private final ChallengeRepository challenges;
     private final ChallengeSnapshotRepository snapshots;
@@ -54,9 +58,7 @@ public class ChallengeQueryService {
         LocalDate today = today();
         return challenges.findByState(ChallengeState.ACTIVE).collectList()
             .flatMap(list -> views(list, today))
-            .map(views -> views.stream()
-                .filter(view -> view.phase() != ChallengePhase.ENDED)
-                .sorted(RISK_ORDER).toList());
+            .map(ChallengeQueryService::notEndedByRisk);
     }
 
     /**
@@ -68,15 +70,10 @@ public class ChallengeQueryService {
         LocalDate first = month.atDay(1);
         LocalDate last = month.atEndOfMonth();
         return challenges.findAll()
-            .filter(c -> c.getStartDate() != null && c.getEndDate() != null
-                ? !c.getStartDate().isAfter(last) && !c.getEndDate().isBefore(first)
-                : virtualInMonth(c, first, last))
+            .filter(c -> inMonth(c, first, last))
             .collectList()
             .flatMap(list -> views(list, today))
-            .map(views -> views.stream()
-                .sorted(Comparator.comparing(ChallengeView::startDate, Comparator.nullsLast(Comparator.naturalOrder()))
-                    .thenComparing(ChallengeView::name))
-                .toList());
+            .map(ChallengeQueryService::byStartDate);
     }
 
     public Mono<ChallengeView> one(long id) {
@@ -86,10 +83,7 @@ public class ChallengeQueryService {
 
     public Mono<ChallengeHistory> history(long id) {
         LocalDate today = today();
-        return challenges.findById(id).flatMap(challenge -> snapshots.findByChallengeIdOrderBySyncedAt(id).collectList()
-            .map(list -> new ChallengeHistory(
-                ChallengeView.of(challenge, list.isEmpty() ? null : list.getLast(), today),
-                ProgressCalculator.history(challenge, list, today))));
+        return challenges.findById(id).flatMap(challenge -> history(challenge, today));
     }
 
     /**
@@ -97,44 +91,22 @@ public class ChallengeQueryService {
      */
     public Mono<DayChanges> day(LocalDate date) {
         LocalDate today = today();
-        ZonedDateTime from = date.atStartOfDay(clock.getZone());
-        Mono<List<SyncRunView>> dayRuns = runs
-            .findByStartedAtGreaterThanEqualAndStartedAtLessThanOrderByStartedAt(from.toInstant(), from.plusDays(1).toInstant())
-            .map(SyncRunView::of)
-            .collectList();
         return challenges.findAll().collectList()
-            .flatMap(all -> {
-                List<Challenge> running = all.stream().filter(c -> runningOn(c, date)).toList();
-                List<Long> ids = running.stream().map(Challenge::getId).toList();
-                Mono<Map<Long, List<ChallengeSnapshot>>> upTo = ids.isEmpty()
-                    ? Mono.just(Map.of())
-                    : snapshots.findUpTo(ids, date).collectList()
-                        .map(list -> list.stream().collect(Collectors.groupingBy(ChallengeSnapshot::getChallengeId)));
-                return Mono.zip(upTo, views(all, today), dayRuns).map(t -> {
-                    Map<Long, ChallengeView> byId = t.getT2().stream().collect(Collectors.toMap(ChallengeView::id, Function.identity()));
-                    List<DayChanges.Entry> entries = running.stream()
-                        .map(c -> new DayChanges.Entry(byId.get(c.getId()),
-                            ProgressCalculator.day(c, t.getT1().getOrDefault(c.getId(), List.of()), date, today)))
-                        .sorted(Comparator.comparing((DayChanges.Entry e) -> e.challenge().name()))
-                        .toList();
-                    return new DayChanges(date, entries,
-                        pick(all, byId, c -> c.getJoinedSeenAt() != null
-                            && LocalDate.ofInstant(c.getJoinedSeenAt(), clock.getZone()).equals(date)),
-                        pick(all, byId, c -> c.getEarnedAt() != null && c.getEarnedAt().toLocalDate().equals(date)),
-                        pick(all, byId, c -> date.equals(c.getEndDate()) && c.getState() != ChallengeState.LEFT),
-                        t.getT3());
-                });
-            });
+            .flatMap(all -> day(all, date, today));
     }
 
     public Mono<SyncState> syncState() {
         Mono<SyncRunView> last = runs.findFirstByOrderByStartedAtDesc().map(SyncRunView::of);
         Mono<SyncRunView> lastSuccessful = lastBadgeRead().map(SyncRunView::of);
-        return Mono.zip(tokens.connection(), optional(last), optional(lastSuccessful)).map(t -> {
-            SyncRunView success = t.getT3().orElse(null);
-            boolean stale = success == null || isStale(success.startedAt());
-            return new SyncState(t.getT1(), t.getT1().loginNeeded(), sync.isRunning(), t.getT2().orElse(null), success, stale);
-        });
+        return Mono.zip(tokens.connection(), optional(last), optional(lastSuccessful))
+            .map(t -> syncState(t.getT1(), t.getT2(), t.getT3()));
+    }
+
+    private SyncState syncState(GarminConnection connection, Optional<SyncRunView> last,
+                                Optional<SyncRunView> lastSuccessful) {
+        SyncRunView success = lastSuccessful.orElse(null);
+        boolean stale = success == null || isStale(success.startedAt());
+        return new SyncState(connection, connection.loginNeeded(), sync.isRunning(), last.orElse(null), success, stale);
     }
 
     /**
@@ -142,7 +114,7 @@ public class ChallengeQueryService {
      * list only: a run that read just the virtual list does not make the data fresh.
      */
     public Mono<Boolean> stale() {
-        return lastBadgeRead().map(run -> isStale(run.getStartedAt())).defaultIfEmpty(true);
+        return lastBadgeRead().map(SyncRun::getStartedAt).map(this::isStale).defaultIfEmpty(true);
     }
 
     private Mono<SyncRun> lastBadgeRead() {
@@ -157,9 +129,121 @@ public class ChallengeQueryService {
         if (list.isEmpty()) {
             return Mono.just(List.of());
         }
-        return snapshots.findLatest(list.stream().map(Challenge::getId).toList())
+        return snapshots.findLatest(ids(list))
             .collectMap(ChallengeSnapshot::getChallengeId)
-            .map(latest -> list.stream().map(c -> ChallengeView.of(c, latest.get(c.getId()), today)).toList());
+            .map(latest -> views(list, latest, today));
+    }
+
+    private static List<ChallengeView> views(List<Challenge> list, Map<Long, ChallengeSnapshot> latest,
+                                             LocalDate today) {
+        return list.stream().map(c -> ChallengeView.of(c, latest.get(c.getId()), today)).toList();
+    }
+
+    private Mono<ChallengeHistory> history(Challenge challenge, LocalDate today) {
+        return snapshots.findByChallengeIdOrderBySyncedAt(challenge.getId()).collectList()
+            .map(list -> history(challenge, list, today));
+    }
+
+    private static ChallengeHistory history(Challenge challenge, List<ChallengeSnapshot> list, LocalDate today) {
+        ChallengeSnapshot latest = list.isEmpty() ? null : list.getLast();
+        return new ChallengeHistory(ChallengeView.of(challenge, latest, today),
+            ProgressCalculator.history(challenge, list, today));
+    }
+
+    private Mono<DayChanges> day(List<Challenge> all, LocalDate date, LocalDate today) {
+        List<Challenge> running = all.stream().filter(c -> runningOn(c, date)).toList();
+        return Mono.zip(snapshotsUpTo(running, date), views(all, today), runsOn(date))
+            .map(t -> day(all, running, t.getT1(), t.getT2(), t.getT3(), date, today));
+    }
+
+    private DayChanges day(List<Challenge> all, List<Challenge> running, Map<Long, List<ChallengeSnapshot>> upTo,
+                           List<ChallengeView> views, List<SyncRunView> dayRuns, LocalDate date, LocalDate today) {
+        Map<Long, ChallengeView> byId = views.stream().collect(Collectors.toMap(ChallengeView::id, Function.identity()));
+        List<DayChanges.Entry> entries = running.stream()
+            .map(c -> entry(c, byId, upTo, date, today))
+            .sorted(BY_NAME)
+            .toList();
+        return new DayChanges(date, entries,
+            pick(all, byId, c -> joinedOn(c, date)),
+            pick(all, byId, c -> earnedOn(c, date)),
+            pick(all, byId, c -> endsOn(c, date)),
+            dayRuns);
+    }
+
+    private static DayChanges.Entry entry(Challenge challenge, Map<Long, ChallengeView> byId,
+                                          Map<Long, List<ChallengeSnapshot>> upTo, LocalDate date, LocalDate today) {
+        List<ChallengeSnapshot> readings = upTo.getOrDefault(challenge.getId(), List.of());
+        return new DayChanges.Entry(byId.get(challenge.getId()), ProgressCalculator.day(challenge, readings, date, today));
+    }
+
+    private Mono<Map<Long, List<ChallengeSnapshot>>> snapshotsUpTo(List<Challenge> running, LocalDate date) {
+        if (running.isEmpty()) {
+            return Mono.just(Map.of());
+        }
+        return snapshots.findUpTo(ids(running), date).collectList().map(ChallengeQueryService::byChallenge);
+    }
+
+    private Mono<List<SyncRunView>> runsOn(LocalDate date) {
+        ZonedDateTime from = date.atStartOfDay(clock.getZone());
+        return runs
+            .findByStartedAtGreaterThanEqualAndStartedAtLessThanOrderByStartedAt(from.toInstant(), from.plusDays(1).toInstant())
+            .map(SyncRunView::of)
+            .collectList();
+    }
+
+    private boolean joinedOn(Challenge c, LocalDate date) {
+        return c.getJoinedSeenAt() != null && LocalDate.ofInstant(c.getJoinedSeenAt(), clock.getZone()).equals(date);
+    }
+
+    private static boolean earnedOn(Challenge c, LocalDate date) {
+        return c.getEarnedAt() != null && c.getEarnedAt().toLocalDate().equals(date);
+    }
+
+    private static boolean endsOn(Challenge c, LocalDate date) {
+        return date.equals(c.getEndDate()) && c.getState() != ChallengeState.LEFT;
+    }
+
+    private boolean inMonth(Challenge c, LocalDate first, LocalDate last) {
+        if (c.getStartDate() == null || c.getEndDate() == null) {
+            return virtualInMonth(c, first, last);
+        }
+        return !c.getStartDate().isAfter(last) && !c.getEndDate().isBefore(first);
+    }
+
+    private static List<ChallengeView> notEndedByRisk(List<ChallengeView> views) {
+        return views.stream().filter(ChallengeQueryService::notEnded).sorted(RISK_ORDER).toList();
+    }
+
+    private static List<ChallengeView> byStartDate(List<ChallengeView> views) {
+        return views.stream().sorted(MONTH_ORDER).toList();
+    }
+
+    private static boolean notEnded(ChallengeView view) {
+        return view.phase() != ChallengePhase.ENDED;
+    }
+
+    private static boolean notRunning(ChallengeView view) {
+        return view.phase() != ChallengePhase.RUNNING;
+    }
+
+    /** Pace ratio for ordering; -1 (least at risk) when there is none. */
+    private static BigDecimal paceRatio(ChallengeView view) {
+        if (view.pace() == null || view.pace().paceRatio() == null) {
+            return BigDecimal.valueOf(-1);
+        }
+        return view.pace().paceRatio();
+    }
+
+    private static String name(DayChanges.Entry entry) {
+        return entry.challenge().name();
+    }
+
+    private static List<Long> ids(List<Challenge> list) {
+        return list.stream().map(Challenge::getId).toList();
+    }
+
+    private static Map<Long, List<ChallengeSnapshot>> byChallenge(List<ChallengeSnapshot> list) {
+        return list.stream().collect(Collectors.groupingBy(ChallengeSnapshot::getChallengeId));
     }
 
     private boolean runningOn(Challenge c, LocalDate date) {
@@ -183,13 +267,16 @@ public class ChallengeQueryService {
         if (c.getState() == ChallengeState.ACTIVE) {
             return !LocalDate.ofInstant(c.getFirstSeenAt(), clock.getZone()).isAfter(last);
         }
-        LocalDate closed = c.getClosedAt() != null ? LocalDate.ofInstant(c.getClosedAt(), clock.getZone()) : null;
-        return closed != null && !closed.isBefore(first) && !LocalDate.ofInstant(c.getFirstSeenAt(), clock.getZone()).isAfter(last);
+        if (c.getClosedAt() == null) {
+            return false;
+        }
+        LocalDate closed = LocalDate.ofInstant(c.getClosedAt(), clock.getZone());
+        return !closed.isBefore(first) && !LocalDate.ofInstant(c.getFirstSeenAt(), clock.getZone()).isAfter(last);
     }
 
     private static List<ChallengeView> pick(List<Challenge> all, Map<Long, ChallengeView> byId,
                                             Predicate<Challenge> test) {
-        return all.stream().filter(test).map(c -> byId.get(c.getId()))
+        return all.stream().filter(test).map(Challenge::getId).map(byId::get)
             .sorted(Comparator.comparing(ChallengeView::name)).toList();
     }
 

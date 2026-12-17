@@ -8,6 +8,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Component;
+import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.util.UriBuilder;
 import reactor.core.publisher.Mono;
@@ -46,16 +47,14 @@ public class GarminChallengeClient {
      * Joined badge challenges that have not ended: running and upcoming, earned or not.
      */
     public Mono<List<GarminChallenge>> joinedBadgeChallenges() {
-        return getList("Garmin joined badge challenges", uri -> uri.path(NON_COMPLETED)
-            .queryParam(START, 1).queryParam(LIMIT, JOINED_LIMIT).build());
+        return getList("Garmin joined badge challenges", uri -> page(uri, NON_COMPLETED, 1, JOINED_LIMIT));
     }
 
     /**
      * Joined virtual (expedition) challenges in progress.
      */
     public Mono<List<GarminChallenge>> joinedVirtualChallenges() {
-        return getList("Garmin joined virtual challenges", uri -> uri.path(VIRTUAL_IN_PROGRESS)
-            .queryParam(START, 1).queryParam(LIMIT, JOINED_LIMIT).build());
+        return getList("Garmin joined virtual challenges", uri -> page(uri, VIRTUAL_IN_PROGRESS, 1, JOINED_LIMIT));
     }
 
     /**
@@ -63,8 +62,7 @@ public class GarminChallengeClient {
      * entries or pages is not verified (docs/garmin/integration.md).
      */
     public Mono<List<GarminChallenge>> completedBadgeChallenges(int start) {
-        return getList("Garmin ended badge challenges", uri -> uri.path(COMPLETED)
-            .queryParam(START, start).queryParam(LIMIT, properties.completedPageSize()).build());
+        return getList("Garmin ended badge challenges", uri -> page(uri, COMPLETED, start, properties.completedPageSize()));
     }
 
     /**
@@ -77,21 +75,40 @@ public class GarminChallengeClient {
 
     private Mono<List<GarminChallenge>> getList(String call, Function<UriBuilder, URI> uri) {
         // only an explicit [] is an empty list: a missing body must not make every stored challenge look gone
-        return get(call, uri, LIST).switchIfEmpty(Mono.error(() -> new GarminException(GarminFailure.BAD_RESPONSE,
-            call + " answered without a body")));
+        return get(call, uri, LIST).switchIfEmpty(Mono.error(() -> noBody(call)));
+    }
+
+    private static URI page(UriBuilder uri, String path, int start, int limit) {
+        return uri.path(path).queryParam(START, start).queryParam(LIMIT, limit).build();
+    }
+
+    private static GarminException noBody(String call) {
+        return new GarminException(GarminFailure.BAD_RESPONSE, call + " answered without a body");
     }
 
     private <T> Mono<T> get(String call, Function<UriBuilder, URI> uri, ParameterizedTypeReference<T> type) {
         return tokens.accessToken()
-            .flatMap(token -> exchange(call, uri, type, token)
-                .onErrorResume(Unauthorized.class, first -> {
-                    log.info("{} answered 401; refreshing the Garmin tokens once", call);
-                    return tokens.refreshAfterUnauthorized(token)
-                        .flatMap(fresh -> exchange(call, uri, type, fresh))
-                        .onErrorResume(Unauthorized.class, second -> tokens.markLoginRequired("UNAUTHORIZED_AFTER_REFRESH")
-                            .then(Mono.error(new GarminException(GarminFailure.LOGIN_REQUIRED,
-                                call + " answered 401 after a token refresh"))));
-                }));
+            .flatMap(token -> getOnce(call, uri, type, token));
+    }
+
+    /** One request; after a 401 the tokens are refreshed and the request repeated once. */
+    private <T> Mono<T> getOnce(String call, Function<UriBuilder, URI> uri, ParameterizedTypeReference<T> type,
+                                String token) {
+        return exchange(call, uri, type, token)
+            .onErrorResume(Unauthorized.class, first -> afterRefresh(call, uri, type, token));
+    }
+
+    private <T> Mono<T> afterRefresh(String call, Function<UriBuilder, URI> uri, ParameterizedTypeReference<T> type,
+                                     String rejectedToken) {
+        log.info("{} answered 401; refreshing the Garmin tokens once", call);
+        return tokens.refreshAfterUnauthorized(rejectedToken)
+            .flatMap(fresh -> exchange(call, uri, type, fresh))
+            .onErrorResume(Unauthorized.class, second -> loginRequired(call));
+    }
+
+    private <T> Mono<T> loginRequired(String call) {
+        return tokens.markLoginRequired("UNAUTHORIZED_AFTER_REFRESH")
+            .then(Mono.error(new GarminException(GarminFailure.LOGIN_REQUIRED, call + " answered 401 after a token refresh")));
     }
 
     private <T> Mono<T> exchange(String call, Function<UriBuilder, URI> uri, ParameterizedTypeReference<T> type,
@@ -99,17 +116,26 @@ public class GarminChallengeClient {
         return client.get()
             .uri(uri)
             .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
-            .exchangeToMono(response -> {
-                if (response.statusCode().is2xxSuccessful()) {
-                    return response.bodyToMono(type);
-                }
-                Throwable failure = response.statusCode().value() == 401
-                    ? new Unauthorized()
-                    : GarminHttp.failureFor(response.statusCode(), call);
-                return response.releaseBody().then(Mono.error(failure));
-            })
+            .exchangeToMono(response -> body(response, type, call))
             .timeout(properties.timeout())
-            .onErrorMap(e -> e instanceof Unauthorized ? e : GarminHttp.translate(e, call));
+            .onErrorMap(e -> translate(e, call));
+    }
+
+    private static <T> Mono<T> body(ClientResponse response, ParameterizedTypeReference<T> type, String call) {
+        if (response.statusCode().is2xxSuccessful()) {
+            return response.bodyToMono(type);
+        }
+        Throwable failure = response.statusCode().value() == 401
+            ? new Unauthorized()
+            : GarminHttp.failureFor(response.statusCode(), call);
+        return response.releaseBody().then(Mono.error(failure));
+    }
+
+    private static Throwable translate(Throwable e, String call) {
+        if (e instanceof Unauthorized) {
+            return e;
+        }
+        return GarminHttp.translate(e, call);
     }
 
     /**

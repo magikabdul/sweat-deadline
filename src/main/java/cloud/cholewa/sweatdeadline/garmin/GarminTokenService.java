@@ -65,25 +65,32 @@ public class GarminTokenService {
             return Mono.just(GarminConnection.of(State.NOT_CONFIGURED, cipher.problem()));
         }
         return current()
-            .map(row -> {
-                String problem = problem(row);
-                return new GarminConnection(
-                problem != null ? State.LOGIN_REQUIRED : State.READY,
-                problem,
-                row.accessExpiresAt(),
-                row.refreshExpiresAt(),
-                row.refreshedAt());
-            })
+            .map(this::connection)
             .switchIfEmpty(Mono.fromSupplier(() -> GarminConnection.of(State.NO_TOKENS, noTokensReason())));
+    }
+
+    private GarminConnection connection(Row row) {
+        String problem = problem(row);
+        State state = problem != null ? State.LOGIN_REQUIRED : State.READY;
+        return new GarminConnection(state, problem, row.accessExpiresAt(), row.refreshExpiresAt(), row.refreshedAt());
     }
 
     /**
      * A valid access token, refreshed first when due.
      */
     public Mono<String> accessToken() {
-        return usableRow()
-            .flatMap(row -> decrypt(row).flatMap(tokens ->
-                refreshDue(row) ? refresh(tokens.accessToken()) : Mono.just(tokens.accessToken())));
+        return usableRow().flatMap(this::accessToken);
+    }
+
+    private Mono<String> accessToken(Row row) {
+        return decrypt(row).flatMap(tokens -> accessToken(row, tokens));
+    }
+
+    private Mono<String> accessToken(Row row, GarminTokens tokens) {
+        if (refreshDue(row)) {
+            return refresh(tokens.accessToken());
+        }
+        return Mono.just(tokens.accessToken());
     }
 
     /**
@@ -104,9 +111,14 @@ public class GarminTokenService {
         }
         return current()
             .switchIfEmpty(Mono.error(() -> new GarminException(GarminFailure.NO_TOKENS, noTokensReason())))
-            .flatMap(row -> row.loginRequired()
-                ? Mono.error(new GarminException(GarminFailure.LOGIN_REQUIRED, describe(row.loginRequiredReason())))
-                : Mono.just(row));
+            .flatMap(GarminTokenService::usable);
+    }
+
+    private static Mono<Row> usable(Row row) {
+        if (row.loginRequired()) {
+            return Mono.error(new GarminException(GarminFailure.LOGIN_REQUIRED, describe(row.loginRequiredReason())));
+        }
+        return Mono.just(row);
     }
 
     /**
@@ -117,13 +129,22 @@ public class GarminTokenService {
      */
     private Mono<Row> current() {
         return store.find()
-            .flatMap(row -> replacedByBootstrap(row) ? importBootstrap(row) : Mono.just(row))
+            .flatMap(this::orBootstrap)
             .switchIfEmpty(Mono.defer(() -> importBootstrap(null)));
+    }
+
+    private Mono<Row> orBootstrap(Row row) {
+        if (replacedByBootstrap(row)) {
+            return importBootstrap(row);
+        }
+        return Mono.just(row);
     }
 
     private boolean replacedByBootstrap(Row row) {
         return (row.loginRequired() || !readable(row))
-            && bootstrap.map(tokens -> !tokens.refreshTokenFingerprint().equals(row.bootstrapFingerprint())).orElse(false);
+            && bootstrap.map(GarminTokens::refreshTokenFingerprint)
+                .filter(fingerprint -> !fingerprint.equals(row.bootstrapFingerprint()))
+                .isPresent();
     }
 
     private Mono<Row> importBootstrap(Row seen) {
@@ -143,58 +164,76 @@ public class GarminTokenService {
             null,
             now);
         return (seen == null ? store.insertIfAbsent(row) : store.replace(row, seen.payload()))
-            .doOnNext(imported -> {
-                if (imported) {
-                    log.info("Garmin tokens imported from GARMIN_BOOTSTRAP_TOKENS; "
-                        + "the application owns the token chain from now on");
-                }
-            })
+            .doOnNext(GarminTokenService::logImported)
             .then(store.find());
+    }
+
+    private static void logImported(boolean imported) {
+        if (imported) {
+            log.info("Garmin tokens imported from GARMIN_BOOTSTRAP_TOKENS; the application owns the token chain from now on");
+        }
     }
 
     /**
      * Joins the refresh in flight or starts one; registered only on subscription, so it can never stay stuck.
      */
     private Mono<String> refresh(String staleAccessToken) {
-        return Mono.defer(() -> {
-            while (true) {
-                Mono<String> running = refreshInFlight.get();
-                if (running != null) {
-                    return running;
-                }
-                AtomicReference<Mono<String>> self = new AtomicReference<>();
-                // toFuture() subscribes once and is not cancelled with the caller: a rotated pair is always saved
-                Mono<String> created = Mono.defer(() -> Mono.fromFuture(doRefresh(staleAccessToken).toFuture(), true))
-                    .doFinally(signal -> refreshInFlight.compareAndSet(self.get(), null))
-                    .cache();
-                self.set(created);
-                if (refreshInFlight.compareAndSet(null, created)) {
-                    return created;
-                }
+        return Mono.defer(() -> joinOrStartRefresh(staleAccessToken));
+    }
+
+    private Mono<String> joinOrStartRefresh(String staleAccessToken) {
+        while (true) {
+            Mono<String> running = refreshInFlight.get();
+            if (running != null) {
+                return running;
             }
-        });
+            AtomicReference<Mono<String>> self = new AtomicReference<>();
+            // toFuture() subscribes once and is not cancelled with the caller: a rotated pair is always saved
+            Mono<String> created = Mono.defer(() -> detachedRefresh(staleAccessToken))
+                .doFinally(signal -> refreshInFlight.compareAndSet(self.get(), null))
+                .cache();
+            self.set(created);
+            if (refreshInFlight.compareAndSet(null, created)) {
+                return created;
+            }
+        }
+    }
+
+    private Mono<String> detachedRefresh(String staleAccessToken) {
+        return Mono.fromFuture(doRefresh(staleAccessToken).toFuture(), true);
     }
 
     private Mono<String> doRefresh(String staleAccessToken) {
         return store.find()
             .switchIfEmpty(Mono.error(() -> new GarminException(GarminFailure.NO_TOKENS, noTokensReason())))
-            .flatMap(row -> decrypt(row).flatMap(tokens -> {
-                if (!tokens.accessToken().equals(staleAccessToken) && !refreshDue(row)) {
-                    return Mono.just(tokens.accessToken());
-                }
-                return authClient.refresh(tokens.clientId(), tokens.refreshToken())
-                    .onErrorResume(GarminException.class, e -> e.getFailure() == GarminFailure.LOGIN_REQUIRED
-                        ? markLoginRequired("REFRESH_REJECTED").then(Mono.error(e))
-                        : Mono.error(e))
-                    .flatMap(response -> saveRotated(row, tokens, response));
-            }));
+            .flatMap(row -> refreshRow(row, staleAccessToken));
+    }
+
+    private Mono<String> refreshRow(Row row, String staleAccessToken) {
+        return decrypt(row).flatMap(tokens -> refreshTokens(row, tokens, staleAccessToken));
+    }
+
+    /** Refreshes {@code tokens}, unless another caller already replaced the stale access token. */
+    private Mono<String> refreshTokens(Row row, GarminTokens tokens, String staleAccessToken) {
+        if (!tokens.accessToken().equals(staleAccessToken) && !refreshDue(row)) {
+            return Mono.just(tokens.accessToken());
+        }
+        return authClient.refresh(tokens.clientId(), tokens.refreshToken())
+            .onErrorResume(GarminException.class, this::markRejected)
+            .flatMap(response -> saveRotated(row, tokens, response));
+    }
+
+    private <T> Mono<T> markRejected(GarminException e) {
+        if (e.getFailure() == GarminFailure.LOGIN_REQUIRED) {
+            return markLoginRequired("REFRESH_REJECTED").then(Mono.error(e));
+        }
+        return Mono.error(e);
     }
 
     private Mono<String> saveRotated(Row previous, GarminTokens tokens, GarminAuthClient.TokenResponse response) {
         GarminTokens rotated = tokens.withRotated(response.accessToken(), response.refreshToken());
         Instant now = clock.instant();
-        Instant accessExpiresAt = rotated.accessTokenExpiry(mapper).orElseGet(() -> now.plus(
-            response.expiresIn() != null ? Duration.ofSeconds(response.expiresIn()) : FALLBACK_ACCESS_LIFETIME));
+        Instant accessExpiresAt = rotated.accessTokenExpiry(mapper).orElseGet(() -> now.plus(accessLifetime(response)));
         Instant refreshExpiresAt = response.refreshTokenExpiresIn() != null
             ? now.plusSeconds(response.refreshTokenExpiresIn())
             : previous.refreshExpiresAt();
@@ -207,6 +246,13 @@ public class GarminTokenService {
             .doOnSuccess(ignored -> log.info("Garmin tokens refreshed; access token valid until {}, refresh token until {}",
                 accessExpiresAt, refreshExpiresAt))
             .thenReturn(rotated.accessToken());
+    }
+
+    private static Duration accessLifetime(GarminAuthClient.TokenResponse response) {
+        if (response.expiresIn() == null) {
+            return FALLBACK_ACCESS_LIFETIME;
+        }
+        return Duration.ofSeconds(response.expiresIn());
     }
 
     private boolean refreshDue(Row row) {

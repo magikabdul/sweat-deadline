@@ -8,6 +8,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.BodyInserters;
+import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
 
@@ -57,19 +58,29 @@ public class GarminAuthClient {
             .body(BodyInserters.fromFormData("grant_type", "refresh_token")
                 .with("client_id", clientId)
                 .with("refresh_token", refreshToken))
-            .exchangeToMono(response -> {
-                int code = response.statusCode().value();
-                if (response.statusCode().is2xxSuccessful()) {
-                    return response.bodyToMono(TokenResponse.class);
-                }
-                GarminException failure = code == 400 || code == 401
-                    ? new GarminException(GarminFailure.LOGIN_REQUIRED, CALL + " was refused with HTTP " + code)
-                    : GarminHttp.failureFor(response.statusCode(), CALL);
-                return response.releaseBody().then(Mono.error(failure));
-            })
+            .exchangeToMono(GarminAuthClient::body)
             .timeout(properties.timeout())
             .onErrorMap(e -> GarminHttp.translate(e, CALL))
-            .filter(token -> token.accessToken() != null && !token.accessToken().isBlank())
+            .filter(GarminAuthClient::hasAccessToken)
             .switchIfEmpty(Mono.error(() -> new GarminException(GarminFailure.BAD_RESPONSE, CALL + " returned no access token")));
+    }
+
+    private static Mono<TokenResponse> body(ClientResponse response) {
+        if (response.statusCode().is2xxSuccessful()) {
+            return response.bodyToMono(TokenResponse.class);
+        }
+        return response.releaseBody().then(Mono.error(failure(response)));
+    }
+
+    private static GarminException failure(ClientResponse response) {
+        int code = response.statusCode().value();
+        if (code == 400 || code == 401) {
+            return new GarminException(GarminFailure.LOGIN_REQUIRED, CALL + " was refused with HTTP " + code);
+        }
+        return GarminHttp.failureFor(response.statusCode(), CALL);
+    }
+
+    private static boolean hasAccessToken(TokenResponse token) {
+        return token.accessToken() != null && !token.accessToken().isBlank();
     }
 }

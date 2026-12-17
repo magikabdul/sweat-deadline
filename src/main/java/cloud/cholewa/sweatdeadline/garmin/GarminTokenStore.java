@@ -1,5 +1,6 @@
 package cloud.cholewa.sweatdeadline.garmin;
 
+import io.r2dbc.spi.Readable;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.Objects;
@@ -74,17 +75,21 @@ public class GarminTokenStore {
                 SELECT payload, access_expires_at, refresh_expires_at, refreshed_at, origin, bootstrap_fingerprint,
                        login_required, login_required_reason, updated_at
                 FROM garmin_token WHERE id = 1""")
-            .map((r, m) -> new Row(
-                r.get("payload", byte[].class),
-                r.get("access_expires_at", Instant.class),
-                r.get("refresh_expires_at", Instant.class),
-                r.get("refreshed_at", Instant.class),
-                TokenOrigin.valueOf(r.get("origin", String.class)),
-                r.get("bootstrap_fingerprint", String.class),
-                Boolean.TRUE.equals(r.get("login_required", Boolean.class)),
-                r.get("login_required_reason", String.class),
-                r.get("updated_at", Instant.class)))
+            .map(GarminTokenStore::row)
             .one();
+    }
+
+    private static Row row(Readable r) {
+        return new Row(
+            r.get("payload", byte[].class),
+            r.get("access_expires_at", Instant.class),
+            r.get("refresh_expires_at", Instant.class),
+            r.get("refreshed_at", Instant.class),
+            TokenOrigin.valueOf(r.get("origin", String.class)),
+            r.get("bootstrap_fingerprint", String.class),
+            Boolean.TRUE.equals(r.get("login_required", Boolean.class)),
+            r.get("login_required_reason", String.class),
+            r.get("updated_at", Instant.class));
     }
 
     /**
@@ -111,7 +116,7 @@ public class GarminTokenStore {
     public Mono<Boolean> insertIfAbsent(Row row) {
         return bindRow(db.sql(INSERT + " ON CONFLICT (id) DO NOTHING"), row)
             .fetch().rowsUpdated()
-            .map(count -> count > 0);
+            .map(GarminTokenStore::changed);
     }
 
     /**
@@ -133,7 +138,7 @@ public class GarminTokenStore {
                 WHERE id = 1 AND payload = :expectedPayload"""), row)
             .bind("expectedPayload", expectedPayload)
             .fetch().rowsUpdated()
-            .map(count -> count > 0);
+            .map(GarminTokenStore::changed);
     }
 
     private static DatabaseClient.GenericExecuteSpec bindRow(DatabaseClient.GenericExecuteSpec spec, Row row) {
@@ -154,6 +159,10 @@ public class GarminTokenStore {
             .bind("reason", reason)
             .bind("now", now)
             .then();
+    }
+
+    private static boolean changed(Long count) {
+        return count > 0;
     }
 
     private static <T> DatabaseClient.GenericExecuteSpec bindNullable(

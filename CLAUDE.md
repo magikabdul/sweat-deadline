@@ -21,6 +21,11 @@ progress and a plan for today. Single deployable: Spring Boot backend serving th
 - Every controller method, exception handlers included, returns `Mono<ResponseEntity<T>>`, where
   `T` is the response model (`ChallengeView`, `List<ChallengeView>`, `ProblemDetail`); a streamed
   body is `Mono<ResponseEntity<Flux<T>>>`. Never a bare `Mono<T>`, `Flux<T>` or `ResponseEntity<T>`.
+- No nested code in operator lambdas. A lambda passed to `map`, `flatMap`, `filter`,
+  `onErrorResume`, `subscribe` and the like (Reactor or `Stream`) is a method reference or one
+  plain call; a stream pipeline, a builder chain, a ternary operator, an `if` or a `{ }` block
+  inside it goes into a named private method:
+  `.map(this::byStartDate)`, not `.map(views -> views.stream().sorted(...).toList())`.
 
 ## Stack
 
