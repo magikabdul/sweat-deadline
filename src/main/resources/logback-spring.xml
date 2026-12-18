@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<configuration>
+    <include resource="org/springframework/boot/logging/logback/defaults.xml"/>
+    <!-- after the defaults, so they replace them: no host address, e-mail address or token in any log line -->
+    <conversionRule conversionWord="m" class="cloud.cholewa.sweatdeadline.logging.RedactingMessageConverter"/>
+    <conversionRule conversionWord="msg" class="cloud.cholewa.sweatdeadline.logging.RedactingMessageConverter"/>
+    <conversionRule conversionWord="message" class="cloud.cholewa.sweatdeadline.logging.RedactingMessageConverter"/>
+    <conversionRule conversionWord="wEx" class="cloud.cholewa.sweatdeadline.logging.RedactingThrowableConverter"/>
+    <include resource="org/springframework/boot/logging/logback/console-appender.xml"/>
+
+    <root level="INFO">
+        <appender-ref ref="CONSOLE"/>
+    </root>
+</configuration>

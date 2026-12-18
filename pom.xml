@@ -56,6 +56,7 @@
 
 		<!--  plugins versions-->
 		<frontend-maven-plugin.version>2.0.2</frontend-maven-plugin.version>
+		<greenmail.version>2.1.18</greenmail.version>
 		<tidy-maven-plugin.version>1.5.1</tidy-maven-plugin.version>
 	</properties>
 
@@ -134,6 +135,13 @@
 		<dependency>
 			<groupId>io.projectreactor</groupId>
 			<artifactId>reactor-test</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<!-- a fake SMTP server for the report tests -->
+		<dependency>
+			<groupId>com.icegreen</groupId>
+			<artifactId>greenmail</artifactId>
+			<version>${greenmail.version}</version>
 			<scope>test</scope>
 		</dependency>
 		<!-- PostgreSQL 17 in Docker for migrations, repositories and the synchronisation tests -->

@@ -29,8 +29,13 @@ Release and deploy procedure, rollback: [ci-cd.md](ci-cd.md#release-and-deploy).
   threads, Netty buffers). Check the real usage after the first deployment and adjust.
 - Time zone: `TZ=Europe/Warsaw` (the image also sets it and contains `tzdata`); the application
   takes the day boundary and cron zone from `sweat-deadline.zone`, not from the pod.
-- Without SMTP the mail health indicator would report DOWN, so the Deployment sets
-  `MANAGEMENT_HEALTH_MAIL_ENABLED=false` until the morning e-mail exists. The probes do not use it.
+- Health: `/actuator/health` includes the mail server (it connects and logs in on each call), so it
+  is DOWN while the mail server or the mail keys are not right. The liveness and readiness probes do
+  not include it: the pod stays ready and the UI keeps working without mail.
+- `APP_URL` is the UI address linked from the morning e-mail.
+- Logs: host addresses, e-mail addresses and tokens are masked as `***`
+  (`src/main/resources/logback-spring.xml`, package `logging`), including the database URL Flyway
+  prints at start.
 - Reference: the `ristretto` Deployment in the same namespace - non-root user, read-only root
   filesystem with `/tmp` mounted, `automountServiceAccountToken: false`.
 - Metrics: the cluster Prometheus already scrapes `krisoo`; a pod opts in with the

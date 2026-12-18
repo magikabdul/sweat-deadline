@@ -1,31 +1,74 @@
 # Morning e-mail report
 
+Code: package `report`; schema in `src/main/resources/db/migration/V3__report_delivery.sql`.
+
 ## Delivery
 
-- Sent every day at **07:00 Europe/Warsaw**.
-- Over SMTP with implicit TLS (port 465 by default).
-- Sender and recipient addresses come from the Kubernetes Secret. They are never written in this
-  repository, which is public.
+- Sent every day at **07:00 Europe/Warsaw** (`REPORT_CRON`), in Polish, as HTML with a plain text
+  alternative.
+- SMTP: port **587 with required STARTTLS**, login with user and password (set by the Deployment;
+  the only encrypted port the mail server offers).
+- Sender is the sending mailbox (`MAIL_USERNAME`), recipient `MAIL_RECIPIENT`; both come from the
+  Kubernetes Secret ([../deployment/credentials.md](../deployment/credentials.md)) and are never
+  written in this repository, which is public.
 - An evening summary is a possible second e-mail, switched on by configuration; not part of the MVP.
-- The recipient address is configuration, not code.
-- SMTP credentials come from a Kubernetes Secret (`MAIL_*` variables, see README).
 
-## Content (planned)
+### Once a day
 
-The data comes from `ChallengeQueryService` (package `challenge`, see
-[../api/rest.md](../api/rest.md)): `day(yesterday)` for point 1, `current()` (already sorted by
-risk) for point 2, `syncState()` for point 3. The morning synchronisation runs at 06:40, so the
-report has fresh data. Only a delta with `fullDay: true` (`COMPLETE`, `FROM_START`) is
-"yesterday's progress". The others are reported with their qualification: `NO_DATA` as "no data",
-never as zero; `NOT_CLOSED` as "at least X, the evening reading is missing" (the rest appears in
-today's figure); `SPANS_DAYS` as "X since `baseAt`" (includes earlier days); `BASELINE` as "tracking
-started"; `PARTIAL` as "X since `baseAt`". If `syncState().stale` or `loginNeeded`, say so first.
+The day is claimed in the table `report_delivery` (primary key: the date) before anything is sent,
+so a restart at 07:01 or a second pod during a rolling update sends nothing. A delivery is
+`SENDING`, `SENT` or `FAILED` with an `errorCode`: `NOT_CONFIGURED` (no host, sender or recipient),
+`AUTHENTICATION`, `SEND_FAILED`, `COMPOSE_FAILED`, `INTERRUPTED` (the application stopped while
+sending; marked at the next start, after 10 minutes).
 
-1. Yesterday: progress made per challenge, challenges completed, challenges joined. ("New
-   challenges available" needs the `available` list, not read yet - roadmap after the MVP.)
-2. Today: per active challenge the required pace, ordered by risk of not finishing.
-3. Warnings: challenges that can no longer be finished, Garmin login expired, sync failures.
+A failed or missed report is **not** retried by itself, and a report missed because the application
+was not running at 07:00 is not sent later. `POST /api/report` sends today's report unless it was
+sent already ([../api/rest.md](../api/rest.md)); it is also how a test e-mail is sent. Sent before
+07:00, it takes the place of that day's scheduled report.
 
-## Open questions
+The state is visible at `GET /api/report` (the latest delivery) and in the log. The log and the
+database hold only the code and the exception types, never the mail server's message, which may
+contain addresses.
 
-- SMTP host name of the mailbox (the owner provides it at deployment time).
+### Fresh data
+
+The morning synchronisation runs at 06:40. Before sending, the report synchronises again unless a
+synchronisation started within the last 10 minutes, and waits at most 2 minutes. Whatever happens,
+the e-mail goes out. When Garmin was not read **on the day of the report**, the subject says
+"nieaktualne dane" and the e-mail starts with a warning naming the time of the last read
+(`stale: true` in the delivery). A needed Garmin login and a partial last run are warnings too.
+
+## Content
+
+The data comes from `ChallengeQueryService`: `day(yesterday)`, `current()` (sorted by risk) and
+`syncState()`, so the weekly step challenge is hidden once Steps Podium is earned, as in the UI.
+Challenge titles and icons are the UI's (`ChallengeTitles` mirrors `frontend/src/format/names.ts`).
+
+1. Warnings, when there are any.
+2. **Today's plan** (owner's decision: the ones behind in full, the rest short):
+   - behind: a card each with today's required amount, progress bar, progress and planned
+     percentage, what is left and until when;
+   - on track: one line each with today's required amount;
+   - finished, without a measurable pace and not started yet: counted only.
+3. **Yesterday**: progress per challenge; then challenges finished, ended without their goal
+   ("can no longer be finished") and newly joined (yesterday or found this morning).
+
+Only a delta with `fullDay: true` is shown as yesterday's progress. The others are qualified:
+
+| Quality | In the e-mail |
+|---------|---------------|
+| `COMPLETE`, `FROM_START` | the value; zeros are only counted ("Bez postępu") |
+| `NOT_CLOSED` | "co najmniej X", the evening reading is missing |
+| `SPANS_DAYS` | "≈ X", includes earlier days since the base reading |
+| `PARTIAL` | "≥ X", counted from the first reading |
+| any of the three with 0 | named as no progress in an incomplete reading |
+| `BASELINE` | named as first reading |
+| `NO_DATA` | named as no data, never as zero |
+
+One-time challenges never have readings and are left out of the per-challenge lines. "New
+challenges available" needs the `available` list, not read yet (roadmap, after the MVP).
+
+## Sample and tests
+
+`ReportComposerTest` writes a sample from invented data to `target/report-sample/`
+(`report.html`, `report.txt`). `ReportDeliveryIT` sends through a fake SMTP server (GreenMail).

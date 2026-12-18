@@ -39,8 +39,7 @@ do each day to finish on time. This application:
 - shows the challenges of the month in a web UI,
 - sends a morning e-mail at 7:00 with yesterday's progress and a plan for today.
 
-> **Status:** the Garmin integration, the challenge model and the REST API are built; the UI and
-> the e-mail are next - see [docs/roadmap.md](docs/roadmap.md).
+> **Status:** the features above are built - see [docs/roadmap.md](docs/roadmap.md).
 
 # Tech stack
 
@@ -86,9 +85,12 @@ For UI work run `npm run dev` in `frontend/`; Vite proxies `/api` to the backend
 | `DATABASE_PASSWORD` | _(empty)_                     | Database password           |
 | `DATABASE_SSL_MODE` | `prefer`                      | `disable`, `prefer`, `require` ... |
 | `MAIL_HOST`         | _(empty)_                     | SMTP server of the mailbox  |
-| `MAIL_PORT`         | `465`                         | SMTP port (implicit TLS)    |
+| `MAIL_PORT`         | `465`                         | SMTP port (implicit TLS; the cluster sets 587 with STARTTLS) |
 | `MAIL_USERNAME`     | _(empty)_                     | SMTP user and sender        |
 | `MAIL_PASSWORD`     | _(empty)_                     | SMTP password               |
+| `MAIL_RECIPIENT`    | _(empty)_                     | who gets the morning e-mail |
+| `REPORT_CRON`       | `0 0 7 * * *`                 | morning e-mail (Europe/Warsaw) |
+| `APP_URL`           | _(empty)_                     | UI address linked from the e-mail |
 | `GARMIN_TOKEN_ENCRYPTION_KEY` | _(empty)_           | AES key of the stored Garmin tokens ([credentials](docs/deployment/credentials.md)) |
 | `GARMIN_BOOTSTRAP_TOKENS` | _(empty)_               | token file of `tools/garmin-login`, imported once |
 | `SYNC_MORNING_CRON` | `0 40 6 * * *`                | morning synchronisation (Europe/Warsaw) |

@@ -82,7 +82,7 @@ spec:
                   name: sweat-deadline-secrets
                   key: garmin-bootstrap-tokens
                   optional: true
-            # optional until the morning e-mail is implemented
+            # the morning e-mail; optional, so a missing key stops only the e-mail (GET /api/report)
             - name: MAIL_HOST
               valueFrom:
                 secretKeyRef:
@@ -110,9 +110,15 @@ spec:
               value: "true"
             - name: SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_REQUIRED
               value: "true"
-            # there is no SMTP yet (the morning e-mail is not implemented); remove this when it is
-            - name: MANAGEMENT_HEALTH_MAIL_ENABLED
-              value: "false"
+            - name: MAIL_RECIPIENT
+              valueFrom:
+                secretKeyRef:
+                  name: sweat-deadline-secrets
+                  key: mail-recipient
+                  optional: true
+            # linked from the morning e-mail
+            - name: APP_URL
+              value: https://sweat.home.cholewa.dev
           startupProbe:
             httpGet:
               path: /actuator/health/liveness
