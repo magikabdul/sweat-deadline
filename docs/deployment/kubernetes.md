@@ -62,7 +62,8 @@ Release and deploy procedure, rollback: [ci-cd.md](ci-cd.md#release-and-deploy).
 ## Status
 
 Version `0.1.0` was deployed at `https://sweat.home.cholewa.dev` on 17 December 2026 and replaced by
-`0.2.0` on 18 December (health UP, 31 challenges synchronised). Checked on 0.1.0: pod
+`0.2.0` on 18 December (health UP, 31 challenges synchronised), then by `0.3.0` the same day (the UI; health UP,
+the four views and the two new units checked against real data). Checked on 0.1.0: pod
 ready, the certificate issued, `/actuator/health` UP, Flyway migrated, a pod reaches the database
 server, first real Garmin synchronisation, logs free of errors and of tokens. Not yet: a restore
 of the backup. The memory use is about 370 MiB against the 1 GiB limit.

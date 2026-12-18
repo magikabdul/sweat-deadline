@@ -15,7 +15,8 @@
    synchronisation matched Garmin Connect for 18 challenges; 0.2.0 since 18 December reads all 31 challenges
    ([garmin/integration.md](garmin/integration.md#status)); open: a backup restore test)_
 5. **UI** - challenges of the month, "what is new today", history. The interface is shown to the
-   owner and their remarks are applied before the merge; then release and deployment.
+   owner and their remarks are applied before the merge; then release and deployment. _(done: 0.3.0 runs in
+   the cluster since 18 December; views and decisions in [frontend/overview.md](frontend/overview.md))_
 6. **Morning e-mail** at 07:00 ([reports/morning-email.md](reports/morning-email.md)); then release
    and deployment. This completes the MVP.
 
