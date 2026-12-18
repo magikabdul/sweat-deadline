@@ -180,8 +180,19 @@ public class SyncService {
 
     private Mono<SyncRun> readVirtualAndApply(SyncRun run, SourceRead badge, Instant now, LocalDate today) {
         return read(ChallengeSource.VIRTUAL, garmin.joinedVirtualChallenges(), badge)
-            .map(virtual -> Pass.of(run, List.of(badge, virtual), now, today))
+            .flatMap(virtual -> readAdHocAndApply(run, List.of(badge, virtual), now, today));
+    }
+
+    private Mono<SyncRun> readAdHocAndApply(SyncRun run, List<SourceRead> earlier, Instant now, LocalDate today) {
+        return read(ChallengeSource.AD_HOC, garmin.joinedAdHocChallenges(), earlier.getLast())
+            .map(adHoc -> Pass.of(run, withAdHoc(earlier, adHoc), now, today))
             .flatMap(this::apply);
+    }
+
+    private static List<SourceRead> withAdHoc(List<SourceRead> earlier, SourceRead adHoc) {
+        List<SourceRead> all = new ArrayList<>(earlier);
+        all.add(adHoc);
+        return all;
     }
 
     private Mono<SyncRun> failUnexpectedly(SyncRun run, Throwable error) {
@@ -196,12 +207,23 @@ public class SyncService {
      * Reads one list; skipped when an earlier read failed in a way that makes further requests pointless.
      */
     private Mono<SourceRead> read(ChallengeSource source, Mono<List<GarminChallenge>> call, SourceRead earlier) {
-        if (earlier != null && earlier.failure() != null && earlier.failure().getFailure().stopsSynchronisation()) {
+        if (stopsFurtherReads(earlier)) {
             return Mono.just(new SourceRead(source, SourceStatus.SKIPPED, List.of(), null));
         }
         return call
             .map(items -> SourceRead.ok(source, items))
             .onErrorResume(GarminException.class, e -> failedRead(source, e));
+    }
+
+    /** An earlier read that failed in a way that makes more requests pointless, or was itself skipped for that. */
+    private static boolean stopsFurtherReads(SourceRead earlier) {
+        if (earlier == null) {
+            return false;
+        }
+        if (earlier.status() == SourceStatus.SKIPPED) {
+            return true;
+        }
+        return earlier.failure() != null && earlier.failure().getFailure().stopsSynchronisation();
     }
 
     private static Mono<SourceRead> failedRead(ChallengeSource source, GarminException e) {
@@ -245,9 +267,11 @@ public class SyncService {
     }
 
     private Mono<Map.Entry<ChallengeSource, Boolean>> firstImport(ChallengeSource source) {
-        Mono<Boolean> seenBefore = source == ChallengeSource.BADGE
-            ? runs.existsByBadgeStatus(SourceStatus.OK)
-            : runs.existsByVirtualStatus(SourceStatus.OK);
+        Mono<Boolean> seenBefore = switch (source) {
+            case BADGE -> runs.existsByBadgeStatus(SourceStatus.OK);
+            case VIRTUAL -> runs.existsByVirtualStatus(SourceStatus.OK);
+            case AD_HOC -> runs.existsByAdHocStatus(SourceStatus.OK);
+        };
         return seenBefore.map(seen -> Map.entry(source, !seen));
     }
 
@@ -281,10 +305,19 @@ public class SyncService {
         if (vanished.isEmpty()) {
             return Mono.just(new Resolution(Map.of(), Map.of(), null));
         }
-        Set<String> wanted = vanished.stream().map(Challenge::getGarminUuid).collect(Collectors.toSet());
-        return readCompleted(wanted, 1, 1, new HashMap<>(), new HashSet<>())
+        Set<String> wanted = vanished.stream().filter(SyncService::inEndedList).map(Challenge::getGarminUuid)
+            .collect(Collectors.toSet());
+        Mono<Map<String, GarminChallenge>> ended = wanted.isEmpty()
+            ? Mono.just(Map.of())
+            : readCompleted(wanted, 1, 1, new HashMap<>(), new HashSet<>());
+        return ended
             .flatMap(completed -> withDetails(vanished, completed))
             .onErrorResume(GarminException.class, e -> unresolved(vanished, e));
+    }
+
+    /** The ended list holds badge and virtual challenges; a weekly ad-hoc one is never in it. */
+    private static boolean inEndedList(Challenge challenge) {
+        return challenge.getSource() != ChallengeSource.AD_HOC;
     }
 
     private Mono<Resolution> withDetails(List<Challenge> vanished, Map<String, GarminChallenge> completed) {
@@ -508,10 +541,10 @@ public class SyncService {
     private static SyncRun.SyncRunBuilder withSources(SyncRun run, List<SourceRead> reads) {
         SyncRun.SyncRunBuilder builder = run.toBuilder();
         for (SourceRead read : reads) {
-            if (read.source() == ChallengeSource.BADGE) {
-                builder.badgeStatus(read.status());
-            } else {
-                builder.virtualStatus(read.status());
+            switch (read.source()) {
+                case BADGE -> builder.badgeStatus(read.status());
+                case VIRTUAL -> builder.virtualStatus(read.status());
+                case AD_HOC -> builder.adHocStatus(read.status());
             }
         }
         return builder;

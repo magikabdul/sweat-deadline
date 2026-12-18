@@ -7,7 +7,11 @@ import static cloud.cholewa.sweatdeadline.support.GarminSamples.ONE_TIME_UUID;
 import static cloud.cholewa.sweatdeadline.support.GarminSamples.RUN_UUID;
 import static cloud.cholewa.sweatdeadline.support.GarminSamples.STEPS_UUID;
 import static cloud.cholewa.sweatdeadline.support.GarminSamples.TOKEN;
+import static cloud.cholewa.sweatdeadline.support.GarminSamples.ACTIVE_AD_HOC;
 import static cloud.cholewa.sweatdeadline.support.GarminSamples.VIRTUAL;
+import static cloud.cholewa.sweatdeadline.support.GarminSamples.WEEKLY_ID;
+import static cloud.cholewa.sweatdeadline.support.GarminSamples.podium;
+import static cloud.cholewa.sweatdeadline.support.GarminSamples.weekly;
 import static cloud.cholewa.sweatdeadline.support.GarminSamples.VIRTUAL_UUID;
 import static cloud.cholewa.sweatdeadline.support.GarminSamples.list;
 import static cloud.cholewa.sweatdeadline.support.GarminSamples.oneTime;
@@ -89,7 +93,7 @@ class SyncServiceIT extends IntegrationTest {
         assertThat(GARMIN.requests(TOKEN)).hasSize(1);
         assertThat(GARMIN.requests(TOKEN).getFirst().body()).contains("grant_type=refresh_token");
         assertThat(GARMIN.requests(NON_COMPLETED).getFirst().authorization()).isEqualTo("Bearer " + ACCESS_1);
-        assertThat(GARMIN.requests(NON_COMPLETED).getFirst().query()).isEqualTo("start=1&limit=100");
+        assertThat(GARMIN.requests(NON_COMPLETED).getFirst().query()).isEqualTo("start=1&limit=100&includeExclusive=true");
     }
 
     @Test
@@ -141,7 +145,7 @@ class SyncServiceIT extends IntegrationTest {
 
         assertThat(result.getStatus()).isEqualTo(SyncStatus.OK);
         assertThat(GARMIN.requests(COMPLETED)).extracting(GarminStub.Request::query)
-            .containsExactly("start=1&limit=2", "start=3&limit=2");
+            .containsExactly("start=1&limit=2&includeExclusive=true", "start=3&limit=2&includeExclusive=true");
         Challenge steps = challenge(ChallengeSource.BADGE, STEPS_UUID);
         assertThat(steps.getState()).isEqualTo(ChallengeState.ENDED);
         assertThat(steps.getFinalSource()).isEqualTo(FinalSource.COMPLETED);
@@ -500,6 +504,99 @@ class SyncServiceIT extends IntegrationTest {
         assertThat(current).extracting(ChallengeView::id).doesNotContain(oneTime.getId());
         assertThat(current).extracting(ChallengeView::id).contains(challenge(ChallengeSource.BADGE, STEPS_UUID).getId());
         assertThat(month).extracting(ChallengeView::id).contains(oneTime.getId());
+    }
+
+    @Test
+    void theWeeklyStepChallengeIsStoredWithTheOwnersOwnTotal() {
+        GARMIN.respond(NON_COMPLETED, 200, list(steps("75000.0", null)));
+        GARMIN.respond(ACTIVE_AD_HOC, 200, weekly(26632));
+
+        SyncRun result = synchronise();
+
+        assertThat(result.getStatus()).isEqualTo(SyncStatus.OK);
+        assertThat(result.getAdHocStatus()).isEqualTo(SourceStatus.OK);
+        Challenge weekly = challenge(ChallengeSource.AD_HOC, WEEKLY_ID);
+        assertThat(weekly.getName()).isEqualTo("Weekly 40K steps");
+        assertThat(weekly.getUnit()).isEqualTo(ChallengeUnit.STEPS);
+        assertThat(weekly.getGoal()).isEqualByComparingTo("40000");
+        assertThat(weekly.getStartDate()).isEqualTo(LocalDate.of(2026, 12, 7));
+        assertThat(weekly.getEndDate()).isEqualTo(LocalDate.of(2026, 12, 13));
+        assertThat(latest(weekly).getProgress()).isEqualByComparingTo("26632");
+        assertThat(queries.current().block()).extracting(ChallengeView::id).contains(weekly.getId());
+    }
+
+    @Test
+    void theWeeklyStepChallengeIsHiddenOnceStepsPodiumIsEarned() {
+        GARMIN.respond(NON_COMPLETED, 200, list(steps("75000.0", null), podium(null)));
+        GARMIN.respond(ACTIVE_AD_HOC, 200, weekly(26632));
+        synchronise();
+        Challenge weekly = challenge(ChallengeSource.AD_HOC, WEEKLY_ID);
+        assertThat(queries.current().block()).extracting(ChallengeView::id).contains(weekly.getId());
+
+        at(2026, 12, 10, 21, 0);
+        GARMIN.respond(NON_COMPLETED, 200, list(steps("75000.0", null), podium("2026-12-10T19:00:00.0")));
+        synchronise();
+
+        assertThat(queries.current().block()).extracting(ChallengeView::id).doesNotContain(weekly.getId());
+        assertThat(queries.day(LocalDate.of(2026, 12, 10)).block().challenges())
+            .extracting(e -> e.challenge().id()).doesNotContain(weekly.getId());
+    }
+
+    @Test
+    void aFailedWeeklyReadLeavesTheOtherListsAndMakesTheRunPartial() {
+        GARMIN.respond(NON_COMPLETED, 200, list(steps("75000.0", null)));
+        GARMIN.respond(ACTIVE_AD_HOC, 500, "{}");
+
+        SyncRun result = synchronise();
+
+        assertThat(result.getStatus()).isEqualTo(SyncStatus.PARTIAL);
+        assertThat(result.getBadgeStatus()).isEqualTo(SourceStatus.OK);
+        assertThat(result.getAdHocStatus()).isEqualTo(SourceStatus.FAILED);
+        assertThat(challenge(ChallengeSource.BADGE, STEPS_UUID)).isNotNull();
+    }
+
+    @Test
+    void aProfileWithoutProfileIdFailsTheWeeklyReadInsteadOfFindingNobody() {
+        GARMIN.respond(NON_COMPLETED, 200, list(steps("75000.0", null)));
+        GARMIN.respond(GarminSamples.PROFILE, 200, "{\"id\": 1}");
+        GARMIN.respond(ACTIVE_AD_HOC, 200, weekly(26632));
+
+        SyncRun result = synchronise();
+
+        assertThat(result.getAdHocStatus()).isEqualTo(SourceStatus.FAILED);
+        assertThat(result.getErrorCode()).isEqualTo("BAD_RESPONSE");
+        assertThat(GARMIN.requests(ACTIVE_AD_HOC)).isEmpty();
+    }
+
+    @Test
+    void aWeeklyAnswerWithoutAChallengeListKeepsTheStoredChallenge() {
+        GARMIN.respond(NON_COMPLETED, 200, list(steps("75000.0", null)));
+        GARMIN.respond(ACTIVE_AD_HOC, 200, weekly(26632));
+        synchronise();
+        at(2026, 12, 14, 6, 40);
+        GARMIN.respond(ACTIVE_AD_HOC, 200, "{}");
+
+        SyncRun result = synchronise();
+
+        assertThat(result.getAdHocStatus()).isEqualTo(SourceStatus.FAILED);
+        assertThat(result.getErrorCode()).isEqualTo("BAD_RESPONSE");
+        assertThat(challenge(ChallengeSource.AD_HOC, WEEKLY_ID).getState()).isEqualTo(ChallengeState.ACTIVE);
+    }
+
+    @Test
+    void aWeeklyChallengeThatEndedIsClosedWithoutLookingInTheEndedList() {
+        GARMIN.respond(NON_COMPLETED, 200, list(steps("75000.0", null)));
+        GARMIN.respond(ACTIVE_AD_HOC, 200, weekly(41000));
+        synchronise();
+        at(2026, 12, 14, 6, 40);
+        GARMIN.respond(ACTIVE_AD_HOC, 200, "{\"challengeDTOs\": []}");
+
+        synchronise();
+
+        Challenge weekly = challenge(ChallengeSource.AD_HOC, WEEKLY_ID);
+        assertThat(weekly.getState()).isEqualTo(ChallengeState.ENDED);
+        assertThat(weekly.getFinalSource()).isEqualTo(FinalSource.LAST_SNAPSHOT);
+        assertThat(GARMIN.requests(COMPLETED)).isEmpty();
     }
 
     private SyncRun synchronise() {

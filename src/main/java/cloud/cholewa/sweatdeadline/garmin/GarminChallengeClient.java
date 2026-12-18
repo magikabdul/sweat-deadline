@@ -1,6 +1,8 @@
 package cloud.cholewa.sweatdeadline.garmin;
 
+import cloud.cholewa.sweatdeadline.garmin.model.GarminAdHocChallenges;
 import cloud.cholewa.sweatdeadline.garmin.model.GarminChallenge;
+import cloud.cholewa.sweatdeadline.garmin.model.GarminProfile;
 import java.net.URI;
 import java.util.List;
 import java.util.function.Function;
@@ -28,11 +30,19 @@ public class GarminChallengeClient {
     static final String COMPLETED = "/badgechallenge-service/badgeChallenge/completed";
     static final String BADGE_CHALLENGE = "/badgechallenge-service/badgeChallenge/{uuid}";
     static final String VIRTUAL_IN_PROGRESS = "/badgechallenge-service/virtualChallenge/inProgress";
+    static final String ACTIVE_AD_HOC = "/challenge-service/challenge/active";
+    static final String PROFILE = "/userprofile-service/socialProfile";
     private static final String START = "start";
     private static final String LIMIT = "limit";
+    private static final String INCLUDE_EXCLUSIVE = "includeExclusive";
     private static final int JOINED_LIMIT = 100;
     private static final ParameterizedTypeReference<List<GarminChallenge>> LIST = new ParameterizedTypeReference<>() {
     };
+
+    private static final ParameterizedTypeReference<GarminProfile> PROFILE_TYPE =
+        ParameterizedTypeReference.forType(GarminProfile.class);
+    private static final ParameterizedTypeReference<GarminAdHocChallenges> ACTIVE_TYPE =
+        ParameterizedTypeReference.forType(GarminAdHocChallenges.class);
 
     private final WebClient client;
     private final GarminTokenService tokens;
@@ -45,10 +55,11 @@ public class GarminChallengeClient {
     }
 
     /**
-     * Joined badge challenges that have not ended: running and upcoming, earned or not.
+     * Joined badge challenges that have not ended: running and upcoming, earned or not. {@code includeExclusive}
+     * adds the exclusive (Garmin Connect+) challenges, which the list leaves out otherwise.
      */
     public Mono<List<GarminChallenge>> joinedBadgeChallenges() {
-        return getList("Garmin joined badge challenges", uri -> page(uri, NON_COMPLETED, 1, JOINED_LIMIT));
+        return getList("Garmin joined badge challenges", uri -> exclusivePage(uri, NON_COMPLETED, 1, JOINED_LIMIT));
     }
 
     /**
@@ -59,11 +70,35 @@ public class GarminChallengeClient {
     }
 
     /**
+     * The owner's running ad-hoc step challenges (the weekly "40K steps" one), each with the owner's own total.
+     * Two requests: the owner's profile id, then {@code challenge-service/challenge/active}.
+     */
+    public Mono<List<GarminChallenge>> joinedAdHocChallenges() {
+        return required(get("Garmin own profile", GarminChallengeClient::profileUri,
+            PROFILE_TYPE), "Garmin own profile")
+            .flatMap(this::activeAdHoc);
+    }
+
+    private Mono<List<GarminChallenge>> activeAdHoc(GarminProfile profile) {
+        Long ownerId = profile.ownerId();
+        if (ownerId == null) {
+            return Mono.error(new GarminException(GarminFailure.BAD_RESPONSE, "Garmin own profile has no profileId"));
+        }
+        return required(get("Garmin ad-hoc challenges", GarminChallengeClient::activeAdHocUri,
+            ACTIVE_TYPE), "Garmin ad-hoc challenges")
+            .map(active -> GarminAdHoc.of(active, ownerId));
+    }
+
+    private static <T> Mono<T> required(Mono<T> call, String name) {
+        return call.switchIfEmpty(Mono.error(() -> noBody(name)));
+    }
+
+    /**
      * One page of the joined challenges that ended, oldest first. {@code start} is 1-based; whether it counts
      * entries or pages is not verified (docs/garmin/integration.md).
      */
     public Mono<List<GarminChallenge>> completedBadgeChallenges(int start) {
-        return getList("Garmin ended badge challenges", uri -> page(uri, COMPLETED, start, properties.completedPageSize()));
+        return getList("Garmin ended badge challenges", uri -> exclusivePage(uri, COMPLETED, start, properties.completedPageSize()));
     }
 
     /**
@@ -81,6 +116,18 @@ public class GarminChallengeClient {
 
     private static URI page(UriBuilder uri, String path, int start, int limit) {
         return uri.path(path).queryParam(START, start).queryParam(LIMIT, limit).build();
+    }
+
+    private static URI profileUri(UriBuilder uri) {
+        return uri.path(PROFILE).build();
+    }
+
+    private static URI activeAdHocUri(UriBuilder uri) {
+        return uri.path(ACTIVE_AD_HOC).build();
+    }
+
+    private static URI exclusivePage(UriBuilder uri, String path, int start, int limit) {
+        return uri.path(path).queryParam(START, start).queryParam(LIMIT, limit).queryParam(INCLUDE_EXCLUSIVE, true).build();
     }
 
     private static GarminException noBody(String call) {

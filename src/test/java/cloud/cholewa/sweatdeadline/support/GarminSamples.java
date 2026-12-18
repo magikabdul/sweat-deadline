@@ -13,12 +13,17 @@ public final class GarminSamples {
     public static final String COMPLETED = "/badgechallenge-service/badgeChallenge/completed";
     public static final String BADGE = "/badgechallenge-service/badgeChallenge/";
     public static final String VIRTUAL = "/badgechallenge-service/virtualChallenge/inProgress";
+    public static final String ACTIVE_AD_HOC = "/challenge-service/challenge/active";
+    public static final String PROFILE = "/userprofile-service/socialProfile";
     public static final String TOKEN = "/di-oauth2-service/oauth/token";
     public static final String CLIENT_ID = "GARMIN_CONNECT_MOBILE_ANDROID_DI_2025Q2";
     public static final String STEPS_UUID = "00000000000000000000000000000001";
     public static final String RUN_UUID = "00000000000000000000000000000002";
     public static final String ONE_TIME_UUID = "00000000000000000000000000000003";
     public static final String VIRTUAL_UUID = "00000000000000000000000000000009";
+    public static final String PODIUM_UUID = "00000000000000000000000000000004";
+    public static final long OWNER_ID = 4242L;
+    public static final String WEEKLY_ID = "69300467";
 
     private GarminSamples() {
     }
@@ -58,6 +63,26 @@ public final class GarminSamples {
     public static String oneTime(String earned) {
         return challenge(ONE_TIME_UUID, "Weekend 15K", "challenge_run_15k_2026_12", 1, "2026-12-12T00:00:00.0",
             "2026-12-13T23:59:59.0", 0, "0.0", "0.0", earned, "[1]");
+    }
+
+    public static String podium(String earned) {
+        return challenge(PODIUM_UUID, "Steps Podium", "challenge_steps_podium_2026_12", 14, "2026-12-01T00:00:00.0",
+            "2026-12-31T23:59:59.0", 4, "5.0", earned == null ? "1.0" : "5.0", earned, "[4]");
+    }
+
+    public static String profile() {
+        return "{\"id\": 1, \"profileId\": " + OWNER_ID + ", \"displayName\": \"owner\"}";
+    }
+
+    /** The weekly step challenge: a friend leads, the owner has {@code steps}. */
+    public static String weekly(int steps) {
+        return """
+            {"reasonCode": 0, "reasonMessage": null, "challengeDTOs": [{"challengeId": %s,
+             "challengeLevelDTO": {"key": "40K", "expectedStepCount": 40000},
+             "startTimeInTimezone": "2026-12-07T00:00:00.0", "endTimeInTimezone": "2026-12-14T00:00:00.0",
+             "players": [{"userProfileId": 777, "totalSteps": 30000, "currentRanking": 1},
+                         {"userProfileId": %d, "totalSteps": %d, "currentRanking": 2}]}]}"""
+            .formatted(WEEKLY_ID, OWNER_ID, steps);
     }
 
     public static String virtual(String progress, String earned) {

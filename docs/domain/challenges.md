@@ -23,8 +23,12 @@ Code: package `challenge` (model, synchronisation, read side), schema in
 | Virtual (expedition) | `virtualChallenge/inProgress` | `badgeTargetValue` | running total | none |
 | Ended (earned or not) | `badgeChallenge/completed` | `badgeTargetValue` | final total | yes |
 
-Ad-hoc challenges (created by hand by the owner or friends, a ranking without a goal) are out of
-scope by the owner's decision and are not read. Available (not joined) challenges are not read
+Both badge lists are requested with `includeExclusive=true`; without it the exclusive (Garmin Connect+)
+challenges are missing ([garmin/integration.md](../garmin/integration.md#exclusive-challenges)).
+
+Ad-hoc challenges of `adhocchallenge-service` (created by hand by the owner or friends, a ranking without a
+goal) are out of scope by the owner's decision and are not read; the one exception is the weekly step
+challenge below. Available (not joined) challenges are not read
 either in step 3.
 
 The join date is not exposed (`joinDateLocal` is always `null`): "joined" is detected as a
@@ -41,7 +45,7 @@ synchronisation.
 | Column | From | Notes |
 |--------|------|-------|
 | `id` | generated | |
-| `source` | - | `BADGE`, `VIRTUAL` |
+| `source` | - | `BADGE`, `VIRTUAL`, `AD_HOC` (the weekly step challenge) |
 | `garmin_uuid` | `uuid` | unique with `source` |
 | `name` | `badgeChallengeName` | |
 | `badge_key` | `badgeKey` | |
@@ -75,7 +79,8 @@ No snapshot is stored for a challenge that has not started yet (progress is 0 by
 
 **sync_run** - one row per synchronisation attempt, failed ones included: `trigger`
 (`SCHEDULED`, `STARTUP`, `MANUAL`), `started_at`, `finished_at`, `status` (`RUNNING`, `OK`,
-`PARTIAL`, `FAILED`), `badge_status` and `virtual_status` (`OK`, `FAILED`, `SKIPPED`),
+`PARTIAL`, `FAILED`), `badge_status`, `virtual_status` and `ad_hoc_status` (`OK`, `FAILED`, `SKIPPED`;
+`ad_hoc_status` since migration V2),
 `error_code` (a `GarminFailure` such as `LOGIN_REQUIRED`, `FORBIDDEN`, `RATE_LIMITED`,
 `UNAVAILABLE`, `BAD_RESPONSE`, `NO_TOKENS`, `NOT_CONFIGURED`, or `INTERNAL`, `INTERRUPTED`),
 `error` (short text, never a token or a payload), `challenges`, `snapshots`. A run left `RUNNING`
@@ -87,12 +92,28 @@ for gone.
 
 **garmin_token** - see [../garmin/integration.md](../garmin/integration.md#token-storage-and-refresh-implemented).
 
+## Weekly step challenge
+
+The weekly ad-hoc "40K steps" challenge with friends is stored as a challenge with source `AD_HOC`: name
+`Weekly 40K steps`, goal = the level's step count (40 000), unit steps, `garmin_uuid` = Garmin's `challengeId`,
+progress = the owner's own `totalSteps`, start = the week's first day, end = its **last** day (Garmin's end is
+the instant after it). It is read after the other two lists ([garmin/integration.md](../garmin/integration.md#weekly-step-challenge));
+a failed read marks the run `PARTIAL` (`ad_hoc_status` `FAILED`) and changes nothing stored.
+
+**Hidden once Steps Podium is earned** (owner's decision): while a challenge whose name contains
+"Steps Podium" runs on a day and has been earned by then, `AD_HOC` challenges are left out of the current
+list, the month list and that day's changes (so also of the morning e-mail). They stay stored; when Steps
+Podium ends they show again if still running. A weekly challenge that disappears from `challenge/active` is closed as
+`ENDED` with its last snapshot as the final value (`LAST_SNAPSHOT`) when its end date has passed, otherwise as
+`LEFT`; the ended list is never searched for it.
+
 ## Synchronisation
 
 `SyncService`, one at a time (a second request while one runs is rejected):
 
-1. Read `badgeChallenge/non-completed`, then `virtualChallenge/inProgress`. A failure that makes
-   further requests pointless (login required, 403, 429, no tokens) skips the second list.
+1. Read `badgeChallenge/non-completed?includeExclusive=true`, then `virtualChallenge/inProgress`, then the weekly
+   step challenge (below). A failure that makes further requests pointless (login required, 403, 429, no
+   tokens) skips every later list.
 2. For every list read successfully: create or update each listed challenge (state `ACTIVE`) and
    store its snapshot.
 3. A challenge that is `ACTIVE` but missing from a list **read successfully** "vanished". Its

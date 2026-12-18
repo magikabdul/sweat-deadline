@@ -94,6 +94,9 @@ public abstract class IntegrationTest {
     void resetState() {
         db.sql("TRUNCATE challenge_snapshot, challenge, sync_run, garmin_token RESTART IDENTITY CASCADE").then().block();
         GARMIN.reset();
+        // no weekly step challenge unless a test brings one
+        GARMIN.respond(GarminSamples.PROFILE, 200, GarminSamples.profile());
+        GARMIN.respond(GarminSamples.ACTIVE_AD_HOC, 200, "{\"challengeDTOs\": []}");
         CLOCK.set(START);
     }
 

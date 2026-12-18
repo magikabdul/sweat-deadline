@@ -10,6 +10,7 @@ import java.time.YearMonth;
 import java.time.ZonedDateTime;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
@@ -37,6 +38,9 @@ public class ChallengeQueryService {
         .thenComparing(ChallengeView::name);
     private static final Comparator<DayChanges.Entry> BY_NAME = Comparator.comparing(ChallengeQueryService::name);
 
+    /** The monthly challenge that, once earned, hides the weekly step challenge (the owner's decision). */
+    private static final String STEPS_PODIUM = "steps podium";
+
     private final ChallengeRepository challenges;
     private final ChallengeSnapshotRepository snapshots;
     private final SyncRunRepository runs;
@@ -57,6 +61,7 @@ public class ChallengeQueryService {
     public Mono<List<ChallengeView>> current() {
         LocalDate today = today();
         return challenges.findByState(ChallengeState.ACTIVE).collectList()
+            .map(list -> withoutHiddenWeekly(list, today))
             .flatMap(list -> views(list, today))
             .map(ChallengeQueryService::notEndedByRisk);
     }
@@ -72,6 +77,7 @@ public class ChallengeQueryService {
         return challenges.findAll()
             .filter(c -> inMonth(c, first, last))
             .collectList()
+            .map(list -> withoutHiddenWeekly(list, today))
             .flatMap(list -> views(list, today))
             .map(ChallengeQueryService::byStartDate);
     }
@@ -92,6 +98,7 @@ public class ChallengeQueryService {
     public Mono<DayChanges> day(LocalDate date) {
         LocalDate today = today();
         return challenges.findAll().collectList()
+            .map(all -> withoutHiddenWeekly(all, date))
             .flatMap(all -> day(all, date, today));
     }
 
@@ -244,6 +251,27 @@ public class ChallengeQueryService {
 
     private static Map<Long, List<ChallengeSnapshot>> byChallenge(List<ChallengeSnapshot> list) {
         return list.stream().collect(Collectors.groupingBy(ChallengeSnapshot::getChallengeId));
+    }
+
+    /**
+     * The weekly ad-hoc step challenge is left out while the Steps Podium challenge, running on {@code day}, has
+     * been earned by then: the owner wants it only until the monthly step goal is met.
+     */
+    private List<Challenge> withoutHiddenWeekly(List<Challenge> list, LocalDate day) {
+        boolean podiumEarned = list.stream().anyMatch(c -> podiumEarnedBy(c, day));
+        if (!podiumEarned) {
+            return list;
+        }
+        return list.stream().filter(ChallengeQueryService::notWeekly).toList();
+    }
+
+    private boolean podiumEarnedBy(Challenge c, LocalDate day) {
+        boolean podium = c.getName() != null && c.getName().toLowerCase(Locale.ROOT).contains(STEPS_PODIUM);
+        return podium && c.getEarnedAt() != null && !c.getEarnedAt().toLocalDate().isAfter(day) && runningOn(c, day);
+    }
+
+    private static boolean notWeekly(Challenge c) {
+        return c.getSource() != ChallengeSource.AD_HOC;
     }
 
     private boolean runningOn(Challenge c, LocalDate date) {

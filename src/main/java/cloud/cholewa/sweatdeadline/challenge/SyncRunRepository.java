@@ -18,6 +18,8 @@ public interface SyncRunRepository extends ReactiveCrudRepository<SyncRun, Long>
 
     Mono<Boolean> existsByVirtualStatus(SourceStatus status);
 
+    Mono<Boolean> existsByAdHocStatus(SourceStatus status);
+
     /** Runs left RUNNING by a stopped application. */
     Flux<SyncRun> findByStatus(SyncStatus status);
 }

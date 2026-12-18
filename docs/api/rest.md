@@ -26,11 +26,11 @@ records below.
 | Field | Notes |
 |-------|-------|
 | `id` | |
-| `source` | `BADGE`, `VIRTUAL` |
+| `source` | `BADGE`, `VIRTUAL`, `AD_HOC` (weekly step challenge; hidden while Steps Podium is earned) |
 | `name`, `badgeKey` | Garmin's English name and machine key |
 | `kind` | `CUMULATIVE`, `ONE_TIME` |
 | `categoryId` | Garmin's raw sport category, for an icon ([integration.md](../garmin/integration.md#badge-challenge-fields-verified)) |
-| `unit`, `unitId` | `DISTANCE_M`, `ELEVATION_M`, `SWIM_M`, `ACTIVITIES`, `DAYS`, `STEPS`, `SECONDS`, `LIKES`, `NONE`, `UNKNOWN`; raw id |
+| `unit`, `unitId` | `DISTANCE_M`, `ELEVATION_M`, `SWIM_M`, `ACTIVITIES`, `DAYS`, `STEPS`, `SECONDS`, `LIKES`, `NONE`, `UNKNOWN`; raw id. Exclusive (Connect+) challenges are included; those in kilocalories, challenges or weeks are `UNKNOWN` with raw values |
 | `goal` | null without a measurable goal |
 | `startDate`, `endDate` | null for virtual challenges |
 | `state` | `ACTIVE`, `ENDED`, `LEFT` |
@@ -82,7 +82,7 @@ carry today's progress and pace.
   "loginNeeded": false,
   "running": false,
   "lastRun": {"id": 12, "trigger": "SCHEDULED", "startedAt": "...", "finishedAt": "...", "status": "OK",
-              "badgeStatus": "OK", "virtualStatus": "OK", "errorCode": null, "error": null,
+              "badgeStatus": "OK", "virtualStatus": "OK", "adHocStatus": "OK", "errorCode": null, "error": null,
               "challenges": 8, "snapshots": 7},
   "lastSuccessfulRun": {"...": "SyncRunView, the latest run that read the badge challenges"},
   "stale": false
