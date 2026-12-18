@@ -359,7 +359,7 @@ after a restart is skipped by the 10-minute guard when the previous run is young
 **Not verified:** the paging of `completed`, the single-challenge endpoint for ended challenges,
 and how ended virtual challenges are reported (nothing has ended since the deployment).
 
-**Found by the comparison, fixed in 0.2.0:** Garmin Connect showed 31 challenges and version 0.1.0 got 18. Twelve joined challenges were missing (for example "December Battery Recharge", "Calories burned", "Meditation", "Intense Cardio", "Brisk Walk", "Downhill", "HRV Balance", "Intense December"): they are exclusive challenges, served only with `includeExclusive=true`, which the client now sends. The weekly step challenge ("40K steps") is now read and stored as `AD_HOC`. Not yet checked against the real account until 0.2.0 runs in the cluster.
+**Found by the comparison, fixed in 0.2.0:** Garmin Connect showed 31 challenges and version 0.1.0 got 18. Twelve joined challenges were missing (for example "December Battery Recharge", "Calories burned", "Meditation", "Intense Cardio", "Brisk Walk", "Downhill", "HRV Balance", "Intense December"): they are exclusive challenges, served only with `includeExclusive=true`, which the client now sends. The weekly step challenge ("40K steps") is now read and stored as `AD_HOC`. Version 0.2.0 runs in the cluster since 18 December 2026: the synchronisation (badge, virtual and ad-hoc parts all OK) stores 31 challenges, the same number Garmin Connect shows. Only the count was compared; names and progress of the 13 newly read challenges were not compared one by one.
 
 ## Open questions
 
