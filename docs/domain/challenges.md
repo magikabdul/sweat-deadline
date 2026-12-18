@@ -244,4 +244,6 @@ contain duplicates of one workout recorded by two sources).
 ## Status
 
 Implemented in roadmap step 3 and tested against a stubbed Garmin with the anonymised samples;
-not yet run against the owner's real account (that check belongs to deployment, roadmap step 4).
+run against the owner's real account on 17 December 2026: 18 of the 31 challenges the Garmin
+Connect page shows were synchronised and matched it; the rest is an open question in
+[garmin/integration.md](../garmin/integration.md#status).

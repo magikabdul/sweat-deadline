@@ -61,4 +61,4 @@ finds its history table in the restored data and applies only newer migrations. 
 Garmin tokens are most likely dead (see above): run the login tool again, put the new
 `garmin-bootstrap-tokens` into the Secret and restart the application.
 
-A restore was tried on: _not yet_ (to be done at deployment, roadmap step 4).
+A manual run on 17 December 2026 produced `sweat-deadline-<date>.dump` (about 18 KB) in the bucket. A restore was tried on: _not yet_.

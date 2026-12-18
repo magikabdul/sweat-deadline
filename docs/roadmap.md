@@ -11,7 +11,9 @@
 4. **Deployment** - manifests, database, daily backup, DNS, release `0.1.0`, first synchronisation
    against the real Garmin account (hand-over of the tokens, `GET /api/sync`). Moved forward by
    the owner: every change is released and deployed, so the running application comes first.
-   See [deployment/kubernetes.md](deployment/kubernetes.md).
+   See [deployment/kubernetes.md](deployment/kubernetes.md). _(done: 0.1.0 runs in the cluster and the first
+   synchronisation matched Garmin Connect for 18 challenges; 0.2.0 since 18 December reads all 31 challenges
+   ([garmin/integration.md](garmin/integration.md#status)); open: a backup restore test)_
 5. **UI** - challenges of the month, "what is new today", history. The interface is shown to the
    owner and their remarks are applied before the merge; then release and deployment.
 6. **Morning e-mail** at 07:00 ([reports/morning-email.md](reports/morning-email.md)); then release
