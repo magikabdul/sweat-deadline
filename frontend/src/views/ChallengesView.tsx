@@ -1,0 +1,153 @@
+import { api } from '../api/client.ts'
+import type { ChallengeView, PaceStatus } from '../api/types.ts'
+import { Async } from '../components/Async.tsx'
+import { PaceChip } from '../components/PaceChip.tsx'
+import { ProgressRing } from '../components/ProgressRing.tsx'
+import { ProgressBar } from '../components/ProgressBar.tsx'
+import { PACE_TONES, SOURCE_LABELS } from '../format/labels.ts'
+import { challengeName } from '../format/names.ts'
+import { formatDayShort, formatMonth, monthOf, shiftMonth, warsawToday } from '../format/time.ts'
+import { formatValue } from '../format/units.ts'
+import { links } from '../router.ts'
+import { useAsync } from '../useAsync.ts'
+
+function expectedPercent(challenge: ChallengeView): number | null {
+  const { goal, pace } = challenge
+  return goal && pace.expectedByToday !== null ? (pace.expectedByToday / goal) * 100 : null
+}
+
+function period(challenge: ChallengeView): string {
+  const { startDate, endDate } = challenge
+  return startDate && endDate ? `${formatDayShort(startDate)} – ${formatDayShort(endDate)}` : 'bez dat'
+}
+
+function remainingText(challenge: ChallengeView): string | null {
+  const { pace, unit, unitId } = challenge
+  const needed = pace.status === 'BEHIND' || pace.status === 'ON_TRACK'
+  if (!needed || pace.requiredPerDay === null || pace.daysLeft === null) {
+    return null
+  }
+  return `Zostało ${formatValue(pace.remaining ?? 0, unit, unitId)} w ${pace.daysLeft} dni — ${formatValue(pace.requiredPerDay, unit, unitId)} dziennie`
+}
+
+function amountText(challenge: ChallengeView): string {
+  const { progress, goal, unit, unitId, kind, earned } = challenge
+  if (kind === 'ONE_TIME') {
+    return earned ? 'zdobyte' : 'jednorazowe, jeszcze niezdobyte'
+  }
+  const done = formatValue(progress ?? 0, unit, unitId)
+  return goal === null ? done : `${done} z ${formatValue(goal, unit, unitId)}`
+}
+
+function ChallengeCard({ challenge }: Readonly<{ challenge: ChallengeView }>) {
+  const remaining = remainingText(challenge)
+  const name = challengeName(challenge)
+  return (
+    <li className="card">
+      <ProgressRing challenge={challenge} />
+      <div className="card__body">
+        <div className="card__head">
+          <a className="card__title" href={links.history(challenge.id)}>
+            {name}
+          </a>
+          <PaceChip status={challenge.pace.status} />
+        </div>
+        <p className="card__amount">
+          {amountText(challenge)}
+          {challenge.percent !== null && <span className="muted"> · {Math.round(challenge.percent)}%</span>}
+        </p>
+        {challenge.kind === 'CUMULATIVE' && challenge.goal !== null && (
+          <ProgressBar
+            percent={challenge.percent ?? (challenge.earned ? 100 : null)}
+            status={challenge.pace.status}
+            expectedPercent={expectedPercent(challenge)}
+            label={`Postęp: ${name}`}
+          />
+        )}
+        {remaining && <p className="card__hint">{remaining}</p>}
+        <p className="card__meta muted">
+          {SOURCE_LABELS[challenge.source]} · {period(challenge)}
+          {challenge.phase === 'LEFT' && ' · opuszczone'}
+        </p>
+      </div>
+    </li>
+  )
+}
+
+const GROUPS: { title: string; statuses: PaceStatus[] }[] = [
+  { title: 'Do nadrobienia', statuses: ['BEHIND', 'MISSED'] },
+  { title: 'Na dobrej drodze', statuses: ['ON_TRACK'] },
+  { title: 'Zaliczone', statuses: ['DONE'] },
+  { title: 'Pozostałe', statuses: ['UPCOMING', 'NOT_APPLICABLE'] },
+]
+
+function Overview({ challenges }: Readonly<{ challenges: ChallengeView[] }>) {
+  return (
+    <ul className="stats">
+      {GROUPS.map((group) => {
+        const count = challenges.filter((challenge) => group.statuses.includes(challenge.pace.status)).length
+        return (
+          <li key={group.title} className={`stat stat--${PACE_TONES[group.statuses[0]]}`}>
+            <strong>{count}</strong>
+            <span>{group.title}</span>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+function Groups({ challenges }: Readonly<{ challenges: ChallengeView[] }>) {
+  return (
+    <>
+      <Overview challenges={challenges} />
+      {GROUPS.map((group) => {
+        const members = challenges.filter((challenge) => group.statuses.includes(challenge.pace.status))
+        return (
+          members.length > 0 && (
+            <section key={group.title} aria-label={group.title}>
+              <h2 className="group-title">
+                {group.title} <span className="muted">{members.length}</span>
+              </h2>
+              <ul className="cards">
+                {members.map((challenge) => (
+                  <ChallengeCard key={challenge.id} challenge={challenge} />
+                ))}
+              </ul>
+            </section>
+          )
+        )
+      })}
+    </>
+  )
+}
+
+export function ChallengesView({ month }: Readonly<{ month: string | null }>) {
+  const selected = month ?? monthOf(warsawToday())
+  const state = useAsync(() => api.challenges(selected), selected)
+  return (
+    <section>
+      <header className="page-head">
+        <h1>Wyzwania</h1>
+        <nav className="month-picker" aria-label="Wybór miesiąca">
+          <a className="button" href={links.challenges(shiftMonth(selected, -1))} aria-label="Poprzedni miesiąc">
+            ‹
+          </a>
+          <strong>{formatMonth(selected)}</strong>
+          <a className="button" href={links.challenges(shiftMonth(selected, 1))} aria-label="Następny miesiąc">
+            ›
+          </a>
+        </nav>
+      </header>
+      <Async state={state}>
+        {(challenges) =>
+          challenges.length === 0 ? (
+            <p className="muted">Brak wyzwań w tym miesiącu.</p>
+          ) : (
+            <Groups challenges={challenges} />
+          )
+        }
+      </Async>
+    </section>
+  )
+}

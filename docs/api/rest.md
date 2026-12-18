@@ -30,7 +30,7 @@ records below.
 | `name`, `badgeKey` | Garmin's English name and machine key |
 | `kind` | `CUMULATIVE`, `ONE_TIME` |
 | `categoryId` | Garmin's raw sport category, for an icon ([integration.md](../garmin/integration.md#badge-challenge-fields-verified)) |
-| `unit`, `unitId` | `DISTANCE_M`, `ELEVATION_M`, `SWIM_M`, `ACTIVITIES`, `DAYS`, `STEPS`, `SECONDS`, `LIKES`, `NONE`, `UNKNOWN`; raw id. Exclusive (Connect+) challenges are included; those in kilocalories, challenges or weeks are `UNKNOWN` with raw values |
+| `unit`, `unitId` | `DISTANCE_M`, `ELEVATION_M`, `SWIM_M`, `ACTIVITIES`, `DAYS`, `STEPS`, `SECONDS`, `LIKES`, `ACTIVE_CALORIES`, `COUNT`, `NONE`, `UNKNOWN`; raw id. Exclusive (Connect+) challenges are included; `ACTIVE_CALORIES` (Garmin id 9, kilocalories) and `COUNT` (id 10, a plain count) are the owner's decisions; miles and "challenges" (ids 6, 8) stay `UNKNOWN` with raw values |
 | `goal` | null without a measurable goal |
 | `startDate`, `endDate` | null for virtual challenges |
 | `state` | `ACTIVE`, `ENDED`, `LEFT` |

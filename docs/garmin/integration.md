@@ -210,11 +210,14 @@ Units (`/badge-service/badge/attributes`, values observed in the data):
 | 4 | `days` | count of days |
 | 5 | `steps` | steps |
 | 7 | `seconds` | seconds of activity time |
+| 9 | `kilocalories` | active calories (kcal); owner's decision of 18 December 2026 ("December Calorie Burn", goal 8000) |
+| 10 | `weeks` | plain count without a unit (`COUNT`); owner's decision of 18 December 2026 ("Intense December", goal 2) |
 | 11 | `likes` | count |
 | 12 | `yd_m` | metres (swimming) |
 
-Units 6 (`mi`), 8 (`challenges`), 9 (`kilocalories`) and 10 (`weeks`) exist in the dictionary but
-were not seen; their scale is unverified.
+Units 6 (`mi`) and 8 (`challenges`) exist in the dictionary but were not seen; their scale is
+unverified. Ids 9 and 10 were seen in the owner's data and are mapped by the owner's decision, not
+by Garmin's dictionary label (10 is labelled `weeks` there).
 
 ONE_TIME challenges (for example "run 15 km in one go", "walk 3 miles on a weekend") have no
 progress: only `badgeEarnedDate` tells whether they are done.
@@ -374,7 +377,6 @@ Settled in roadmap step 3 (defaults, the owner may change them):
   the tables above were deduced from the owner's own challenges. The application does not use the
   status id (it derives "upcoming / running / ended" from the dates) and stores the category only
   for display (icon, grouping), so a wrong guess costs a wrong icon, not wrong progress.
-- **Rare units.** Garmin's unit dictionary also has `mi`, `challenges`, `kilocalories` and
-  `weeks`, but none of the owner's challenges used them, so the exact scale of their values is
-  unknown. Such a challenge is stored with unit `UNKNOWN` and its raw id, shown with its raw
+- **Rare units.** Garmin's unit dictionary also has `mi` and `challenges`, but none of the owner's challenges used
+  them, so the exact scale of their values is unknown. Such a challenge is stored with unit `UNKNOWN` and its raw id, shown with its raw
   numbers, and logged once as a warning.

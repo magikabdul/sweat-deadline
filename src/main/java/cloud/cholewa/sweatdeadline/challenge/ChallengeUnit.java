@@ -15,7 +15,11 @@ public enum ChallengeUnit {
     SECONDS(7),
     LIKES(11),
     SWIM_M(12),
-    /** Not seen in the owner's data (6 mi, 8 challenges, 9 kilocalories, 10 weeks, or new ones): raw numbers. */
+    /** Garmin's "kilocalories" (9); the owner decided it is measured in active calories. */
+    ACTIVE_CALORIES(9),
+    /** Garmin's "weeks" (10); the owner decided it is a plain count without a unit (goal 2 = two times). */
+    COUNT(10),
+    /** Not seen in the owner's data (6 mi, 8 challenges, or new ones): raw numbers. */
     UNKNOWN(-1);
 
     private final int garminId;

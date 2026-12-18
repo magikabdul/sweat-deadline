@@ -1,37 +1,58 @@
-import { useEffect, useState } from 'react'
+import { api } from './api/client.ts'
+import { Logo } from './components/Logo.tsx'
+import { SyncBanner } from './components/SyncBanner.tsx'
+import { links, useRoute } from './router.ts'
+import type { Route } from './router.ts'
+import { useAsync } from './useAsync.ts'
+import { ChallengesView } from './views/ChallengesView.tsx'
+import { DayView } from './views/DayView.tsx'
+import { HistoryView } from './views/HistoryView.tsx'
+import { SyncView } from './views/SyncView.tsx'
 
-type Status = {
-  application: string
-  version: string
+const MENU: { name: Route['name']; label: string; href: string }[] = [
+  { name: 'challenges', label: 'Wyzwania', href: links.challenges() },
+  { name: 'day', label: 'Dziś i wczoraj', href: links.day('today') },
+  { name: 'sync', label: 'Garmin i synchronizacja', href: links.sync },
+]
+
+function Page({ route }: Readonly<{ route: Route }>) {
+  switch (route.name) {
+    case 'challenges':
+      return <ChallengesView month={route.month} />
+    case 'day':
+      return <DayView day={route.day} />
+    case 'history':
+      return <HistoryView id={route.id} />
+    case 'sync':
+      return <SyncView />
+  }
+}
+
+function activeMenu(route: Route): Route['name'] {
+  return route.name === 'history' ? 'challenges' : route.name
 }
 
 function App() {
-  const [status, setStatus] = useState<Status | null>(null)
-  const [error, setError] = useState<string | null>(null)
-
-  useEffect(() => {
-    fetch('/api/status')
-      .then((response) => {
-        if (!response.ok) {
-          throw new Error(`HTTP ${response.status}`)
-        }
-        return response.json() as Promise<Status>
-      })
-      .then(setStatus)
-      .catch((reason: Error) => setError(reason.message))
-  }, [])
-
+  const route = useRoute()
+  const status = useAsync(() => api.status(), 'status')
   return (
-    <main className="app">
-      <h1>sweat-deadline</h1>
-      <p>Garmin Connect challenges, daily progress and a morning plan.</p>
-      {status && (
-        <p className="status">
-          Backend {status.application} {status.version} is up.
-        </p>
-      )}
-      {error && <p className="status status--error">Backend unreachable: {error}</p>}
-    </main>
+    <div className="shell">
+      <aside className="sidebar">
+        <Logo />
+        <nav aria-label="Widoki">
+          {MENU.map((item) => (
+            <a key={item.name} href={item.href} aria-current={item.name === activeMenu(route) ? 'page' : undefined}>
+              {item.label}
+            </a>
+          ))}
+        </nav>
+        {status.data && <p className="version muted">wersja {status.data.version}</p>}
+      </aside>
+      <main className="content">
+        <SyncBanner />
+        <Page route={route} />
+      </main>
+    </div>
   )
 }
 
