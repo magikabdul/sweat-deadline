@@ -87,13 +87,21 @@ export function describeDelta(day: DayProgress, challenge: Pick<ChallengeView, '
     case 'FROM_START':
       return { text: amount ?? '—', note: null, exact: true }
     case 'IN_PROGRESS':
-      return { text: `${amount} do tej pory`, note: `Dzień trwa, stan z ${at(day.endAt)}.`, exact: false }
+      return day.includesEarlierDays
+        ? { text: `≈ ${amount} łącznie`, note: `Dzień trwa (stan z ${at(day.endAt)}); wynik zawiera też postęp z wcześniejszych dni, liczony od ${since(day)}.`, exact: false }
+        : { text: `${amount} do tej pory`, note: `Dzień trwa, stan z ${at(day.endAt)}.`, exact: false }
     case 'NOT_CLOSED':
-      return {
-        text: `co najmniej ${amount}`,
-        note: `Brak wieczornego odczytu: wynik tylko do ${at(day.endAt)}, reszta trafi do następnego dnia z odczytem.`,
-        exact: false,
-      }
+      return day.includesEarlierDays
+        ? {
+            text: `co najmniej ${amount} łącznie`,
+            note: `Brak wieczornego odczytu (stan z ${at(day.endAt)}); wynik zawiera też postęp z wcześniejszych dni, liczony od ${since(day)}, więc nie jest wynikiem samego dnia.`,
+            exact: false,
+          }
+        : {
+            text: `co najmniej ${amount}`,
+            note: `Brak wieczornego odczytu: wynik tylko do ${at(day.endAt)}, reszta trafi do następnego dnia z odczytem.`,
+            exact: false,
+          }
     case 'SPANS_DAYS':
       return {
         text: `≈ ${amount}`,

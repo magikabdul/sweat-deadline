@@ -1,10 +1,8 @@
-import { api } from '../api/client.ts'
+import type { SyncState } from '../api/types.ts'
 import { links } from '../router.ts'
-import { useAsync } from '../useAsync.ts'
 
 /** A banner over every view when the data cannot be trusted to be fresh. */
-export function SyncBanner() {
-  const { data } = useAsync(() => api.syncState(), 'banner')
+export function SyncBanner({ data }: Readonly<{ data: SyncState | null }>) {
   if (!data) {
     return null
   }

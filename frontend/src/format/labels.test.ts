@@ -52,3 +52,16 @@ test('a span without a base reading still gives a readable note', () => {
   const described = describeDelta({ ...day('SPANS_DAYS', 5), baseAt: null, endAt: null }, STEPS)
   expect(described.note).toContain('poprzedniego odczytu')
 })
+
+test('an open or unclosed day that includes earlier days is not described as that day\u2019s progress', () => {
+  const spans = { ...day('IN_PROGRESS', 500), includesEarlierDays: true }
+  const open = describeDelta(spans, STEPS)
+  expect(open.text).toContain('łącznie')
+  expect(open.text).not.toContain('do tej pory')
+  expect(open.note).toContain('wcześniejszych dni')
+
+  const unclosed = describeDelta({ ...day('NOT_CLOSED', 500), includesEarlierDays: true }, STEPS)
+  expect(unclosed.text).toContain('co najmniej')
+  expect(unclosed.text).toContain('łącznie')
+  expect(unclosed.note).toContain('nie jest wynikiem samego dnia')
+})

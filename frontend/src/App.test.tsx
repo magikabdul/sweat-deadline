@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vitest'
 import App from './App.tsx'
@@ -53,4 +53,18 @@ test('an unreachable backend is reported with a retry button', async () => {
 
   expect((await screen.findAllByText(/HTTP 503/)).length).toBeGreaterThan(0)
   expect((await screen.findAllByRole('button', { name: 'Spróbuj ponownie' })).length).toBeGreaterThan(0)
+})
+
+test('the banner follows a refresh made in the synchronisation view', async () => {
+  let stale = true
+  stubApi((path) => (path === '/api/sync' ? Response.json(syncState({ stale })) : undefined))
+  const user = userEvent.setup()
+  render(<App />)
+  expect((await screen.findByRole('alert')).textContent).toContain('nieświeże')
+
+  await user.click(screen.getByRole('link', { name: 'Garmin i synchronizacja' }))
+  stale = false
+  await user.click(await screen.findByRole('button', { name: 'Odśwież' }))
+
+  await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
 })

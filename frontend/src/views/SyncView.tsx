@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { api, startSync } from '../api/client.ts'
+import { startSync } from '../api/client.ts'
 import type { SyncRunView, SyncState } from '../api/types.ts'
 import { Async } from '../components/Async.tsx'
 import {
@@ -9,7 +9,7 @@ import {
   TRIGGER_LABELS,
 } from '../format/labels.ts'
 import { formatDateTime, formatRetry } from '../format/time.ts'
-import { useAsync } from '../useAsync.ts'
+import type { Loaded } from '../useAsync.ts'
 
 type Feedback = { tone: 'good' | 'warn' | 'bad'; text: string } | null
 
@@ -84,9 +84,7 @@ function Content({ sync, reload }: Readonly<{ sync: SyncState; reload: () => voi
           {sync.running ? 'Synchronizacja trwa…' : 'Synchronizuj teraz'}
         </button>
         {feedback && (
-          <p className={`notice notice--${feedback.tone}`} role="status">
-            {feedback.text}
-          </p>
+          <output className={`notice notice--${feedback.tone}`}>{feedback.text}</output>
         )}
       </div>
     </>
@@ -110,8 +108,8 @@ function feedbackFor(outcome: Awaited<ReturnType<typeof startSync>>): Feedback {
   }
 }
 
-export function SyncView() {
-  const state = useAsync(() => api.syncState(), 'sync')
+/** The state is owned by the application, so the banner over every view follows what is refreshed here. */
+export function SyncView({ state }: Readonly<{ state: Loaded<SyncState> }>) {
   return (
     <section>
       <header className="page-head">

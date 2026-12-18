@@ -72,10 +72,14 @@ export function formatValue(value: number, unit: ChallengeUnit, unitId: number |
     case 'NONE':
       return formatCount(value)
     case 'UNKNOWN':
-      return `${TWO_DECIMALS.format(value)} (jednostka nieznana${unitId === null ? '' : `, id ${unitId}`})`
+      return `${TWO_DECIMALS.format(value)} (jednostka nieznana${unknownId(unitId)})`
     default:
       return `${formatCount(value)} ${word(unit, value)}`
   }
+}
+
+function unknownId(unitId: number | null): string {
+  return unitId === null ? '' : `, id ${unitId}`
 }
 
 const FRACTION_LIMIT = 10

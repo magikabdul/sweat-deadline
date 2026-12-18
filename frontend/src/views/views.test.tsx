@@ -7,7 +7,13 @@ import { stubApi } from '../mock/stubFetch.ts'
 import { ChallengesView } from './ChallengesView.tsx'
 import { DayView } from './DayView.tsx'
 import { HistoryView } from './HistoryView.tsx'
+import { api } from '../api/client.ts'
+import { useAsync } from '../useAsync.ts'
 import { SyncView } from './SyncView.tsx'
+
+function SyncPage() {
+  return <SyncView state={useAsync(() => api.syncState(), 'sync')} />
+}
 
 afterEach(() => {
   cleanup()
@@ -118,7 +124,7 @@ test('the history of a challenge has a chart and a table with data quality', asy
   expect(await screen.findByText('Miesiąc kroków')).toBeDefined()
   expect(screen.getByRole('img', { name: /Wykres/ })).toBeDefined()
   const rows = within(screen.getByRole('table')).getAllByRole('row')
-  expect(rows.length).toBe(10)
+  expect(rows).toHaveLength(10)
   expect(screen.getAllByText('brak danych').length).toBeGreaterThan(0)
   expect(screen.getByText('dzień niedomknięty')).toBeDefined()
   expect(screen.getAllByText(/cel 300.000 kroków/).length).toBeGreaterThan(0)
@@ -147,6 +153,15 @@ function syncChallenge() {
   }
 }
 
+test('the chart breaks the line at a day without a reading instead of bridging it', async () => {
+  stubApi()
+  render(<HistoryView id={2} />)
+  const chart = await screen.findByRole('img', { name: /Wykres/ })
+  // the fixture has one NO_DATA day in the middle: two runs of readings, each with a line and an area
+  expect(chart.querySelectorAll('path.chart__line')).toHaveLength(2)
+  expect(chart.querySelectorAll('path.chart__area')).toHaveLength(2)
+})
+
 test('the chart leaves a gap for a day without a reading and a lone day is just a dot', async () => {
   stubApi((path) => {
     if (!path.endsWith('/history')) {
@@ -160,18 +175,18 @@ test('the chart leaves a gap for a day without a reading and a lone day is just 
   })
   render(<HistoryView id={2} />)
   const chart = await screen.findByRole('img', { name: /Wykres/ })
-  expect(chart.querySelectorAll('circle').length).toBe(1)
+  expect(chart.querySelectorAll('circle')).toHaveLength(1)
   expect(chart.querySelector('path')).toBeNull()
 })
 
 test('the synchronisation view shows the Garmin connection and both runs', async () => {
   stubApi()
-  render(<SyncView />)
+  render(<SyncPage />)
 
   expect(await screen.findByText('Połączono')).toBeDefined()
   expect(screen.getByText('Ostatnia synchronizacja')).toBeDefined()
   expect(screen.getByText('Ostatnia udana (wyzwania Garmin)')).toBeDefined()
-  expect(screen.getAllByText(/31 wyzwań, 28 odczytów/).length).toBe(2)
+  expect(screen.getAllByText(/31 wyzwań, 28 odczytów/)).toHaveLength(2)
 })
 
 test('a failed run, a missing run and a login request are explained', async () => {
@@ -188,7 +203,7 @@ test('a failed run, a missing run and a login request are explained', async () =
         )
       : undefined,
   )
-  render(<SyncView />)
+  render(<SyncPage />)
 
   expect(await screen.findByText('Wymagane ponowne logowanie')).toBeDefined()
   expect(screen.getByText(/Uruchom narzędzie logowania/)).toBeDefined()
@@ -205,7 +220,7 @@ test('the button starts a synchronisation and handles 202, 409 and 429 with Retr
   ]
   const fetchMock = stubApi((path, init) => (path === '/api/sync' && init?.method === 'POST' ? answers.shift() : undefined))
   const user = userEvent.setup()
-  render(<SyncView />)
+  render(<SyncPage />)
   const button = await screen.findByRole('button', { name: 'Synchronizuj teraz' })
 
   await user.click(button)
@@ -216,14 +231,14 @@ test('the button starts a synchronisation and handles 202, 409 and 429 with Retr
 
   await user.click(button)
   await waitFor(() => expect(screen.getByRole('status').textContent).toContain('spróbuj za 9 min'))
-  expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST').length).toBe(3)
+  expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(3)
 })
 
 test('429 without Retry-After and a server error are reported too', async () => {
   const answers = [new Response(null, { status: 429 }), new Response(null, { status: 500 })]
   stubApi((path, init) => (path === '/api/sync' && init?.method === 'POST' ? answers.shift() : undefined))
   const user = userEvent.setup()
-  render(<SyncView />)
+  render(<SyncPage />)
   const button = await screen.findByRole('button', { name: 'Synchronizuj teraz' })
 
   await user.click(button)
@@ -234,7 +249,7 @@ test('429 without Retry-After and a server error are reported too', async () => 
 
 test('the button is disabled while a synchronisation runs', async () => {
   stubApi((path) => (path === '/api/sync' ? Response.json(syncState({ running: true })) : undefined))
-  render(<SyncView />)
+  render(<SyncPage />)
 
   const button = await screen.findByRole('button', { name: 'Synchronizacja trwa…' })
   expect((button as HTMLButtonElement).disabled).toBe(true)
