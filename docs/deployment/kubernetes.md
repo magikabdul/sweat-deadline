@@ -56,5 +56,12 @@ Release and deploy procedure, rollback: [ci-cd.md](ci-cd.md#release-and-deploy).
 
 ## Open questions
 
-- Connection from a pod to the database server has not been tested yet (done at first deployment).
-- The backup is built ([backup.md](backup.md)) but has not run yet and no restore was tried.
+- Backup: a manual run on 17 December 2026 wrote a dump to the bucket; the scheduled run (03:30) and
+  a restore test are still to be seen ([backup.md](backup.md)).
+
+## Status
+
+Version `0.1.0` runs at `https://sweat.home.cholewa.dev` since 17 December 2026. Checked: pod
+ready, the certificate issued, `/actuator/health` UP, Flyway migrated, a pod reaches the database
+server, first real Garmin synchronisation, logs free of errors and of tokens. Not yet: a restore
+of the backup. The memory use is about 370 MiB against the 1 GiB limit.

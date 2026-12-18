@@ -349,10 +349,17 @@ The application starts and serves the UI and the API without an encryption key o
 `GET /api/sync` reports `NOT_CONFIGURED`, `NO_TOKENS` or `LOGIN_REQUIRED` with a reason and
 `loginNeeded: true`, and every synchronisation is recorded as failed with that code.
 
-**Not verified against the real account** (tests use a stubbed Garmin with the anonymised
-samples): the whole Java client end to end, the paging of `completed`, the single-challenge
-endpoint for ended challenges, and how ended virtual challenges are reported. The owner's check
-is part of roadmap step 4.
+**Verified against the real account** (17 December 2026, version 0.1.0 in the cluster): the
+Java client end to end. The tokens of `tools/garmin-login` were imported from
+`GARMIN_BOOTSTRAP_TOKENS`, refreshed at once, and the first synchronisation read the joined badge
+and virtual challenges (18 challenges, 17 snapshots). All 18 matched the owner's Garmin Connect
+page, progress included (differences only from rounding). A first start-up synchronisation right
+after a restart is skipped by the 10-minute guard when the previous run is younger than that.
+
+**Not verified:** the paging of `completed`, the single-challenge endpoint for ended challenges,
+and how ended virtual challenges are reported (nothing has ended since the deployment).
+
+**Found by the comparison, fixed in 0.2.0:** Garmin Connect showed 31 challenges and version 0.1.0 got 18. Twelve joined challenges were missing (for example "December Battery Recharge", "Calories burned", "Meditation", "Intense Cardio", "Brisk Walk", "Downhill", "HRV Balance", "Intense December"): they are exclusive challenges, served only with `includeExclusive=true`, which the client now sends. The weekly step challenge ("40K steps") is now read and stored as `AD_HOC`. Not yet checked against the real account until 0.2.0 runs in the cluster.
 
 ## Open questions
 
