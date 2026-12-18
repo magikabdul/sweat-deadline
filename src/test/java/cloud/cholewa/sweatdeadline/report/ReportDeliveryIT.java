@@ -34,6 +34,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import reactor.core.publisher.Mono;
 
 /** The report against a fake SMTP server (GreenMail): content, once per day, failures. */
 @ExtendWith(OutputCaptureExtension.class)
@@ -104,7 +105,8 @@ class ReportDeliveryIT extends IntegrationTest {
         // the 06:40-like synchronisation of the report read the same totals, so yesterday is closed and complete
         assertThat(text(message)).contains("WCZORAJ, 10 grudnia", "Miesiąc kroków", "Bieg na 50 mil: dziś");
 
-        assertThatThrownBy(() -> reports.send(ReportTrigger.SCHEDULED).block())
+        Mono<ReportDelivery> again = reports.send(ReportTrigger.SCHEDULED);
+        assertThatThrownBy(again::block)
             .isInstanceOf(ReportRejectedException.class);
         client.post().uri("/api/report").exchange().expectStatus().isEqualTo(HttpStatus.CONFLICT);
         assertThat(SMTP.getReceivedMessages()).hasSize(1);
@@ -130,7 +132,7 @@ class ReportDeliveryIT extends IntegrationTest {
     }
 
     @Test
-    void recordsAFailedSendAndAllowsAnotherAttemptLater(CapturedOutput output) throws Exception {
+    void recordsAFailedSendAndAllowsAnotherAttemptLater(CapturedOutput output) {
         SMTP.setUser(SENDER, SENDER, "another-password");
 
         client.post().uri("/api/report").exchange()

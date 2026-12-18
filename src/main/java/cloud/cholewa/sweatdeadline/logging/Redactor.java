@@ -24,7 +24,7 @@ final class Redactor {
     private static final List<Pattern> PATTERNS = List.of(
         // the authority of a database or mail URL
         Pattern.compile("(?<=(?:jdbc|r2dbc):postgresql://|smtps?://)[^/\\s?;]+"),
-        Pattern.compile("[\\w.+-]+@[\\w-]+(?:\\.[\\w-]+)+"),
+        Pattern.compile("[\\w.+-]++@[\\w-]++(?:\\.[\\w-]++)++"),
         Pattern.compile("eyJ[\\w-]+\\.[\\w-]+\\.[\\w-]+"),
         Pattern.compile("(?i)(?<=bearer )[\\w.~+/=-]+"),
         // IPv4, also inside host/address:port
@@ -33,7 +33,7 @@ final class Redactor {
         Pattern.compile("(?<![\\w:])(?:(?:[0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}"
             + "|(?:[0-9a-fA-F]{1,4}:){1,6}:(?:[0-9a-fA-F]{1,4}(?::[0-9a-fA-F]{1,4}){0,5})?)(?![\\w:])"),
         // host names as network errors print them: name/<address> and name:port
-        Pattern.compile("(?<![\\w./-])(?![\\w.-]*\\.java:)(?:[a-zA-Z0-9-]+\\.)+[a-zA-Z]{2,}(?=(?:/<unresolved>)?(?::\\d{2,5}\\b|/\\*\\*\\*))"));
+        Pattern.compile("(?<![\\w./-])(?![\\w.-]*\\.java:)(?:[a-zA-Z0-9-]++\\.)++[a-zA-Z]{2,}(?=(?:/<unresolved>)?(?::\\d{2,5}\\b|/\\*\\*\\*))"));
 
     private final List<Pattern> values;
 

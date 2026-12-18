@@ -19,6 +19,10 @@ final class HtmlLayout {
     private static final String CARD = "background:#ffffff;border:1px solid " + LINE + ";border-radius:10px;";
     private static final String TABLE = "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\"";
 
+    private static final String BLOCK = "<div style=\"";
+    private static final String MUTED_BLOCK = BLOCK + "color:";
+    private static final String END = "</div>";
+
     private final StringBuilder out = new StringBuilder();
 
     static String render(Report report, String appUrl) {
@@ -41,21 +45,21 @@ final class HtmlLayout {
     }
 
     private void header(Report report) {
-        add("<div style=\"font-size:22px;\"><span style=\"font-weight:800;\">sweat</span> "
-            + "<span style=\"font-weight:300;color:" + ACCENT + ";\">deadline</span></div>");
-        add("<div style=\"color:" + MUTED + ";margin-bottom:12px;\">" + escape(PolishFormat.weekdayDay(report.date()))
-            + "</div>");
+        add(BLOCK + "font-size:22px;\"><span style=\"font-weight:800;\">sweat</span> "
+            + "<span style=\"font-weight:300;color:" + ACCENT + ";\">deadline</span>" + END);
+        add(MUTED_BLOCK + MUTED + ";margin-bottom:12px;\">" + escape(PolishFormat.weekdayDay(report.date()))
+            + END);
     }
 
     private void warning(String warning) {
-        add("<div style=\"background:" + WARN_BG + ";border:1px solid " + WARN
-            + ";border-radius:10px;padding:10px 12px;margin-bottom:8px;\">⚠️ " + escape(warning) + "</div>");
+        add(BLOCK + "background:" + WARN_BG + ";border:1px solid " + WARN
+            + ";border-radius:10px;padding:10px 12px;margin-bottom:8px;\">⚠️ " + escape(warning) + END);
     }
 
     private void today(Report.Today today) {
         heading("Plan na dziś");
         if (today.behind().isEmpty()) {
-            add("<div style=\"" + CARD + "padding:12px;\">Nic do nadrobienia 💪</div>");
+            add(BLOCK + CARD + "padding:12px;\">Nic do nadrobienia 💪" + END);
         }
         today.behind().forEach(this::card);
         onTrack(today.onTrack());
@@ -64,7 +68,7 @@ final class HtmlLayout {
     }
 
     private void card(Report.Card card) {
-        add("<div style=\"" + CARD + "padding:12px;margin-bottom:8px;\">"
+        add(BLOCK + CARD + "padding:12px;margin-bottom:8px;\">"
             + TABLE + "><tr>"
             + "<td style=\"font-weight:600;\">" + card.icon() + " " + escape(card.name()) + "</td>"
             + "<td align=\"right\" style=\"font-weight:700;color:" + WARN + ";white-space:nowrap;\">dziś "
@@ -72,8 +76,8 @@ final class HtmlLayout {
             + "</tr></table>"
             + bar(card.percent())
             + "<div>" + escape(card.progress()) + " · " + card.percent() + "% <span style=\"color:" + MUTED + ";\">(plan: "
-            + card.expectedPercent() + "%)</span></div>"
-            + "<div style=\"color:" + MUTED + ";\">" + escape(card.remaining()) + "</div></div>");
+            + card.expectedPercent() + "%)</span>" + END
+            + MUTED_BLOCK + MUTED + ";\">" + escape(card.remaining()) + END + END);
     }
 
     private static String bar(int percent) {
@@ -88,11 +92,11 @@ final class HtmlLayout {
         if (rows.isEmpty()) {
             return;
         }
-        add("<div style=\"" + CARD + "padding:4px 12px;margin-top:8px;\">" + TABLE + ">"
+        add(BLOCK + CARD + "padding:4px 12px;margin-top:8px;\">" + TABLE + ">"
             + "<tr><td colspan=\"2\" style=\"padding:6px 0;color:" + GOOD
             + ";font-weight:600;\">Zgodnie z planem – dziś potrzeba</td></tr>");
         rows.forEach(this::onTrackRow);
-        add("</table></div>");
+        add("</table>" + END);
     }
 
     private void onTrackRow(Report.Row row) {
@@ -102,12 +106,12 @@ final class HtmlLayout {
 
     private void yesterday(Report.Yesterday day) {
         heading("Wczoraj, " + PolishFormat.day(day.date()));
-        add("<div style=\"" + CARD + "padding:4px 12px;\">" + TABLE + ">");
+        add(BLOCK + CARD + "padding:4px 12px;\">" + TABLE + ">");
         if (day.progressed().isEmpty()) {
             add("<tr><td style=\"padding:6px 0;\">Brak zanotowanych postępów.</td></tr>");
         }
         day.progressed().forEach(this::progress);
-        add("</table></div>");
+        add("</table>" + END);
         if (day.unchanged() > 0) {
             muted("Bez postępu: " + day.unchanged());
         }
@@ -122,7 +126,7 @@ final class HtmlLayout {
     private void progress(Report.Line line) {
         String note = line.note() == null
             ? ""
-            : "<div style=\"color:" + MUTED + ";font-size:12px;\">" + escape(line.note()) + "</div>";
+            : MUTED_BLOCK + MUTED + ";font-size:12px;\">" + escape(line.note()) + END;
         tableRow(line.icon() + " " + escape(line.name()) + note, "<b>" + escape(line.amount()) + "</b>");
     }
 
@@ -134,8 +138,8 @@ final class HtmlLayout {
 
     private void footer(String appUrl) {
         if (appUrl != null && !appUrl.isBlank()) {
-            add("<div style=\"margin-top:16px;\"><a href=\"" + escape(appUrl) + "\" style=\"color:" + ACCENT
-                + ";\">Otwórz sweat-deadline</a></div>");
+            add(BLOCK + "margin-top:16px;\"><a href=\"" + escape(appUrl) + "\" style=\"color:" + ACCENT
+                + ";\">Otwórz sweat-deadline</a>" + END);
         }
     }
 
@@ -150,7 +154,7 @@ final class HtmlLayout {
     }
 
     private void muted(String text) {
-        add("<div style=\"color:" + MUTED + ";margin-top:6px;\">" + escape(text) + "</div>");
+        add(MUTED_BLOCK + MUTED + ";margin-top:6px;\">" + escape(text) + END);
     }
 
     private void add(String fragment) {
