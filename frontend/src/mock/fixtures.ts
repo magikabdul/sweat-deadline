@@ -1,0 +1,202 @@
+import type {
+  ChallengeHistory,
+  ChallengeUnit,
+  ChallengeView,
+  DayChanges,
+  DayProgress,
+  DeltaQuality,
+  PaceStatus,
+  SyncRunView,
+  SyncState,
+} from '../api/types.ts'
+
+/** Synthetic data for the dev server and the tests; it mirrors the shapes of docs/api/rest.md, not anyone's real account. */
+
+const DAY_MS = 86_400_000
+
+export function addDays(isoDate: string, days: number): string {
+  return new Date(Date.parse(`${isoDate}T12:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10)
+}
+
+type Spec = {
+  id: number
+  name: string
+  unit: ChallengeUnit
+  unitId: number | null
+  goal: number | null
+  progress: number
+  status: PaceStatus
+  length?: number
+  source?: ChallengeView['source']
+  kind?: ChallengeView['kind']
+  earned?: boolean
+  key?: string
+  category?: number
+}
+
+const SPECS: Spec[] = [
+  { id: 1, name: 'Running - Stage 4', key: 'challenge_total_run_300km_2026_10', category: 1, unit: 'DISTANCE_M', unitId: 1, goal: 300_000, progress: 52_683.66, status: 'BEHIND', length: 31 },
+  { id: 2, name: 'Step Month', key: 'challenge_total_step_300k_2026_12', category: 4, unit: 'STEPS', unitId: 5, goal: 300_000, progress: 81_697, status: 'BEHIND', length: 31 },
+  { id: 3, name: 'Time to Walk', key: 'challenge_total_walk_15_hours_2026_12', category: 5, unit: 'SECONDS', unitId: 7, goal: 54_000, progress: 9_167.75, status: 'BEHIND', length: 31 },
+  { id: 4, name: 'Calorie Burn', key: 'challenge_total_8000_calories_2026_12', category: 15, unit: 'ACTIVE_CALORIES', unitId: 9, goal: 8_000, progress: 5_419, status: 'ON_TRACK', length: 31 },
+  { id: 5, name: 'Intense Month', key: 'challenge_weekly_intensity_2026_12', category: 15, unit: 'COUNT', unitId: 10, goal: 2, progress: 2, status: 'DONE', length: 31, earned: true },
+  { id: 6, name: 'Active Month', key: 'challenge_total_activity_20_2026_12', category: 9, unit: 'ACTIVITIES', unitId: 3, goal: 20, progress: 18, status: 'ON_TRACK', length: 31 },
+  { id: 7, name: 'Balanced HRV', key: 'challenge_hrv_balanced_2026_12', category: 15, unit: 'DAYS', unitId: 4, goal: 14, progress: 14, status: 'DONE', length: 31, earned: true },
+  { id: 8, name: 'Weekly 40K steps', key: 'adhoc_steps_40k', category: 4, unit: 'STEPS', unitId: 5, goal: 40_000, progress: 24_996, status: 'ON_TRACK', length: 7, source: 'AD_HOC' },
+  { id: 9, name: 'Weekend Walking', key: 'challenge_walk_3mi_2026_12', category: 5, unit: 'NONE', unitId: 0, goal: null, progress: 0, status: 'NOT_APPLICABLE', length: 31, kind: 'ONE_TIME' },
+  { id: 10, name: 'Appalachian Trail', key: 'virtual_hike_appalachian_trail', category: 12, unit: 'DISTANCE_M', unitId: 1, goal: 3_500_000, progress: 1_798_822, status: 'NOT_APPLICABLE', source: 'VIRTUAL' },
+  { id: 11, name: 'Mile Challenge', key: 'challenge_total_run_50miles_2026_12', category: 1, unit: 'UNKNOWN', unitId: 6, goal: 10, progress: 3, status: 'ON_TRACK', length: 31 },
+]
+
+function challenge(spec: Spec, today: string): ChallengeView {
+  const virtual = spec.source === 'VIRTUAL'
+  const length = spec.length ?? 31
+  const startDate = virtual ? null : addDays(today, -Math.min(length - 1, 17))
+  const endDate = virtual || startDate === null ? null : addDays(startDate, length - 1)
+  const daysLeft = endDate === null ? null : Math.round((Date.parse(endDate) - Date.parse(today)) / DAY_MS) + 1
+  const remaining = spec.goal === null ? null : Math.max(spec.goal - spec.progress, 0)
+  const required = remaining !== null && daysLeft ? remaining / daysLeft : null
+  const planned = spec.goal !== null && !virtual ? spec.goal / length : null
+  return {
+    id: spec.id,
+    source: spec.source ?? 'BADGE',
+    name: spec.name,
+    badgeKey: spec.key ?? null,
+    kind: spec.kind ?? 'CUMULATIVE',
+    categoryId: spec.category ?? null,
+    unit: spec.unit,
+    unitId: spec.unitId,
+    goal: spec.goal,
+    startDate,
+    endDate,
+    state: 'ACTIVE',
+    phase: 'RUNNING',
+    progress: spec.progress,
+    progressAt: `${today}T05:40:00Z`,
+    percent: spec.goal ? Math.min(Math.round((spec.progress / spec.goal) * 1000) / 10, 100) : null,
+    earned: spec.earned ?? false,
+    earnedAt: spec.earned ? `${addDays(today, -2)}T14:03:00` : null,
+    joinedSeenAt: null,
+    finalSource: null,
+    pace: {
+      status: spec.status,
+      daysLeft,
+      remaining,
+      requiredPerDay: required,
+      plannedPerDay: planned,
+      expectedByToday: planned === null ? null : planned * Math.min(length - 1, 17),
+      paceRatio: planned && required !== null ? required / planned : null,
+    },
+  }
+}
+
+export function challenges(today: string): ChallengeView[] {
+  return SPECS.map((spec) => challenge(spec, today))
+}
+
+const RUN_OK: SyncRunView = {
+  id: 12,
+  trigger: 'SCHEDULED',
+  startedAt: '2026-12-18T05:40:00Z',
+  finishedAt: '2026-12-18T05:40:09Z',
+  status: 'OK',
+  badgeStatus: 'OK',
+  virtualStatus: 'OK',
+  adHocStatus: 'OK',
+  errorCode: null,
+  error: null,
+  challenges: 31,
+  snapshots: 28,
+}
+
+export function syncState(overrides: Partial<SyncState> = {}): SyncState {
+  return {
+    garmin: {
+      state: 'READY',
+      reason: null,
+      accessExpiresAt: '2026-12-18T20:00:00Z',
+      refreshExpiresAt: '2027-01-16T03:15:00Z',
+      refreshedAt: '2026-12-18T03:15:00Z',
+    },
+    loginNeeded: false,
+    running: false,
+    lastRun: RUN_OK,
+    lastSuccessfulRun: RUN_OK,
+    stale: false,
+    ...overrides,
+  }
+}
+
+export const syncRun = RUN_OK
+
+const CLOSING_TIME: Record<DeltaQuality, string> = {
+  COMPLETE: '22:45',
+  FROM_START: '22:45',
+  SPANS_DAYS: '22:45',
+  IN_PROGRESS: '12:10',
+  NOT_CLOSED: '12:10',
+  PARTIAL: '22:45',
+  BASELINE: '22:45',
+  NO_DATA: '22:45',
+}
+
+function day(date: string, progress: number | null, delta: number | null, quality: DeltaQuality): DayProgress {
+  return {
+    date,
+    progress,
+    delta,
+    quality,
+    baseDate: delta === null ? null : addDays(date, -1),
+    baseAt: delta === null ? null : `${addDays(date, -1)}T22:45:00Z`,
+    endAt: progress === null ? null : `${date}T${CLOSING_TIME[quality]}:00Z`,
+    closed: quality === 'COMPLETE' || quality === 'FROM_START' || quality === 'SPANS_DAYS',
+    includesEarlierDays: quality === 'SPANS_DAYS',
+    fullDay: quality === 'COMPLETE' || quality === 'FROM_START',
+  }
+}
+
+export function history(id: number, today: string): ChallengeHistory {
+  const view = challenges(today).find((item) => item.id === id) ?? challenges(today)[0]
+  const qualities: [DeltaQuality, number | null][] = [
+    ['FROM_START', 4200],
+    ['COMPLETE', 6100],
+    ['COMPLETE', 0],
+    ['NO_DATA', null],
+    ['SPANS_DAYS', 9300],
+    ['COMPLETE', 7400],
+    ['NOT_CLOSED', 3100],
+    ['SPANS_DAYS', 8800],
+    ['IN_PROGRESS', 2500],
+  ]
+  const days: DayProgress[] = []
+  let total = 0
+  qualities.forEach(([quality, delta], index) => {
+    const date = addDays(today, index - qualities.length + 1)
+    total += delta ?? 0
+    days.push(day(date, delta === null ? null : total, delta, quality))
+  })
+  return { challenge: view, days }
+}
+
+export function dayChanges(requested: string, today: string): DayChanges {
+  const date = ({ today, yesterday: addDays(today, -1) } as Record<string, string>)[requested] ?? requested
+  const views = challenges(today)
+  const pick = (index: number) => views[index]
+  const open = date === today
+  return {
+    date,
+    challenges: [
+      { challenge: pick(0), progress: day(date, 52_683, 4_210, open ? 'IN_PROGRESS' : 'COMPLETE') },
+      { challenge: pick(1), progress: day(date, 81_697, 8_912, open ? 'IN_PROGRESS' : 'COMPLETE') },
+      { challenge: pick(2), progress: day(date, 9_167, 2_700, 'SPANS_DAYS') },
+      { challenge: pick(3), progress: day(date, 5_419, 640, open ? 'IN_PROGRESS' : 'NOT_CLOSED') },
+      { challenge: pick(5), progress: day(date, 18, 1, 'COMPLETE') },
+      { challenge: pick(7), progress: day(date, 24_996, null, 'BASELINE') },
+      { challenge: pick(6), progress: day(date, null, null, 'NO_DATA') },
+    ],
+    joined: [],
+    earned: [pick(4)],
+    ended: [],
+    syncRuns: [RUN_OK],
+  }
+}

@@ -1,0 +1,117 @@
+export type ChallengeUnit =
+  | 'DISTANCE_M'
+  | 'ELEVATION_M'
+  | 'SWIM_M'
+  | 'ACTIVITIES'
+  | 'DAYS'
+  | 'STEPS'
+  | 'SECONDS'
+  | 'LIKES'
+  | 'ACTIVE_CALORIES'
+  | 'COUNT'
+  | 'NONE'
+  | 'UNKNOWN'
+
+export type PaceStatus = 'DONE' | 'ON_TRACK' | 'BEHIND' | 'MISSED' | 'UPCOMING' | 'NOT_APPLICABLE'
+
+export type DeltaQuality =
+  | 'COMPLETE'
+  | 'FROM_START'
+  | 'SPANS_DAYS'
+  | 'IN_PROGRESS'
+  | 'NOT_CLOSED'
+  | 'PARTIAL'
+  | 'BASELINE'
+  | 'NO_DATA'
+
+export type Pace = {
+  status: PaceStatus
+  daysLeft: number | null
+  remaining: number | null
+  requiredPerDay: number | null
+  plannedPerDay: number | null
+  expectedByToday: number | null
+  paceRatio: number | null
+}
+
+export type ChallengeView = {
+  id: number
+  source: 'BADGE' | 'VIRTUAL' | 'AD_HOC'
+  name: string
+  badgeKey: string | null
+  kind: 'CUMULATIVE' | 'ONE_TIME'
+  categoryId: number | null
+  unit: ChallengeUnit
+  unitId: number | null
+  goal: number | null
+  startDate: string | null
+  endDate: string | null
+  state: 'ACTIVE' | 'ENDED' | 'LEFT'
+  phase: 'UPCOMING' | 'RUNNING' | 'ENDED' | 'LEFT'
+  progress: number | null
+  progressAt: string | null
+  percent: number | null
+  earned: boolean
+  earnedAt: string | null
+  joinedSeenAt: string | null
+  finalSource: 'COMPLETED' | 'DETAIL' | 'LAST_SNAPSHOT' | null
+  pace: Pace
+}
+
+export type DayProgress = {
+  date: string
+  progress: number | null
+  delta: number | null
+  quality: DeltaQuality
+  baseDate: string | null
+  baseAt: string | null
+  endAt: string | null
+  closed: boolean
+  includesEarlierDays: boolean
+  fullDay: boolean
+}
+
+export type SyncRunView = {
+  id: number
+  trigger: 'SCHEDULED' | 'STARTUP' | 'MANUAL'
+  startedAt: string
+  finishedAt: string | null
+  status: 'RUNNING' | 'OK' | 'PARTIAL' | 'FAILED'
+  badgeStatus: 'OK' | 'FAILED' | 'SKIPPED' | null
+  virtualStatus: 'OK' | 'FAILED' | 'SKIPPED' | null
+  adHocStatus: 'OK' | 'FAILED' | 'SKIPPED' | null
+  errorCode: string | null
+  error: string | null
+  challenges: number | null
+  snapshots: number | null
+}
+
+export type DayEntry = { challenge: ChallengeView; progress: DayProgress }
+
+export type DayChanges = {
+  date: string
+  challenges: DayEntry[]
+  joined: ChallengeView[]
+  earned: ChallengeView[]
+  ended: ChallengeView[]
+  syncRuns: SyncRunView[]
+}
+
+export type ChallengeHistory = { challenge: ChallengeView; days: DayProgress[] }
+
+export type SyncState = {
+  garmin: {
+    state: 'READY' | 'NOT_CONFIGURED' | 'NO_TOKENS' | 'LOGIN_REQUIRED'
+    reason: string | null
+    accessExpiresAt: string | null
+    refreshExpiresAt: string | null
+    refreshedAt: string | null
+  }
+  loginNeeded: boolean
+  running: boolean
+  lastRun: SyncRunView | null
+  lastSuccessfulRun: SyncRunView | null
+  stale: boolean
+}
+
+export type AppStatus = { application: string; version: string }

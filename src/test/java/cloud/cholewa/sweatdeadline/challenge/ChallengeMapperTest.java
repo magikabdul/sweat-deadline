@@ -48,7 +48,10 @@ class ChallengeMapperTest {
         assertThat(ChallengeMapper.kind(null, ChallengeUnit.ELEVATION_M)).isEqualTo(ChallengeKind.CUMULATIVE);
         assertThat(ChallengeMapper.kind(List.of(4), ChallengeUnit.NONE)).isEqualTo(ChallengeKind.ONE_TIME);
         assertThat(ChallengeUnit.fromGarminId(12)).isEqualTo(ChallengeUnit.SWIM_M);
-        assertThat(ChallengeUnit.fromGarminId(9)).isEqualTo(ChallengeUnit.UNKNOWN);
+        assertThat(ChallengeUnit.fromGarminId(9)).isEqualTo(ChallengeUnit.ACTIVE_CALORIES);
+        assertThat(ChallengeUnit.fromGarminId(10)).isEqualTo(ChallengeUnit.COUNT);
+        assertThat(ChallengeUnit.fromGarminId(6)).isEqualTo(ChallengeUnit.UNKNOWN);
+        assertThat(ChallengeMapper.kind(List.of(4), ChallengeUnit.COUNT)).isEqualTo(ChallengeKind.CUMULATIVE);
         assertThat(ChallengeUnit.fromGarminId(null)).isEqualTo(ChallengeUnit.UNKNOWN);
         assertThat(ChallengeMapper.goal(ChallengeKind.CUMULATIVE, java.math.BigDecimal.ZERO)).isNull();
     }

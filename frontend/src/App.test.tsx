@@ -1,28 +1,70 @@
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vitest'
 import App from './App.tsx'
+import { syncState } from './mock/fixtures.ts'
+import { stubApi } from './mock/stubFetch.ts'
 
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
+  window.location.hash = ''
 })
 
-test('shows the application name and version reported by the backend', async () => {
-  const fetchMock = vi.fn().mockResolvedValue(
-    Response.json({ application: 'sweat-deadline', version: '1.2.3' }),
+test('the sidebar shows the version and opens the four views', async () => {
+  stubApi()
+  const user = userEvent.setup()
+  render(<App />)
+
+  expect(await screen.findByText('wersja 1.2.3')).toBeDefined()
+  expect(await screen.findByRole('heading', { name: 'Wyzwania' })).toBeDefined()
+
+  await user.click(screen.getByRole('link', { name: 'Dziś i wczoraj' }))
+  expect(await screen.findByRole('heading', { name: 'Dziś' })).toBeDefined()
+
+  await user.click(screen.getByRole('link', { name: 'Garmin i synchronizacja' }))
+  expect(await screen.findByRole('heading', { name: 'Garmin i synchronizacja' })).toBeDefined()
+
+  await user.click(screen.getByRole('link', { name: 'Wyzwania' }))
+  await user.click(await screen.findByRole('link', { name: 'Miesiąc kroków' }))
+  expect(await screen.findByRole('heading', { name: 'Historia wyzwania' })).toBeDefined()
+  expect(within(screen.getByRole('navigation', { name: 'Widoki' })).getByRole('link', { name: 'Wyzwania' }).getAttribute('aria-current')).toBe('page')
+})
+
+test('a banner warns when a new Garmin login is needed', async () => {
+  stubApi((path) =>
+    path === '/api/sync' ? Response.json(syncState({ loginNeeded: true, garmin: { ...syncState().garmin, state: 'LOGIN_REQUIRED' } })) : undefined,
   )
-  vi.stubGlobal('fetch', fetchMock)
-
   render(<App />)
 
-  expect(await screen.findByText('Backend sweat-deadline 1.2.3 is up.')).toBeDefined()
-  expect(fetchMock).toHaveBeenCalledWith('/api/status')
+  expect((await screen.findByRole('alert')).textContent).toContain('Wymagane ponowne logowanie do Garmina')
 })
 
-test('shows the HTTP status when the backend answers with an error', async () => {
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 503 })))
-
+test('a banner warns when the data is stale', async () => {
+  stubApi((path) => (path === '/api/sync' ? Response.json(syncState({ stale: true })) : undefined))
   render(<App />)
 
-  expect(await screen.findByText('Backend unreachable: HTTP 503')).toBeDefined()
+  expect((await screen.findByRole('alert')).textContent).toContain('nieświeże')
+})
+
+test('an unreachable backend is reported with a retry button', async () => {
+  stubApi(() => new Response(null, { status: 503 }))
+  render(<App />)
+
+  expect((await screen.findAllByText(/HTTP 503/)).length).toBeGreaterThan(0)
+  expect((await screen.findAllByRole('button', { name: 'Spróbuj ponownie' })).length).toBeGreaterThan(0)
+})
+
+test('the banner follows a refresh made in the synchronisation view', async () => {
+  let stale = true
+  stubApi((path) => (path === '/api/sync' ? Response.json(syncState({ stale })) : undefined))
+  const user = userEvent.setup()
+  render(<App />)
+  expect((await screen.findByRole('alert')).textContent).toContain('nieświeże')
+
+  await user.click(screen.getByRole('link', { name: 'Garmin i synchronizacja' }))
+  stale = false
+  await user.click(await screen.findByRole('button', { name: 'Odśwież' }))
+
+  await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
 })

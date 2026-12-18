@@ -51,7 +51,7 @@ synchronisation.
 | `badge_key` | `badgeKey` | |
 | `kind` | `badgeTypeIds`, `badgeUnitId` | `CUMULATIVE` when the types contain 4 (or are missing); `ONE_TIME` otherwise or when the unit is 0 |
 | `category_id` | `challengeCategoryId` | raw id, display only |
-| `unit`, `unit_id` | `badgeUnitId` | enum `DISTANCE_M`, `ELEVATION_M`, `SWIM_M`, `ACTIVITIES`, `DAYS`, `STEPS`, `SECONDS`, `LIKES`, `NONE`, `UNKNOWN`; plus the raw id. `UNKNOWN` is logged once as a warning and shown with raw numbers |
+| `unit`, `unit_id` | `badgeUnitId` | enum `DISTANCE_M`, `ELEVATION_M`, `SWIM_M`, `ACTIVITIES`, `DAYS`, `STEPS`, `SECONDS`, `LIKES`, `ACTIVE_CALORIES`, `COUNT`, `NONE`, `UNKNOWN`; plus the raw id (9 and 10: owner's decision of 18 December 2026, see [garmin/integration.md](../garmin/integration.md)). `UNKNOWN` is logged once as a warning and shown with raw numbers |
 | `goal` | `badgeTargetValue` | null for one-time challenges and targets of 0 |
 | `start_date`, `end_date` | `startDate`, `endDate` | `LocalDate`; null for virtual challenges |
 | `state` | - | `ACTIVE` (in a joined list), `ENDED`, `LEFT` (see [Synchronisation](#synchronisation)) |
