@@ -18,7 +18,9 @@
    owner and their remarks are applied before the merge; then release and deployment. _(done: 0.3.0 runs in
    the cluster since 18 December; views and decisions in [frontend/overview.md](frontend/overview.md))_
 6. **Morning e-mail** at 07:00 ([reports/morning-email.md](reports/morning-email.md)); then release
-   and deployment. This completes the MVP. _(implemented; release and deployment pending)_
+   and deployment. This completes the MVP. _(done: 0.4.0 runs in the
+   cluster since 19 December and a test e-mail arrived; the first scheduled 07:00 send is still to be
+   seen)_
 
 Each step ends with its own release and cluster deployment, see the definition of done in
 [deployment/ci-cd.md](deployment/ci-cd.md#definition-of-done).
