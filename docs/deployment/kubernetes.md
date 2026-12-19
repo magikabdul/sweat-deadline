@@ -71,4 +71,8 @@ Version `0.1.0` was deployed at `https://sweat.home.cholewa.dev` on 17 December 
 the four views and the two new units checked against real data). Checked on 0.1.0: pod
 ready, the certificate issued, `/actuator/health` UP, Flyway migrated, a pod reaches the database
 server, first real Garmin synchronisation, logs free of errors and of tokens. Not yet: a restore
-of the backup. The memory use is about 370 MiB against the 1 GiB limit.
+of the backup.
+
+`0.4.0` (the morning e-mail) replaced it on 19 December 2026: migration `V3` applied, health UP
+with the mail server included, no addresses in the log, and a test e-mail sent with
+`POST /api/report` arrived. Not yet seen: the scheduled 07:00 send. The memory use is about 370 MiB against the 1 GiB limit.
