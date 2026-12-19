@@ -1,0 +1,111 @@
+package cloud.cholewa.sweatdeadline.report;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
+
+import cloud.cholewa.sweatdeadline.challenge.DayChanges;
+import cloud.cholewa.sweatdeadline.challenge.DeltaQuality;
+import cloud.cholewa.sweatdeadline.challenge.SyncStatus;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+class ReportComposerTest {
+
+    private final ReportComposer composer = new ReportComposer(SampleData.CLOCK);
+
+    @Test
+    void sortsYesterdayByHowGoodTheFigureIs() {
+        Report.Yesterday yesterday = composer.compose(SampleData.TODAY, SampleData.yesterday(), SampleData.current(),
+            SampleData.fresh()).yesterday();
+
+        assertThat(yesterday.progressed()).extracting(Report.Line::name, Report.Line::note)
+            .containsExactly(
+                tuple("Miesiąc kroków", null),
+                tuple("Bieg na 50 mil", null),
+                tuple("Spalanie kalorii",
+                    "brak wieczornego odczytu, reszta trafi do dzisiejszego wyniku"),
+                tuple("Czas na spacer", "zawiera też wcześniejsze dni, od 15 gru, 23:45"));
+        assertThat(yesterday.progressed()).extracting(Report.Line::amount)
+            .map(amount -> amount.replace('\u00a0', ' '))
+            .containsExactly("+11 240 kroków", "+8,2 km", "co najmniej +310 kcal", "≈ +1 h 10 min");
+        assertThat(yesterday.unchanged()).isEqualTo(1);
+        assertThat(yesterday.unknown()).containsExactly("Medytacje");
+        assertThat(yesterday.baseline()).containsExactly("K2");
+        assertThat(yesterday.incomplete()).containsExactly("Polubienia");
+        assertThat(yesterday.joined()).containsExactly("Spacer weekendowy");
+        assertThat(yesterday.earned()).containsExactly("Intensywne cardio");
+        assertThat(yesterday.missed()).containsExactly("Szybki marsz");
+    }
+
+    @Test
+    void plansTodayWithTheChallengesToCatchUpFirst() {
+        Report report = composer.compose(SampleData.TODAY, SampleData.yesterday(), SampleData.current(),
+            SampleData.fresh());
+
+        assertThat(report.stale()).isFalse();
+        assertThat(report.warnings()).isEmpty();
+        assertThat(report.today().behind()).extracting(Report.Card::name)
+            .containsExactly("Bieg na 50 mil", "Spalanie kalorii", "Aktywny miesiąc");
+        assertThat(report.today().behind().getLast().remaining()).endsWith("ostatni dzień!");
+        assertThat(report.today().onTrack()).extracting(Report.Row::name)
+            .containsExactly("Miesiąc kroków", "Czas na spacer");
+        assertThat(report.today().done()).isEqualTo(1);
+        assertThat(report.today().withoutPace()).isEqualTo(1);
+        assertThat(report.today().upcoming()).isEqualTo(1);
+    }
+
+    @Test
+    void warnsWhenGarminWasNotReadToday() {
+        Report report = composer.compose(SampleData.TODAY, SampleData.yesterday(), SampleData.current(),
+            SampleData.staleAndLoggedOut());
+
+        assertThat(report.stale()).isTrue();
+        assertThat(report.warnings()).hasSize(2);
+        assertThat(report.warnings().get(0)).contains("ponownego logowania");
+        assertThat(report.warnings().get(1)).contains("Nie udało się dziś pobrać", "16 gru, 23:45");
+    }
+
+    @Test
+    void warnsAboutAPartialRunAndAboutNoDataAtAll() {
+        DayChanges nothing = new DayChanges(SampleData.TODAY.minusDays(1), List.of(), List.of(), List.of(), List.of(),
+            List.of());
+
+        assertThat(composer.compose(SampleData.TODAY, nothing, List.of(), SampleData.read(SyncStatus.PARTIAL)).warnings())
+            .singleElement().asString().contains("niepełna");
+        assertThat(composer.compose(SampleData.TODAY, nothing, List.of(), SampleData.neverRead()).warnings())
+            .singleElement().asString().contains("żadnych danych");
+    }
+
+    /** Also leaves the sample the owner reviews in target/report-sample. */
+    @Test
+    void rendersBothBodies() throws Exception {
+        Report report = composer.compose(SampleData.TODAY, SampleData.yesterday(), SampleData.current(),
+            SampleData.fresh());
+        ReportRenderer renderer = new ReportRenderer(SampleData.properties());
+
+        ReportMessage message = renderer.render(report);
+
+        assertThat(message.subject()).isEqualTo("Sweat Deadline · 18 grudnia: do nadrobienia: 3");
+        assertThat(message.text()).contains("PLAN NA DZIŚ", "Bieg na 50 mil", "Brak danych (to nie znaczy zero): Medytacje");
+        assertThat(message.html()).contains("Plan na dziś", "Miesiąc kroków", "https://app.example.test");
+        Path sample = Files.createDirectories(Path.of("target", "report-sample"));
+        Files.writeString(sample.resolve("report.html"), message.html(), StandardCharsets.UTF_8);
+        Files.writeString(sample.resolve("report.txt"), message.subject() + "\n\n" + message.text(), StandardCharsets.UTF_8);
+    }
+
+    @Test
+    void escapesNamesAndShowsStaleDataInTheSubject() {
+        Report report = composer.compose(SampleData.TODAY,
+            SampleData.day(SampleData.entry(SampleData.unknown("<b>Own & new</b>"), DeltaQuality.COMPLETE, "1")),
+            List.of(), SampleData.neverRead());
+
+        ReportMessage message = new ReportRenderer(SampleData.properties()).render(report);
+
+        assertThat(message.html()).contains("&lt;b&gt;Own &amp; new&lt;/b&gt;").doesNotContain("<b>Own");
+        assertThat(message.subject()).contains("nieaktualne dane", "wszystko zgodnie z planem");
+        assertThat(message.text()).contains("Nic do nadrobienia.");
+    }
+}

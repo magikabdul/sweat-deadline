@@ -8,6 +8,8 @@ sweat-deadline:
   sync:
     # no scheduled jobs and no start-up synchronisation in tests; tests call the services
     scheduling-enabled: false
+  report:
+    scheduling-enabled: false
 
 management:
   server:

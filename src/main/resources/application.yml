@@ -15,6 +15,14 @@ spring:
     username: ${MAIL_USERNAME:}
     password: ${MAIL_PASSWORD:}
     protocol: smtps
+    # without these a silent mail server would hold the sending thread for ever
+    properties:
+      "[mail.smtp.connectiontimeout]": 10000
+      "[mail.smtp.timeout]": 20000
+      "[mail.smtp.writetimeout]": 20000
+      "[mail.smtps.connectiontimeout]": 10000
+      "[mail.smtps.timeout]": 20000
+      "[mail.smtps.writetimeout]": 20000
 
 sweat-deadline:
   version: '@project.version@'
@@ -40,6 +48,15 @@ sweat-deadline:
     on-startup: true
     min-interval: 10m
     stale-after: 18h
+  report:
+    scheduling-enabled: true
+    cron: ${REPORT_CRON:0 0 7 * * *}
+    # secrets, see docs/deployment/credentials.md
+    sender: ${MAIL_USERNAME:}
+    recipient: ${MAIL_RECIPIENT:}
+    app-url: ${APP_URL:}
+    sync-timeout: 2m
+    retry-interval: 10m
 
 server:
   port: 8080

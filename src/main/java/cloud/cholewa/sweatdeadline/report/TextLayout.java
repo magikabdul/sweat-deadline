@@ -1,0 +1,84 @@
+package cloud.cholewa.sweatdeadline.report;
+
+import java.util.List;
+
+/** The plain text body. */
+final class TextLayout {
+
+    private final StringBuilder out = new StringBuilder();
+
+    static String render(Report report, String appUrl) {
+        TextLayout text = new TextLayout();
+        text.line("SWEAT DEADLINE – " + PolishFormat.weekdayDay(report.date()));
+        report.warnings().forEach(text::warning);
+        text.today(report.today());
+        text.yesterday(report.yesterday());
+        if (appUrl != null && !appUrl.isBlank()) {
+            text.line("").line(appUrl);
+        }
+        return text.out.toString();
+    }
+
+    private void warning(String warning) {
+        line("").line("UWAGA: " + warning);
+    }
+
+    private void today(Report.Today today) {
+        section("PLAN NA DZIŚ");
+        line(today.behind().isEmpty() ? "Nic do nadrobienia." : "Do nadrobienia:");
+        today.behind().forEach(this::card);
+        if (!today.onTrack().isEmpty()) {
+            line("").line("Zgodnie z planem (dziś potrzeba):");
+        }
+        today.onTrack().forEach(this::row);
+        line("").line("Zaliczone: %d · bez tempa: %d · jeszcze nie ruszyły: %d"
+            .formatted(today.done(), today.withoutPace(), today.upcoming()));
+    }
+
+    private void card(Report.Card card) {
+        line("- %s: dziś %s".formatted(card.name(), card.requiredToday()));
+        line("  %s (%d%%, plan %d%%). %s".formatted(card.progress(), card.percent(), card.expectedPercent(),
+            card.remaining()));
+    }
+
+    private void row(Report.Row row) {
+        line("- %s: %s (%d%%)".formatted(row.name(), row.requiredToday(), row.percent()));
+    }
+
+    private void yesterday(Report.Yesterday day) {
+        section("WCZORAJ, " + PolishFormat.day(day.date()));
+        if (day.progressed().isEmpty()) {
+            line("Brak zanotowanych postępów.");
+        }
+        day.progressed().forEach(this::progress);
+        if (day.unchanged() > 0) {
+            line("Bez postępu: " + day.unchanged());
+        }
+        names("Brak postępu w niepełnym odczycie", day.incomplete());
+        names("Brak danych (to nie znaczy zero)", day.unknown());
+        names("Pierwszy odczyt, liczymy od teraz", day.baseline());
+        names("Zaliczone", day.earned());
+        names("Zakończone bez celu", day.missed());
+        names("Nowe wyzwania", day.joined());
+    }
+
+    private void progress(Report.Line item) {
+        String note = item.note() == null ? "" : " (" + item.note() + ")";
+        line("- %s: %s%s".formatted(item.name(), item.amount(), note));
+    }
+
+    private void section(String title) {
+        line("").line(title);
+    }
+
+    private void names(String label, List<String> names) {
+        if (!names.isEmpty()) {
+            line(label + ": " + String.join(", ", names));
+        }
+    }
+
+    private TextLayout line(String text) {
+        out.append(text).append('\n');
+        return this;
+    }
+}

@@ -1,0 +1,168 @@
+package cloud.cholewa.sweatdeadline.report;
+
+import java.util.List;
+import org.springframework.web.util.HtmlUtils;
+
+/**
+ * The HTML body, in the look of the UI (frontend/src/styles.css). Mail clients ignore style sheets and most layout
+ * CSS, so it is tables and inline styles.
+ */
+final class HtmlLayout {
+
+    private static final String TEXT = "#1c2530";
+    private static final String MUTED = "#62707f";
+    private static final String LINE = "#dfe5ea";
+    private static final String ACCENT = "#2563a8";
+    private static final String GOOD = "#1f8a4c";
+    private static final String WARN = "#b7791f";
+    private static final String WARN_BG = "#fbf1dc";
+    private static final String CARD = "background:#ffffff;border:1px solid " + LINE + ";border-radius:10px;";
+    private static final String TABLE = "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\"";
+
+    private static final String BLOCK = "<div style=\"";
+    private static final String MUTED_BLOCK = BLOCK + "color:";
+    private static final String END = "</div>";
+
+    private final StringBuilder out = new StringBuilder();
+
+    static String render(Report report, String appUrl) {
+        HtmlLayout html = new HtmlLayout();
+        html.header(report);
+        report.warnings().forEach(html::warning);
+        html.today(report.today());
+        html.yesterday(report.yesterday());
+        html.footer(appUrl);
+        return """
+            <!DOCTYPE html>
+            <html lang="pl"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
+            <body style="margin:0;padding:0;background:#f4f6f8;">
+            <table role="presentation" width="100%%" cellpadding="0" cellspacing="0" style="background:#f4f6f8;"><tr><td align="center" style="padding:16px 8px;">
+            <table role="presentation" width="100%%" cellpadding="0" cellspacing="0" style="max-width:560px;font-family:system-ui,-apple-system,'Segoe UI',Arial,sans-serif;font-size:14px;line-height:1.45;color:%s;text-align:left;"><tr><td>
+            %s</td></tr></table>
+            </td></tr></table>
+            </body></html>
+            """.formatted(TEXT, html.out);
+    }
+
+    private void header(Report report) {
+        add(BLOCK + "font-size:22px;\"><span style=\"font-weight:800;\">sweat</span> "
+            + "<span style=\"font-weight:300;color:" + ACCENT + ";\">deadline</span>" + END);
+        add(MUTED_BLOCK + MUTED + ";margin-bottom:12px;\">" + escape(PolishFormat.weekdayDay(report.date()))
+            + END);
+    }
+
+    private void warning(String warning) {
+        add(BLOCK + "background:" + WARN_BG + ";border:1px solid " + WARN
+            + ";border-radius:10px;padding:10px 12px;margin-bottom:8px;\">⚠️ " + escape(warning) + END);
+    }
+
+    private void today(Report.Today today) {
+        heading("Plan na dziś");
+        if (today.behind().isEmpty()) {
+            add(BLOCK + CARD + "padding:12px;\">Nic do nadrobienia 💪" + END);
+        }
+        today.behind().forEach(this::card);
+        onTrack(today.onTrack());
+        muted("Zaliczone: %d · bez tempa: %d · jeszcze nie ruszyły: %d"
+            .formatted(today.done(), today.withoutPace(), today.upcoming()));
+    }
+
+    private void card(Report.Card card) {
+        add(BLOCK + CARD + "padding:12px;margin-bottom:8px;\">"
+            + TABLE + "><tr>"
+            + "<td style=\"font-weight:600;\">" + card.icon() + " " + escape(card.name()) + "</td>"
+            + "<td align=\"right\" style=\"font-weight:700;color:" + WARN + ";white-space:nowrap;\">dziś "
+            + escape(card.requiredToday()) + "</td>"
+            + "</tr></table>"
+            + bar(card.percent())
+            + "<div>" + escape(card.progress()) + " · " + card.percent() + "% <span style=\"color:" + MUTED + ";\">(plan: "
+            + card.expectedPercent() + "%)</span>" + END
+            + MUTED_BLOCK + MUTED + ";\">" + escape(card.remaining()) + END + END);
+    }
+
+    private static String bar(int percent) {
+        String filled = percent > 0
+            ? "<td width=\"" + percent + "%\" style=\"background:" + WARN + ";height:8px;font-size:0;\">&nbsp;</td>"
+            : "";
+        String empty = percent < 100 ? "<td style=\"background:" + LINE + ";height:8px;font-size:0;\">&nbsp;</td>" : "";
+        return TABLE + " style=\"margin:8px 0;\"><tr>" + filled + empty + "</tr></table>";
+    }
+
+    private void onTrack(List<Report.Row> rows) {
+        if (rows.isEmpty()) {
+            return;
+        }
+        add(BLOCK + CARD + "padding:4px 12px;margin-top:8px;\">" + TABLE + ">"
+            + "<tr><td colspan=\"2\" style=\"padding:6px 0;color:" + GOOD
+            + ";font-weight:600;\">Zgodnie z planem – dziś potrzeba</td></tr>");
+        rows.forEach(this::onTrackRow);
+        add("</table>" + END);
+    }
+
+    private void onTrackRow(Report.Row row) {
+        tableRow(row.icon() + " " + escape(row.name()) + " <span style=\"color:" + MUTED + ";\">" + row.percent()
+            + "%</span>", escape(row.requiredToday()));
+    }
+
+    private void yesterday(Report.Yesterday day) {
+        heading("Wczoraj, " + PolishFormat.day(day.date()));
+        add(BLOCK + CARD + "padding:4px 12px;\">" + TABLE + ">");
+        if (day.progressed().isEmpty()) {
+            add("<tr><td style=\"padding:6px 0;\">Brak zanotowanych postępów.</td></tr>");
+        }
+        day.progressed().forEach(this::progress);
+        add("</table>" + END);
+        if (day.unchanged() > 0) {
+            muted("Bez postępu: " + day.unchanged());
+        }
+        names("Brak postępu w niepełnym odczycie", day.incomplete());
+        names("Brak danych (to nie znaczy zero)", day.unknown());
+        names("Pierwszy odczyt, liczymy od teraz", day.baseline());
+        names("🏅 Zaliczone", day.earned());
+        names("Zakończone bez celu", day.missed());
+        names("🆕 Nowe wyzwania", day.joined());
+    }
+
+    private void progress(Report.Line line) {
+        String note = line.note() == null
+            ? ""
+            : MUTED_BLOCK + MUTED + ";font-size:12px;\">" + escape(line.note()) + END;
+        tableRow(line.icon() + " " + escape(line.name()) + note, "<b>" + escape(line.amount()) + "</b>");
+    }
+
+    private void tableRow(String left, String right) {
+        add("<tr><td style=\"padding:6px 0;border-top:1px solid " + LINE + ";\">" + left + "</td>"
+            + "<td align=\"right\" valign=\"top\" style=\"padding:6px 0 6px 8px;border-top:1px solid " + LINE
+            + ";white-space:nowrap;\">" + right + "</td></tr>");
+    }
+
+    private void footer(String appUrl) {
+        if (appUrl != null && !appUrl.isBlank()) {
+            add(BLOCK + "margin-top:16px;\"><a href=\"" + escape(appUrl) + "\" style=\"color:" + ACCENT
+                + ";\">Otwórz sweat-deadline</a>" + END);
+        }
+    }
+
+    private void heading(String title) {
+        add("<h2 style=\"font-size:16px;margin:18px 0 8px;\">" + escape(title) + "</h2>");
+    }
+
+    private void names(String label, List<String> names) {
+        if (!names.isEmpty()) {
+            muted(label + ": " + String.join(", ", names));
+        }
+    }
+
+    private void muted(String text) {
+        add(MUTED_BLOCK + MUTED + ";margin-top:6px;\">" + escape(text) + END);
+    }
+
+    private void add(String fragment) {
+        out.append(fragment).append('\n');
+    }
+
+    /** Escapes markup only; Polish letters stay as they are in the UTF-8 body. */
+    private static String escape(String text) {
+        return HtmlUtils.htmlEscape(text, "UTF-8");
+    }
+}
