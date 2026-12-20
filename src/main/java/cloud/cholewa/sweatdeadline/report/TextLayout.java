@@ -11,12 +11,42 @@ final class TextLayout {
         TextLayout text = new TextLayout();
         text.line("SWEAT DEADLINE – " + PolishFormat.weekdayDay(report.date()));
         report.warnings().forEach(text::warning);
-        text.today(report.today());
-        text.yesterday(report.yesterday());
+        text.body(report);
         if (appUrl != null && !appUrl.isBlank()) {
             text.line("").line(appUrl);
         }
         return text.out.toString();
+    }
+
+    private void body(Report report) {
+        switch (report) {
+            case Report.Morning morning -> morning(morning);
+            case Report.Evening evening -> evening(evening);
+        }
+    }
+
+    private void morning(Report.Morning report) {
+        today(report.today());
+        changes("WCZORAJ, ", report.yesterday());
+    }
+
+    private void evening(Report.Evening report) {
+        changes("DZIŚ, ", report.today());
+        risks(report.atRisk());
+        line("").line(EveningNotes.WATCH_SYNC);
+    }
+
+    private void risks(List<Report.Risk> risks) {
+        section("ZAGROŻONE JUTRO");
+        if (risks.isEmpty()) {
+            line(EveningNotes.NOTHING_AT_RISK);
+        }
+        risks.forEach(this::risk);
+    }
+
+    private void risk(Report.Risk risk) {
+        line("- %s: %s (%d%%)".formatted(risk.name(), risk.demand(), risk.percent()));
+        line("  " + risk.detail());
     }
 
     private void warning(String warning) {
@@ -45,8 +75,8 @@ final class TextLayout {
         line("- %s: %s (%d%%)".formatted(row.name(), row.requiredToday(), row.percent()));
     }
 
-    private void yesterday(Report.Yesterday day) {
-        section("WCZORAJ, " + PolishFormat.day(day.date()));
+    private void changes(String title, Report.Changes day) {
+        section(title + PolishFormat.day(day.date()));
         if (day.progressed().isEmpty()) {
             line("Brak zanotowanych postępów.");
         }

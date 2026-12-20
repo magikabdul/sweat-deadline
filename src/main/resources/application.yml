@@ -51,12 +51,17 @@ sweat-deadline:
   report:
     scheduling-enabled: true
     cron: ${REPORT_CRON:0 0 7 * * *}
+    # the second e-mail of the day: what was done and what is at risk tomorrow
+    evening-enabled: ${REPORT_EVENING_ENABLED:true}
+    evening-cron: ${REPORT_EVENING_CRON:0 0 21 * * *}
     # secrets, see docs/deployment/credentials.md
     sender: ${MAIL_USERNAME:}
     recipient: ${MAIL_RECIPIENT:}
     app-url: ${APP_URL:}
     sync-timeout: 2m
     retry-interval: 10m
+    # automatic attempts after a send failure: 10 minutes after it, then 20 minutes after that
+    retry-delays: 10m, 20m
 
 server:
   port: 8080

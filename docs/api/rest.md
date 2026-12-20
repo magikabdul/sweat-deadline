@@ -16,8 +16,8 @@ challenge's `unit` (metres, seconds, steps, counts); the UI converts them for di
 | GET | `/api/days/{date}` | `DayChanges` | `date` is an ISO date, `today` or `yesterday`; 400 otherwise |
 | GET | `/api/sync` | `SyncState` | Garmin connection and synchronisation state, for the banner |
 | POST | `/api/sync` | `202` + `SyncRunView` | starts a synchronisation in the background; `409` while one runs, `429` + `Retry-After` within 10 minutes of the previous one |
-| GET | `/api/report` | `ReportDelivery` | the latest morning e-mail; 404 before the first one |
-| POST | `/api/report` | `ReportDelivery` | sends today's e-mail unless sent already; waits for the attempt and answers 200 also when it `FAILED`; `409` when sent or being sent, `429` + `Retry-After` within 10 minutes of a failed attempt |
+| GET | `/api/report` | `ReportDelivery` + `evening` | the latest morning e-mail, the latest evening one under `evening`; 404 before the first of both |
+| POST | `/api/report?kind=MORNING\|EVENING` | `ReportDelivery` | sends today's e-mail of that kind (default `MORNING`) unless sent already; waits for the attempt and answers 200 also when it `FAILED`; `409` when sent or being sent, `429` + `Retry-After` within 10 minutes of a failed attempt |
 
 The same data is available to the e-mail report as Java services: `ChallengeQueryService`
 (`current()`, `month()`, `one()`, `history()`, `day()`, `syncState()`, `today()`), returning the
@@ -78,9 +78,13 @@ carry today's progress and pace.
 
 ## ReportDelivery
 
-`{reportDate, status, trigger, attemptedAt, sentAt, stale, errorCode}`: `status` `SENDING`, `SENT`
-or `FAILED`; `trigger` `SCHEDULED` or `MANUAL`; `stale` true when Garmin was not read that day;
-`errorCode` only when failed. See [../reports/morning-email.md](../reports/morning-email.md).
+`{reportDate, kind, status, trigger, attemptedAt, sentAt, stale, errorCode, attempts}`: `kind`
+`MORNING` or `EVENING`; `status` `SENDING`, `SENT` or `FAILED`; `trigger` `SCHEDULED`, `MANUAL` or
+`RETRY`; `stale` true when Garmin was not read in time; `errorCode` only when failed; `attempts`
+how many times sending was tried. `GET` returns the latest morning delivery's fields at the top
+level and the latest evening one as `evening` (each left out before its first one). See
+[../reports/morning-email.md](../reports/morning-email.md) and
+[../reports/evening-email.md](../reports/evening-email.md).
 
 ## SyncState and SyncRunView
 

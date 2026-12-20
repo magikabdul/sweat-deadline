@@ -5,5 +5,7 @@ package cloud.cholewa.sweatdeadline.report;
  */
 public enum ReportTrigger {
     SCHEDULED,
-    MANUAL
+    MANUAL,
+    /** An automatic attempt after a failed one. */
+    RETRY
 }

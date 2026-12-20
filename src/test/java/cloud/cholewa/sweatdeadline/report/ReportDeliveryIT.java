@@ -20,8 +20,12 @@ import jakarta.mail.MessagingException;
 import jakarta.mail.Multipart;
 import jakarta.mail.internet.MimeMessage;
 import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.net.ServerSocket;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.util.List;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -44,7 +48,9 @@ class ReportDeliveryIT extends IntegrationTest {
     private static final String RECIPIENT = "recipient@example.test";
     private static final String PASSWORD = "test-password";
 
-    private static final GreenMail SMTP = new GreenMail(new ServerSetup(0, "127.0.0.1", ServerSetup.PROTOCOL_SMTP));
+    /** A fixed free port, so that the server can be stopped and started again under the same address. */
+    private static final GreenMail SMTP =
+        new GreenMail(new ServerSetup(freePort(), "127.0.0.1", ServerSetup.PROTOCOL_SMTP));
 
     static {
         SMTP.start();
@@ -93,7 +99,7 @@ class ReportDeliveryIT extends IntegrationTest {
 
     @Test
     void sendsYesterdaysProgressAndTodaysPlanOnceADay() throws Exception {
-        ReportDelivery delivery = reports.send(ReportTrigger.SCHEDULED).block();
+        ReportDelivery delivery = reports.send(ReportKind.MORNING, ReportTrigger.SCHEDULED).block();
 
         assertThat(delivery.getStatus()).isEqualTo(DeliveryStatus.SENT);
         assertThat(delivery.getStale()).isFalse();
@@ -105,7 +111,7 @@ class ReportDeliveryIT extends IntegrationTest {
         // the 06:40-like synchronisation of the report read the same totals, so yesterday is closed and complete
         assertThat(text(message)).contains("WCZORAJ, 10 grudnia", "Miesiąc kroków", "Bieg na 50 mil: dziś");
 
-        Mono<ReportDelivery> again = reports.send(ReportTrigger.SCHEDULED);
+        Mono<ReportDelivery> again = reports.send(ReportKind.MORNING, ReportTrigger.SCHEDULED);
         assertThatThrownBy(again::block)
             .isInstanceOf(ReportRejectedException.class);
         client.post().uri("/api/report").exchange().expectStatus().isEqualTo(HttpStatus.CONFLICT);
@@ -122,7 +128,7 @@ class ReportDeliveryIT extends IntegrationTest {
     void isSentWithAWarningWhenGarminCannotBeRead() throws Exception {
         GARMIN.respond(NON_COMPLETED, 500, "{}");
 
-        ReportDelivery delivery = reports.send(ReportTrigger.SCHEDULED).block();
+        ReportDelivery delivery = reports.send(ReportKind.MORNING, ReportTrigger.SCHEDULED).block();
 
         assertThat(delivery.getStatus()).isEqualTo(DeliveryStatus.SENT);
         assertThat(delivery.getStale()).isTrue();
@@ -141,7 +147,7 @@ class ReportDeliveryIT extends IntegrationTest {
             .jsonPath("$.status").isEqualTo("FAILED")
             .jsonPath("$.errorCode").isEqualTo("AUTHENTICATION");
         assertThat(SMTP.getReceivedMessages()).isEmpty();
-        assertThat(output.getOut()).contains("Report for 2026-12-11 not sent: AUTHENTICATION")
+        assertThat(output.getOut()).contains("MORNING report for 2026-12-11 not sent: AUTHENTICATION")
             .doesNotContain(SENDER, RECIPIENT, PASSWORD);
         client.post().uri("/api/report").exchange()
             .expectStatus().isEqualTo(HttpStatus.TOO_MANY_REQUESTS)
@@ -150,22 +156,117 @@ class ReportDeliveryIT extends IntegrationTest {
         SMTP.setUser(SENDER, SENDER, PASSWORD);
         CLOCK.set(LocalDateTime.of(2026, 12, 11, 7, 15));
 
-        assertThat(reports.send(ReportTrigger.MANUAL).block().getStatus()).isEqualTo(DeliveryStatus.SENT);
+        assertThat(reports.send(ReportKind.MORNING, ReportTrigger.MANUAL).block().getStatus()).isEqualTo(DeliveryStatus.SENT);
         assertThat(SMTP.getReceivedMessages()).hasSize(1);
     }
 
     @Test
     void closesADeliveryLeftSendingByAStoppedApplication() {
         client.get().uri("/api/report").exchange().expectStatus().isNotFound();
-        deliveries.claim(CLOCK.instant().atZone(CLOCK.getZone()).toLocalDate(), "SCHEDULED", CLOCK.instant(),
-            CLOCK.instant()).block();
+        deliveries.claim(CLOCK.instant().atZone(CLOCK.getZone()).toLocalDate(), "MORNING", "SCHEDULED",
+            CLOCK.instant(), CLOCK.instant()).block();
 
         assertThat(reports.closeInterrupted().block()).isZero();
         CLOCK.set(LocalDateTime.of(2026, 12, 11, 7, 30));
         assertThat(reports.closeInterrupted().block()).isEqualTo(1);
 
-        assertThat(reports.last().block().getErrorCode()).isEqualTo(ReportError.INTERRUPTED);
+        assertThat(reports.last(ReportKind.MORNING).block().getErrorCode()).isEqualTo(ReportError.INTERRUPTED);
         assertThat(SMTP.getReceivedMessages()).isEmpty();
+    }
+
+    @Test
+    void sendsTheEveningReportOnceADayBesideTheMorningOne() throws Exception {
+        reports.send(ReportKind.MORNING, ReportTrigger.SCHEDULED).block();
+        CLOCK.set(LocalDateTime.of(2026, 12, 11, 21, 0));
+        GARMIN.respond(NON_COMPLETED, 200, list(steps("99000.0", null), run("3000.0", null)));
+
+        ReportDelivery delivery = reports.send(ReportKind.EVENING, ReportTrigger.SCHEDULED).block();
+
+        assertThat(delivery.getStatus()).isEqualTo(DeliveryStatus.SENT);
+        assertThat(delivery.getStale()).isFalse();
+        assertThat(SMTP.getReceivedMessages()).hasSize(2);
+        MimeMessage message = SMTP.getReceivedMessages()[1];
+        assertThat(message.getSubject()).startsWith("Sweat Deadline · 11 grudnia wieczorem: zagrożone jutro:");
+        assertThat(text(message)).contains("DZIŚ, 11 grudnia", "+9", "ZAGROŻONE JUTRO", "Bieg na 50 mil: od jutra");
+        client.post().uri("/api/report?kind=EVENING").exchange().expectStatus().isEqualTo(HttpStatus.CONFLICT);
+        client.get().uri("/api/report").exchange()
+            .expectStatus().isOk()
+            .expectBody()
+            .jsonPath("$.kind").isEqualTo("MORNING")
+            .jsonPath("$.status").isEqualTo("SENT")
+            .jsonPath("$.id").doesNotExist()
+            .jsonPath("$.evening.kind").isEqualTo("EVENING")
+            .jsonPath("$.evening.status").isEqualTo("SENT")
+            .jsonPath("$.evening.attempts").isEqualTo(1);
+    }
+
+    @Test
+    void sendsTheEveningReportOnScheduleOnlyWhenItIsSwitchedOn() {
+        CLOCK.set(LocalDateTime.of(2026, 12, 11, 21, 0));
+
+        new ReportScheduler(reports, properties(false)).eveningReport();
+
+        client.get().uri("/api/report").exchange().expectStatus().isNotFound();
+
+        new ReportScheduler(reports, properties(true)).eveningReport();
+
+        assertThat(SMTP.waitForIncomingEmail(10_000, 1)).isTrue();
+    }
+
+    @Test
+    void retriesAFailedSendTwiceAndThenGivesUp() {
+        SMTP.stop();
+        try {
+            assertThat(reports.send(ReportKind.MORNING, ReportTrigger.SCHEDULED).block().getErrorCode())
+                .isEqualTo(ReportError.SEND_FAILED);
+            assertThat(retriedAt(7, 9)).isEmpty();
+            assertThat(retriedAt(7, 10)).extracting(ReportDelivery::getAttempts).containsExactly(2);
+            assertThat(retriedAt(7, 29)).isEmpty();
+            assertThat(retriedAt(7, 30)).extracting(ReportDelivery::getTrigger).containsExactly(ReportTrigger.RETRY);
+            assertThat(retriedAt(9, 0)).isEmpty();
+        } finally {
+            SMTP.start();
+        }
+    }
+
+    @Test
+    void sendsOnARetryOnceTheMailServerIsBack() {
+        SMTP.stop();
+        try {
+            reports.send(ReportKind.MORNING, ReportTrigger.SCHEDULED).block();
+        } finally {
+            SMTP.start();
+            SMTP.setUser(SENDER, SENDER, PASSWORD);
+        }
+
+        assertThat(retriedAt(7, 10)).extracting(ReportDelivery::getStatus).containsExactly(DeliveryStatus.SENT);
+        assertThat(SMTP.getReceivedMessages()).hasSize(1);
+    }
+
+    @Test
+    void doesNotRetryARefusedLogin() {
+        SMTP.setUser(SENDER, SENDER, "another-password");
+        reports.send(ReportKind.MORNING, ReportTrigger.SCHEDULED).block();
+
+        assertThat(retriedAt(7, 30)).isEmpty();
+    }
+
+    private List<ReportDelivery> retriedAt(int hour, int minute) {
+        CLOCK.set(LocalDateTime.of(2026, 12, 11, hour, minute));
+        return reports.retryFailed().collectList().block();
+    }
+
+    private static ReportProperties properties(boolean eveningEnabled) {
+        return new ReportProperties(false, "0 0 7 * * *", eveningEnabled, "0 0 21 * * *", SENDER, RECIPIENT, null,
+            Duration.ofSeconds(5), Duration.ofMinutes(10), List.of());
+    }
+
+    private static int freePort() {
+        try (ServerSocket socket = new ServerSocket(0)) {
+            return socket.getLocalPort();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     /** The plain text part, decoded. */

@@ -1,6 +1,8 @@
 package cloud.cholewa.sweatdeadline.report;
 
 import cloud.cholewa.sweatdeadline.challenge.ChallengeQueryService;
+import cloud.cholewa.sweatdeadline.challenge.ChallengeView;
+import cloud.cholewa.sweatdeadline.challenge.DayChanges;
 import cloud.cholewa.sweatdeadline.challenge.SyncService;
 import cloud.cholewa.sweatdeadline.challenge.SyncState;
 import cloud.cholewa.sweatdeadline.challenge.SyncTrigger;
@@ -8,17 +10,19 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.StringJoiner;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.mail.MailAuthenticationException;
 import org.springframework.mail.MailException;
 import org.springframework.stereotype.Service;
+import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 /**
- * Sends the morning e-mail at most once per day: the day is claimed in the database first, so a restart or a second
- * pod does not send it again (docs/reports/morning-email.md).
+ * Sends each kind of e-mail at most once per day: the day and kind are claimed in the database first, so a restart or
+ * a second pod does not send it again (docs/reports/morning-email.md).
  */
 @Slf4j
 @Service
@@ -37,34 +41,69 @@ public class ReportService {
     private final ReportProperties properties;
     private final Clock clock;
 
-    public Mono<ReportDelivery> last() {
-        return deliveries.findFirstByOrderByReportDateDesc();
+    /** The latest delivery of that kind. */
+    public Mono<ReportDelivery> last(ReportKind kind) {
+        return deliveries.findFirstByKindOrderByReportDateDesc(kind);
     }
 
     /**
-     * Sends today's report. Completes with the delivery as recorded, sent or failed; the work goes on even when the
-     * caller goes away.
+     * Sends today's report of that kind. Completes with the delivery as recorded, sent or failed; the work goes on
+     * even when the caller goes away.
      *
      * @throws ReportRejectedException when today's report is not to be sent now
      */
-    public Mono<ReportDelivery> send(ReportTrigger trigger) {
-        return Mono.defer(() -> Mono.fromFuture(claimAndDeliver(trigger).toFuture(), true));
+    public Mono<ReportDelivery> send(ReportKind kind, ReportTrigger trigger) {
+        return Mono.defer(() -> detached(claimAndDeliver(kind, trigger, retryBefore(trigger))));
     }
 
-    private Mono<ReportDelivery> claimAndDeliver(ReportTrigger trigger) {
-        LocalDate today = LocalDate.now(clock);
+    /**
+     * Tries again today's reports whose send failed, once their wait is over. Other failures (nothing configured, a
+     * refused login) would only fail again.
+     */
+    public Flux<ReportDelivery> retryFailed() {
+        return Flux.defer(() -> deliveries
+            .findByReportDateAndStatusAndErrorCode(LocalDate.now(clock), DeliveryStatus.FAILED, ReportError.SEND_FAILED)
+            .filter(this::retryDue)
+            .concatMap(this::retry));
+    }
+
+    private boolean retryDue(ReportDelivery delivery) {
+        return delivery.getAttempts() <= properties.retryDelays().size()
+            && !delivery.getAttemptedAt().plus(delayAfter(delivery)).isAfter(clock.instant());
+    }
+
+    private Duration delayAfter(ReportDelivery delivery) {
+        return properties.retryDelays().get(delivery.getAttempts() - 1);
+    }
+
+    private Mono<ReportDelivery> retry(ReportDelivery delivery) {
+        return detached(claimAndDeliver(delivery.getKind(), ReportTrigger.RETRY,
+            clock.instant().minus(delayAfter(delivery))));
+    }
+
+    private static Mono<ReportDelivery> detached(Mono<ReportDelivery> work) {
+        return Mono.fromFuture(work.toFuture(), true);
+    }
+
+    /** A scheduled report follows a failed one at once, a manual one only after a pause. */
+    private Instant retryBefore(ReportTrigger trigger) {
         Instant now = clock.instant();
-        Instant retryBefore = trigger == ReportTrigger.MANUAL ? now.minus(properties.retryInterval()) : now;
-        return deliveries.claim(today, trigger.name(), now, retryBefore)
-            .flatMap(claimed -> deliverOrReject(claimed, today, trigger));
+        return trigger == ReportTrigger.MANUAL ? now.minus(properties.retryInterval()) : now;
     }
 
-    private Mono<ReportDelivery> deliverOrReject(long claimed, LocalDate date, ReportTrigger trigger) {
-        return claimed > 0 ? deliver(date, trigger) : rejected(date);
+    private Mono<ReportDelivery> claimAndDeliver(ReportKind kind, ReportTrigger trigger, Instant retryBefore) {
+        LocalDate today = LocalDate.now(clock);
+        return deliveries.claim(today, kind.name(), trigger.name(), clock.instant(), retryBefore)
+            .flatMap(claimed -> deliverOrReject(claimed, today, kind, trigger));
     }
 
-    private Mono<ReportDelivery> rejected(LocalDate date) {
-        return deliveries.findById(date).flatMap(this::rejection);
+    private Mono<ReportDelivery> deliverOrReject(long claimed, LocalDate date, ReportKind kind,
+                                                 ReportTrigger trigger) {
+        return claimed > 0 ? deliver(date, kind, trigger) : rejected(date, kind);
+    }
+
+    private Mono<ReportDelivery> rejected(LocalDate date, ReportKind kind) {
+        return deliveries.findByReportDateAndKind(date, kind).flatMap(this::rejection);
     }
 
     private Mono<ReportDelivery> rejection(ReportDelivery delivery) {
@@ -73,14 +112,14 @@ public class ReportService {
             : ReportRejectedException.alreadySent());
     }
 
-    private Mono<ReportDelivery> deliver(LocalDate date, ReportTrigger trigger) {
+    private Mono<ReportDelivery> deliver(LocalDate date, ReportKind kind, ReportTrigger trigger) {
         if (!mailer.configured()) {
-            return failed(date, ReportError.NOT_CONFIGURED, null);
+            return failed(date, kind, ReportError.NOT_CONFIGURED, null);
         }
         return synchronise(trigger)
-            .then(Mono.defer(() -> compose(date)))
+            .then(Mono.defer(() -> compose(date, kind)))
             .flatMap(this::sendAndRecord)
-            .onErrorResume(error -> failed(date, ReportError.COMPOSE_FAILED, error));
+            .onErrorResume(error -> failed(date, kind, ReportError.COMPOSE_FAILED, error));
     }
 
     /**
@@ -107,29 +146,38 @@ public class ReportService {
         return Mono.empty();
     }
 
-    private Mono<Report> compose(LocalDate date) {
-        return Mono.zip(queries.day(date.minusDays(1)), queries.current(), queries.syncState())
-            .map(t -> composer.compose(date, t.getT1(), t.getT2(), t.getT3()));
+    private Mono<Report> compose(LocalDate date, ReportKind kind) {
+        return Mono.zip(queries.day(kind.summarised(date)), queries.current(), queries.syncState())
+            .map(t -> compose(date, kind, t.getT1(), t.getT2(), t.getT3()));
+    }
+
+    private Report compose(LocalDate date, ReportKind kind, DayChanges day, List<ChallengeView> current,
+                           SyncState state) {
+        return switch (kind) {
+            case MORNING -> composer.morning(date, day, current, state);
+            case EVENING -> composer.evening(date, day, current, state);
+        };
     }
 
     private Mono<ReportDelivery> sendAndRecord(Report report) {
         return mailer.send(renderer.render(report))
             .then(Mono.defer(() -> sent(report)))
-            .onErrorResume(MailException.class, error -> failed(report.date(), errorOf(error), error));
+            .onErrorResume(MailException.class,
+                error -> failed(report.date(), report.kind(), errorOf(error), error));
     }
 
     private Mono<ReportDelivery> sent(Report report) {
-        log.info("Report for {} sent{}", report.date(), report.stale() ? " with stale data" : "");
-        return store(report.date(), DeliveryStatus.SENT, report.stale(), null);
+        log.info("{} report for {} sent{}", report.kind(), report.date(), report.stale() ? " with stale data" : "");
+        return store(report.date(), report.kind(), DeliveryStatus.SENT, report.stale(), null);
     }
 
     private static ReportError errorOf(MailException error) {
         return error instanceof MailAuthenticationException ? ReportError.AUTHENTICATION : ReportError.SEND_FAILED;
     }
 
-    private Mono<ReportDelivery> failed(LocalDate date, ReportError code, Throwable error) {
-        log.error("Report for {} not sent: {} ({})", date, code, types(error));
-        return store(date, DeliveryStatus.FAILED, null, code);
+    private Mono<ReportDelivery> failed(LocalDate date, ReportKind kind, ReportError code, Throwable error) {
+        log.error("{} report for {} not sent: {} ({})", kind, date, code, types(error));
+        return store(date, kind, DeliveryStatus.FAILED, null, code);
     }
 
     /** The exception types down the causes; their messages are left out, as they may hold addresses. */
@@ -142,8 +190,9 @@ public class ReportService {
         return types.toString();
     }
 
-    private Mono<ReportDelivery> store(LocalDate date, DeliveryStatus status, Boolean stale, ReportError error) {
-        return deliveries.findById(date)
+    private Mono<ReportDelivery> store(LocalDate date, ReportKind kind, DeliveryStatus status, Boolean stale,
+                                       ReportError error) {
+        return deliveries.findByReportDateAndKind(date, kind)
             .map(delivery -> finished(delivery, status, stale, error))
             .flatMap(deliveries::save);
     }

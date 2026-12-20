@@ -12,6 +12,7 @@ import cloud.cholewa.sweatdeadline.challenge.SyncStatus;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -32,25 +33,45 @@ class ReportComposer {
 
     private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
 
+    /** How old the last Garmin read may be for the evening figures to count as today's. */
+    private static final Duration EVENING_FRESHNESS = Duration.ofHours(1);
+
     private final Clock clock;
 
-    Report compose(LocalDate date, DayChanges yesterday, List<ChallengeView> current, SyncState sync) {
-        boolean stale = stale(date, sync);
-        return new Report(date, stale, warnings(stale, sync), yesterday(date, yesterday, current), today(current));
+    Report.Morning morning(LocalDate date, DayChanges yesterday, List<ChallengeView> current, SyncState sync) {
+        boolean stale = notReadToday(date, sync);
+        return new Report.Morning(date, stale, warnings(stale, "dziś", sync),
+            changes(yesterday, joined(date, yesterday, current), titles(yesterday.ended().stream()
+                .filter(ReportComposer::notEarned).toList())),
+            today(current));
     }
 
-    /** The report is about yesterday, so only a read of the report's own day makes it fresh. */
-    private boolean stale(LocalDate date, SyncState sync) {
+    /** What is not earned at the end of the evening is not missed yet: it is listed as at risk. */
+    Report.Evening evening(LocalDate date, DayChanges today, List<ChallengeView> current, SyncState sync) {
+        boolean stale = notReadRecently(sync);
+        return new Report.Evening(date, stale, warnings(stale, "teraz", sync),
+            changes(today, titles(today.joined()), List.of()),
+            current.stream().filter(ReportComposer::atRisk).map(ReportComposer::risk).toList());
+    }
+
+    /** The morning report is about yesterday, so only a read of its own day makes it fresh. */
+    private boolean notReadToday(LocalDate date, SyncState sync) {
         return sync.lastSuccessfulRun() == null || dayOf(sync.lastSuccessfulRun().startedAt()).isBefore(date);
     }
 
-    private List<String> warnings(boolean stale, SyncState sync) {
+    /** The evening report is about today, so a morning read says little about it. */
+    private boolean notReadRecently(SyncState sync) {
+        return sync.lastSuccessfulRun() == null
+            || sync.lastSuccessfulRun().startedAt().isBefore(clock.instant().minus(EVENING_FRESHNESS));
+    }
+
+    private List<String> warnings(boolean stale, String when, SyncState sync) {
         List<String> warnings = new ArrayList<>();
         if (sync.loginNeeded()) {
             warnings.add("Garmin wymaga ponownego logowania (tools/garmin-login). Do tego czasu dane się nie odświeżą.");
         }
         if (stale) {
-            warnings.add(staleWarning(sync));
+            warnings.add(staleWarning(when, sync));
         }
         if (!stale && sync.lastRun() != null && sync.lastRun().status() != SyncStatus.OK) {
             warnings.add("Ostatnia synchronizacja była niepełna – część wyzwań może mieć starsze dane.");
@@ -58,28 +79,28 @@ class ReportComposer {
         return warnings;
     }
 
-    private String staleWarning(SyncState sync) {
+    private String staleWarning(String when, SyncState sync) {
         if (sync.lastSuccessfulRun() == null) {
             return "Nie ma jeszcze żadnych danych z Garmina.";
         }
         String readAt = PolishFormat.dateTime(sync.lastSuccessfulRun().startedAt(), clock.getZone());
-        return "Nie udało się dziś pobrać danych z Garmina. Poniżej stan z " + readAt + ".";
+        return "Nie udało się %s pobrać danych z Garmina. Poniżej stan z %s.".formatted(when, readAt);
     }
 
-    private Report.Yesterday yesterday(LocalDate date, DayChanges day, List<ChallengeView> current) {
+    private Report.Changes changes(DayChanges day, List<String> joined, List<String> missed) {
         Map<Group, List<DayChanges.Entry>> groups = day.challenges().stream()
             .filter(ReportComposer::measured)
             .collect(Collectors.groupingBy(ReportComposer::group, () -> new EnumMap<>(Group.class), Collectors.toList()));
-        return new Report.Yesterday(
+        return new Report.Changes(
             day.date(),
             entries(groups, Group.PROGRESSED).stream().map(this::line).toList(),
             entries(groups, Group.UNCHANGED).size(),
             names(entries(groups, Group.INCOMPLETE)),
             names(entries(groups, Group.UNKNOWN)),
             names(entries(groups, Group.BASELINE)),
-            joined(date, day, current),
+            joined,
             titles(day.earned()),
-            titles(day.ended().stream().filter(ReportComposer::notEarned).toList()));
+            missed);
     }
 
     /** Those first seen yesterday, and those the morning synchronisation found after the last evening one. */
@@ -105,16 +126,17 @@ class ReportComposer {
             case NOT_CLOSED -> "co najmniej " + amount;
             case SPANS_DAYS -> "≈ " + amount;
             case PARTIAL -> "≥ " + amount;
-            case COMPLETE, FROM_START, IN_PROGRESS, BASELINE, NO_DATA -> amount;
+            case IN_PROGRESS -> progress.includesEarlierDays() ? "≈ " + amount : amount;
+            case COMPLETE, FROM_START, BASELINE, NO_DATA -> amount;
         };
     }
 
     private String note(DayProgress progress) {
         return switch (progress.quality()) {
             case NOT_CLOSED -> notClosedNote(progress);
-            case SPANS_DAYS -> "zawiera też wcześniejsze dni, od " + since(progress);
+            case SPANS_DAYS -> earlierDaysNote(progress);
             case PARTIAL -> "liczone od pierwszego odczytu, " + since(progress);
-            case IN_PROGRESS -> "dzień trwa";
+            case IN_PROGRESS -> progress.includesEarlierDays() ? earlierDaysNote(progress) : null;
             case COMPLETE, FROM_START, BASELINE, NO_DATA -> null;
         };
     }
@@ -123,6 +145,10 @@ class ReportComposer {
         return progress.includesEarlierDays()
             ? "brak wieczornego odczytu; zawiera też wcześniejsze dni, od " + since(progress)
             : "brak wieczornego odczytu, reszta trafi do dzisiejszego wyniku";
+    }
+
+    private String earlierDaysNote(DayProgress progress) {
+        return "zawiera też wcześniejsze dni, od " + since(progress);
     }
 
     private String since(DayProgress progress) {
@@ -138,6 +164,45 @@ class ReportComposer {
             (int) withStatus(current, PaceStatus.DONE).count(),
             (int) current.stream().filter(ReportComposer::upcoming).count(),
             (int) withStatus(current, PaceStatus.NOT_APPLICABLE).count());
+    }
+
+    /** Running and not finished, ending today or tomorrow, or behind plan tomorrow without more progress. */
+    private static boolean atRisk(ChallengeView view) {
+        boolean open = startedWith(view, PaceStatus.BEHIND) || startedWith(view, PaceStatus.ON_TRACK);
+        return open && (view.pace().daysLeft() <= 2 || behindTomorrow(view));
+    }
+
+    private static boolean behindTomorrow(ChallengeView view) {
+        BigDecimal expectedTomorrow = view.pace().expectedByToday().add(view.pace().plannedPerDay());
+        return progress(view).compareTo(expectedTomorrow) < 0;
+    }
+
+    private static Report.Risk risk(ChallengeView view) {
+        return new Report.Risk(ChallengeTitles.icon(view), ChallengeTitles.title(view), percent(view.percent()),
+            demand(view),
+            "Do celu: %s · %s".formatted(PolishFormat.amount(view.pace().remaining(), view.unit()), lastDay(view)));
+    }
+
+    /** What is left once today is over, spread over the days after today. */
+    private static String demand(ChallengeView view) {
+        long daysAfterToday = view.pace().daysLeft() - 1;
+        return daysAfterToday == 0
+            ? "dziś " + PolishFormat.amount(view.pace().remaining(), view.unit())
+            : "od jutra %s dziennie".formatted(PolishFormat.amount(
+                view.pace().remaining().divide(BigDecimal.valueOf(daysAfterToday), 3, RoundingMode.HALF_UP),
+                view.unit()));
+    }
+
+    private static String lastDay(ChallengeView view) {
+        return switch (Math.toIntExact(view.pace().daysLeft())) {
+            case 1 -> "kończy się dziś o północy!";
+            case 2 -> "jutro ostatni dzień!";
+            default -> deadline(view);
+        };
+    }
+
+    private static BigDecimal progress(ChallengeView view) {
+        return view.progress() == null ? BigDecimal.ZERO : view.progress();
     }
 
     private static Stream<ChallengeView> withStatus(List<ChallengeView> current, PaceStatus status) {
@@ -158,11 +223,10 @@ class ReportComposer {
 
     private static Report.Card card(ChallengeView view) {
         Pace pace = view.pace();
-        BigDecimal progress = view.progress() == null ? BigDecimal.ZERO : view.progress();
         String remaining = "Do celu: %s · %s".formatted(PolishFormat.amount(pace.remaining(), view.unit()), deadline(view));
         return new Report.Card(ChallengeTitles.icon(view), ChallengeTitles.title(view), percent(view.percent()),
             percentOf(pace.expectedByToday(), view.goal()),
-            "%s z %s".formatted(PolishFormat.amount(progress, view.unit()), PolishFormat.amount(view.goal(), view.unit())),
+            "%s z %s".formatted(PolishFormat.amount(progress(view), view.unit()), PolishFormat.amount(view.goal(), view.unit())),
             PolishFormat.amount(pace.requiredPerDay(), view.unit()),
             remaining);
     }
@@ -203,7 +267,8 @@ class ReportComposer {
             case NO_DATA -> Group.UNKNOWN;
             case BASELINE -> Group.BASELINE;
             case COMPLETE, FROM_START -> changedOr(progress, Group.UNCHANGED);
-            case SPANS_DAYS, NOT_CLOSED, PARTIAL, IN_PROGRESS -> changedOr(progress, Group.INCOMPLETE);
+            case SPANS_DAYS, NOT_CLOSED, PARTIAL -> changedOr(progress, Group.INCOMPLETE);
+            case IN_PROGRESS -> changedOr(progress, Group.UNCHANGED);
         };
     }
 

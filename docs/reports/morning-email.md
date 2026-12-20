@@ -11,22 +11,33 @@ Code: package `report`; schema in `src/main/resources/db/migration/V3__report_de
 - Sender is the sending mailbox (`MAIL_USERNAME`), recipient `MAIL_RECIPIENT`; both come from the
   Kubernetes Secret ([../deployment/credentials.md](../deployment/credentials.md)) and are never
   written in this repository, which is public.
-- An evening summary is a possible second e-mail, switched on by configuration; not part of the MVP.
+- A second, optional e-mail goes out in the evening: [evening-email.md](evening-email.md). The rules
+  below about delivery, state and synchronisation hold for both kinds.
 
 ### Once a day
 
-The day is claimed in the table `report_delivery` (primary key: the date) before anything is sent,
-so a restart at 07:01 or a second pod during a rolling update sends nothing. A delivery is
+The day and kind (`MORNING`, `EVENING`) are claimed in the table `report_dispatch` (unique on both,
+migration `V4`; the former `report_delivery` is no longer used and will be dropped in a later
+release) before anything is sent, so a restart at 07:01 or a second pod during a rolling update
+sends nothing. A delivery is
 `SENDING`, `SENT` or `FAILED` with an `errorCode`: `NOT_CONFIGURED` (no host, sender or recipient),
 `AUTHENTICATION`, `SEND_FAILED`, `COMPOSE_FAILED`, `INTERRUPTED` (the application stopped while
 sending; marked at the next start, after 10 minutes).
 
-A failed or missed report is **not** retried by itself, and a report missed because the application
-was not running at 07:00 is not sent later. `POST /api/report` sends today's report unless it was
-sent already ([../api/rest.md](../api/rest.md)); it is also how a test e-mail is sent. Sent before
-07:00, it takes the place of that day's scheduled report.
+### Retries
 
-The state is visible at `GET /api/report` (the latest delivery) and in the log. The log and the
+A send that failed with `SEND_FAILED` is tried again by itself twice: 10 minutes after the failure
+and 20 minutes after the next one (`sweat-deadline.report.retry-delays`; checked every minute, only
+on the report's own day, so it survives a restart). The other errors are not retried, as another
+attempt would fail the same way or, for `INTERRUPTED`, might send a second copy. A mail server that
+times out after accepting the message can, rarely, lead to a duplicate.
+
+A report missed because the application was not running at its hour is not sent later.
+`POST /api/report` sends today's report unless it was sent already
+([../api/rest.md](../api/rest.md)); it is also how a test e-mail is sent. Sent before 07:00, it takes
+the place of that day's scheduled report.
+
+The state is visible at `GET /api/report` (the latest delivery of each kind) and in the log. The log and the
 database hold only the code and the exception types, never the mail server's message, which may
 contain addresses.
 
@@ -70,5 +81,5 @@ challenges available" needs the `available` list, not read yet (roadmap, after t
 
 ## Sample and tests
 
-`ReportComposerTest` writes a sample from invented data to `target/report-sample/`
-(`report.html`, `report.txt`). `ReportDeliveryIT` sends through a fake SMTP server (GreenMail).
+`ReportComposerTest` writes samples from invented data to `target/report-sample/`
+(`report.html`, `report.txt`, `evening.html`, `evening.txt`). `ReportDeliveryIT` sends through a fake SMTP server (GreenMail).

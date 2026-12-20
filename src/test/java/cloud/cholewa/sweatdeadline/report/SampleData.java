@@ -37,8 +37,9 @@ final class SampleData {
     }
 
     static ReportProperties properties() {
-        return new ReportProperties(false, "0 0 7 * * *", "from@example.test", "to@example.test",
-            "https://app.example.test", Duration.ofSeconds(5), Duration.ofMinutes(10));
+        return new ReportProperties(false, "0 0 7 * * *", true, "0 0 21 * * *", "from@example.test",
+            "to@example.test", "https://app.example.test", Duration.ofSeconds(5), Duration.ofMinutes(10),
+            List.of(Duration.ofMinutes(10), Duration.ofMinutes(20)));
     }
 
     private static final ChallengeView STEPS = view(1, "Step Month", "challenge_total_step_300k_2026_12", 4,
@@ -79,6 +80,30 @@ final class SampleData {
             List.of(CARDIO),
             List.of(simple("challenge_walking_average_pace_2026_12", ChallengeUnit.DISTANCE_M)),
             List.of());
+    }
+
+    /** An invented evening of the same day. */
+    static DayChanges today() {
+        return new DayChanges(TODAY,
+            List.of(
+                todayEntry(STEPS, "9120", false),
+                todayEntry(RUN, "5100", false),
+                todayEntry(WALK, "3600", true),
+                todayEntry(CALORIES, "0", false),
+                todayEntry(ACTIVE_MONTH, "0", false),
+                entry(simple("challenge_meditations_2026_12", ChallengeUnit.DAYS), DeltaQuality.NO_DATA, null)),
+            List.of(), List.of(CARDIO), List.of(ACTIVE_MONTH), List.of());
+    }
+
+    private static DayChanges.Entry todayEntry(ChallengeView view, String delta, boolean earlierDays) {
+        return new DayChanges.Entry(view, new DayProgress(TODAY, view.progress(), new BigDecimal(delta),
+            DeltaQuality.IN_PROGRESS, TODAY.minusDays(1), at(TODAY.minusDays(1), 23, 45), at(TODAY, 21, 0), false,
+            earlierDays, false));
+    }
+
+    static SyncState readAt(int hour, int minute) {
+        SyncRunView run = run(at(TODAY, hour, minute), SyncStatus.OK);
+        return new SyncState(null, false, false, run, run, false);
     }
 
     static DayChanges day(DayChanges.Entry... entries) {

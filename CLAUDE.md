@@ -2,7 +2,8 @@
 
 Full-stack application that tracks the Garmin Connect challenges of its owner, stores a daily
 snapshot of their progress and sends a morning e-mail (7:00, Europe/Warsaw) with yesterday's
-progress and a plan for today. Single deployable: Spring Boot backend serving the React UI.
+progress and a plan for today, and an optional evening one (21:00) with today's progress and what is
+at risk tomorrow. Single deployable: Spring Boot backend serving the React UI.
 
 ## Working rules
 
@@ -39,14 +40,17 @@ progress and a plan for today. Single deployable: Spring Boot backend serving th
 
 ## Definition of done
 
-A change is done only when it runs in the cluster, not when it is merged. Every change ends with:
+A change is done only when it runs in the cluster, not when it is merged. One change is **one pull
+request**: code, the image tag in `k8s/sweat-deadline.yaml` (the version to be released right after
+the merge) and all documentation, written as it will be true after the deployment. No separate
+deployment or documentation pull request. Every change ends with:
 
 1. UI changes: the interface shown to the owner and their remarks applied **before** the merge.
-2. After the owner's merge: a new version released through `release.yml` (version chosen by the assistant, the owner
-   told), pipeline and Docker Hub image checked; only then the image tag in `k8s/sweat-deadline.yaml`
-   is set to it.
-3. That version deployed to the cluster (`kubectl --context home`) and checked: pod ready, health
-   UP, the changed behaviour exercised, logs free of errors and private data.
+2. After the owner's merge: that version released through `release.yml` (version chosen by the
+   assistant, the owner told), pipeline and Docker Hub image checked.
+3. Only after the image is checked: that version deployed to the cluster (`kubectl --context home`)
+   and checked: pod ready, health UP, the changed behaviour exercised, logs free of errors and
+   private data.
 
 Procedure, rollback and the pinned-tag rule: [docs/deployment/ci-cd.md](docs/deployment/ci-cd.md#release-and-deploy).
 Every action on the live system (database, DNS, `kubectl apply`, release) is announced to the owner
@@ -77,7 +81,7 @@ PostgreSQL 17 with Testcontainers (Docker must be running) and a stubbed Garmin
 ## Layout
 
 - `src/main/java/cloud/cholewa/sweatdeadline/` - backend, one package per domain
-  (`status`, `garmin`, `challenge`; `report` planned).
+  (`status`, `garmin`, `challenge`, `report`).
 - `src/main/resources/db/migration/` - Flyway migrations `V<n>__<description>.sql`.
 - `frontend/` - React UI.
 - `tools/garmin-login/` - Python login tool run by the owner on their computer (Garmin MFA login,
@@ -96,7 +100,8 @@ Read only the file for the domain you are working on.
 | Architecture, modules, data flow        | [docs/architecture/overview.md](docs/architecture/overview.md) |
 | Garmin Connect access, MFA, tokens      | [docs/garmin/integration.md](docs/garmin/integration.md)    |
 | Challenge model and daily snapshots     | [docs/domain/challenges.md](docs/domain/challenges.md)      |
-| Morning e-mail report                   | [docs/reports/morning-email.md](docs/reports/morning-email.md) |
+| Morning e-mail report, delivery rules   | [docs/reports/morning-email.md](docs/reports/morning-email.md) |
+| Evening e-mail report                   | [docs/reports/evening-email.md](docs/reports/evening-email.md) |
 | REST API                                | [docs/api/rest.md](docs/api/rest.md)                        |
 | Frontend                                | [docs/frontend/overview.md](docs/frontend/overview.md)      |
 | CI/CD, Sonar, Docker Hub, secrets       | [docs/deployment/ci-cd.md](docs/deployment/ci-cd.md)        |

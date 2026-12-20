@@ -8,9 +8,10 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.annotation.Scheduled;
+import reactor.core.publisher.Flux;
 
 /**
- * The 07:00 report.
+ * The 07:00 and 21:00 reports, and the automatic attempts after a failed send.
  */
 @Slf4j
 @Configuration(proxyBeanMethods = false)
@@ -20,13 +21,25 @@ import org.springframework.scheduling.annotation.Scheduled;
 public class ReportScheduler {
 
     private final ReportService reports;
+    private final ReportProperties properties;
 
     @Scheduled(cron = "${sweat-deadline.report.cron:0 0 7 * * *}", zone = "${sweat-deadline.zone:Europe/Warsaw}")
     public void morningReport() {
-        reports.send(ReportTrigger.SCHEDULED)
-            .subscribe(
-                delivery -> log.debug("Scheduled report: {}", delivery.getStatus()),
-                error -> log.warn("Scheduled report not sent: {}", error.getClass().getSimpleName()));
+        send(ReportKind.MORNING);
+    }
+
+    @Scheduled(cron = "${sweat-deadline.report.evening-cron:0 0 21 * * *}",
+        zone = "${sweat-deadline.zone:Europe/Warsaw}")
+    public void eveningReport() {
+        if (!properties.eveningEnabled()) {
+            return;
+        }
+        send(ReportKind.EVENING);
+    }
+
+    @Scheduled(fixedDelayString = "PT1M", initialDelayString = "PT1M")
+    public void retryFailedReports() {
+        subscribe(reports.retryFailed());
     }
 
     @EventListener(ApplicationReadyEvent.class)
@@ -35,5 +48,15 @@ public class ReportScheduler {
             .subscribe(
                 closed -> log.debug("{} abandoned report deliveries closed", closed),
                 error -> log.warn("Abandoned report deliveries not closed: {}", error.getClass().getSimpleName()));
+    }
+
+    private void send(ReportKind kind) {
+        subscribe(reports.send(kind, ReportTrigger.SCHEDULED).flux());
+    }
+
+    private static void subscribe(Flux<ReportDelivery> deliveries) {
+        deliveries.subscribe(
+            delivery -> log.debug("{} report: {}", delivery.getKind(), delivery.getStatus()),
+            error -> log.warn("Report not sent: {}", error.getClass().getSimpleName()));
     }
 }

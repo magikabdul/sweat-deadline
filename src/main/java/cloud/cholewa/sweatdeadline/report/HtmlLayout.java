@@ -29,8 +29,7 @@ final class HtmlLayout {
         HtmlLayout html = new HtmlLayout();
         html.header(report);
         report.warnings().forEach(html::warning);
-        html.today(report.today());
-        html.yesterday(report.yesterday());
+        html.body(report);
         html.footer(appUrl);
         return """
             <!DOCTYPE html>
@@ -51,6 +50,47 @@ final class HtmlLayout {
             + END);
     }
 
+    private void body(Report report) {
+        switch (report) {
+            case Report.Morning morning -> morning(morning);
+            case Report.Evening evening -> evening(evening);
+        }
+    }
+
+    private void morning(Report.Morning report) {
+        today(report.today());
+        changes("Wczoraj, ", report.yesterday());
+    }
+
+    private void evening(Report.Evening report) {
+        changes("Dziś, ", report.today());
+        risks(report.atRisk());
+        muted(EveningNotes.WATCH_SYNC);
+    }
+
+    private void risks(List<Report.Risk> risks) {
+        heading("Zagrożone jutro");
+        if (risks.isEmpty()) {
+            add(BLOCK + CARD + "padding:12px;\">" + EveningNotes.NOTHING_AT_RISK + END);
+        }
+        risks.forEach(this::risk);
+    }
+
+    private void risk(Report.Risk risk) {
+        add(BLOCK + CARD + "padding:12px;margin-bottom:8px;\">"
+            + titleRow(risk.icon(), risk.name(), risk.demand())
+            + bar(risk.percent())
+            + MUTED_BLOCK + MUTED + ";\">" + risk.percent() + "% · " + escape(risk.detail()) + END + END);
+    }
+
+    private static String titleRow(String icon, String name, String demand) {
+        return TABLE + "><tr>"
+            + "<td style=\"font-weight:600;\">" + icon + " " + escape(name) + "</td>"
+            + "<td align=\"right\" style=\"font-weight:700;color:" + WARN + ";white-space:nowrap;\">"
+            + escape(demand) + "</td>"
+            + "</tr></table>";
+    }
+
     private void warning(String warning) {
         add(BLOCK + "background:" + WARN_BG + ";border:1px solid " + WARN
             + ";border-radius:10px;padding:10px 12px;margin-bottom:8px;\">⚠️ " + escape(warning) + END);
@@ -69,11 +109,7 @@ final class HtmlLayout {
 
     private void card(Report.Card card) {
         add(BLOCK + CARD + "padding:12px;margin-bottom:8px;\">"
-            + TABLE + "><tr>"
-            + "<td style=\"font-weight:600;\">" + card.icon() + " " + escape(card.name()) + "</td>"
-            + "<td align=\"right\" style=\"font-weight:700;color:" + WARN + ";white-space:nowrap;\">dziś "
-            + escape(card.requiredToday()) + "</td>"
-            + "</tr></table>"
+            + titleRow(card.icon(), card.name(), "dziś " + card.requiredToday())
             + bar(card.percent())
             + "<div>" + escape(card.progress()) + " · " + card.percent() + "% <span style=\"color:" + MUTED + ";\">(plan: "
             + card.expectedPercent() + "%)</span>" + END
@@ -104,8 +140,8 @@ final class HtmlLayout {
             + "%</span>", escape(row.requiredToday()));
     }
 
-    private void yesterday(Report.Yesterday day) {
-        heading("Wczoraj, " + PolishFormat.day(day.date()));
+    private void changes(String title, Report.Changes day) {
+        heading(title + PolishFormat.day(day.date()));
         add(BLOCK + CARD + "padding:4px 12px;\">" + TABLE + ">");
         if (day.progressed().isEmpty()) {
             add("<tr><td style=\"padding:6px 0;\">Brak zanotowanych postępów.</td></tr>");

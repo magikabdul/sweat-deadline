@@ -27,8 +27,8 @@ final class Redactor {
         Pattern.compile("[\\w.+-]++@[\\w-]++(?:\\.[\\w-]++)++"),
         Pattern.compile("eyJ[\\w-]+\\.[\\w-]+\\.[\\w-]+"),
         Pattern.compile("(?i)(?<=bearer )[\\w.~+/=-]+"),
-        // IPv4, also inside host/address:port
-        Pattern.compile("(?<![\\d.])(?:\\d{1,3}\\.){3}\\d{1,3}(?![\\d.])"),
+        // IPv4, also inside host/address:port; not the version in "using Java 21.0.9.1"
+        Pattern.compile("(?<!Java )(?<![\\d.])(?:\\d{1,3}\\.){3}\\d{1,3}(?![\\d.])"),
         // IPv6: full, or shortened with ::
         Pattern.compile("(?<![\\w:])(?:(?:[0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}"
             + "|(?:[0-9a-fA-F]{1,4}:){1,6}:(?:[0-9a-fA-F]{1,4}(?::[0-9a-fA-F]{1,4}){0,5})?)(?![\\w:])"),

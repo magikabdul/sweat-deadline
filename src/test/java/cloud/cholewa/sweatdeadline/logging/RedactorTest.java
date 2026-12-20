@@ -42,6 +42,7 @@ class RedactorTest {
         Successfully applied 3 migrations to schema "public", now at version v3 (execution time 00:00.050s)
         at cloud.cholewa.sweatdeadline.challenge.SyncService.execute(SyncService.java:716)
         Netty started on port 8080 (http)
+        Starting SweatDeadlineApplication v0.5.0 using Java 21.0.9.1 with PID 1
         Garmin tokens refreshed; access token valid until 2026-12-19T05:00:00Z
         """)
     void leavesOrdinaryLinesAlone(String line) {
