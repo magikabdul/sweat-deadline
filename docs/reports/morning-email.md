@@ -77,9 +77,11 @@ Challenge titles and icons are the UI's (`ChallengeTitles` mirrors `frontend/src
    - behind: a card each with today's required amount, progress bar, progress and planned
      percentage, what is left and until when;
    - on track: one line each with today's required amount;
-   - finished, without a measurable pace and not started yet: counted only.
-3. **Yesterday**: progress per challenge; then challenges finished, ended without their goal
-   ("can no longer be finished") and newly joined (yesterday or found this morning).
+   - without a measurable pace and not started yet: counted only; finished ones are not mentioned.
+3. **Yesterday**: progress per challenge still open at the end of that day; then challenges ended
+   without their goal ("can no longer be finished") and newly joined (yesterday or found this morning).
+   Finished challenges (earned by that day or at their goal) are left out entirely; the weekly step
+   challenge stays, its step count does not finish it.
 
 Only a delta with `fullDay: true` is shown as yesterday's progress. The others are qualified:
 

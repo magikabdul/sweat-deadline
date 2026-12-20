@@ -42,7 +42,7 @@ Routing is hash based (`#/`, `#/miesiac/2026-11`, `#/dzis`, `#/wczoraj`, `#/wyzw
 | View | Data | Notes |
 |------|------|-------|
 | Challenges | `GET /api/challenges?month=`, `GET /api/sync` | month picker; summary tiles with the last synchronisation and the watch's data time; groups by pace status; ring, progress bar with a marker for where one should be today, required pace per day |
-| Today and yesterday | `GET /api/days/{today\|yesterday}` | a tile per challenge: delta honest about `DeltaQuality` (below) and the total of that day; earned, joined, ending; the day's last synchronisations, earlier ones folded |
+| Today and yesterday | `GET /api/days/{today\|yesterday}` | a tile per challenge still waiting for progress that day (finished and one-time ones are left out; the weekly step challenge stays, the step count does not finish it): delta honest about `DeltaQuality` (below) and the total of that day; earned, joined, ending; the day's last synchronisations, earlier ones folded |
 | History | `GET /api/challenges/{id}/history` | tiles, cumulative chart (SVG, no library), table of days with their data quality |
 | Garmin and synchronisation | `GET /api/sync`, `POST /api/sync` | the button (disabled while a run goes), the watch's data time and a pause of the refresh, connection, last and last successful run |
 

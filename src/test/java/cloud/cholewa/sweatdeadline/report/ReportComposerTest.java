@@ -37,7 +37,7 @@ class ReportComposerTest {
         assertThat(yesterday.baseline()).containsExactly("K2");
         assertThat(yesterday.incomplete()).containsExactly("Polubienia");
         assertThat(yesterday.joined()).containsExactly("Spacer weekendowy");
-        assertThat(yesterday.earned()).containsExactly("Intensywne cardio");
+        assertThat(yesterday.earned()).isEmpty();
         assertThat(yesterday.missed()).containsExactly("Szybki marsz");
     }
 
@@ -53,9 +53,22 @@ class ReportComposerTest {
         assertThat(report.today().behind().getLast().remaining()).endsWith("ostatni dzień!");
         assertThat(report.today().onTrack()).extracting(Report.Row::name)
             .containsExactly("Miesiąc kroków", "Czas na spacer");
-        assertThat(report.today().done()).isEqualTo(1);
         assertThat(report.today().withoutPace()).isEqualTo(1);
         assertThat(report.today().upcoming()).isEqualTo(1);
+    }
+
+    @Test
+    void leavesFinishedChallengesOutOfTheDaysProgress() {
+        DayChanges finished = SampleData.day(
+            SampleData.entry(SampleData.CARDIO, DeltaQuality.COMPLETE, "600"),
+            SampleData.entry(SampleData.CARDIO, DeltaQuality.NO_DATA, null));
+
+        Report.Changes yesterday = composer.morning(SampleData.TODAY, finished, List.of(), SampleData.fresh())
+            .yesterday();
+
+        assertThat(yesterday.progressed()).isEmpty();
+        assertThat(yesterday.unknown()).isEmpty();
+        assertThat(yesterday.unchanged()).isZero();
     }
 
     @Test
@@ -120,7 +133,7 @@ class ReportComposerTest {
     void qualifiesAnEveningFigureCountedOnlyFromTheFirstReadingOfTheDay() {
         Report.Evening report = evening().evening(SampleData.TODAY,
             SampleData.day(SampleData.sinceFirstReading(SampleData.RUN, "3000"),
-                SampleData.sinceFirstReading(SampleData.CARDIO, "0")),
+                SampleData.sinceFirstReading(SampleData.CALORIES, "0")),
             List.of(), SampleData.readAt(20, 59));
 
         assertThat(report.today().progressed()).singleElement().satisfies(line -> {
@@ -128,7 +141,7 @@ class ReportComposerTest {
             assertThat(line.note()).isEqualTo("liczone od pierwszego odczytu, 18 gru, 06:40");
         });
         assertThat(report.today().unchanged()).isZero();
-        assertThat(report.today().incomplete()).containsExactly("Intensywne cardio");
+        assertThat(report.today().incomplete()).containsExactly("Spalanie kalorii");
     }
 
     @Test

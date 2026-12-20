@@ -84,6 +84,7 @@ deliveries into `report_dispatch` and leaves `report_delivery` in place, so a ro
 still works (it does not know the deliveries made since). The scheduled 07:00 send was seen on
 20 December; not yet seen: the scheduled 21:00 send.
 
-`0.6.0` (automatic refresh, the wait for the watch, UI remarks) replaces it: migration `V5` adds two
-columns to `sync_run`. A rollback to `0.5.0` needs one statement first, because it cannot read the
+`0.6.0` (automatic refresh, the wait for the watch, UI remarks) replaced it on 20 December: migration
+`V5` adds two columns to `sync_run`; health UP, the watch upload time read and the first automatic
+synchronisation seen. `0.6.1` (only open challenges in "Today and yesterday") follows it. A rollback to `0.5.0` needs one statement first, because it cannot read the
 new trigger: `UPDATE sync_run SET trigger = 'SCHEDULED' WHERE trigger = 'AUTOMATIC';`
