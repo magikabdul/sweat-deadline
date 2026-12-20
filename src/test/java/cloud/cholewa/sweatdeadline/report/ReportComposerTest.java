@@ -9,6 +9,7 @@ import cloud.cholewa.sweatdeadline.challenge.SyncStatus;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -18,7 +19,7 @@ class ReportComposerTest {
 
     @Test
     void sortsYesterdayByHowGoodTheFigureIs() {
-        Report.Yesterday yesterday = composer.compose(SampleData.TODAY, SampleData.yesterday(), SampleData.current(),
+        Report.Changes yesterday = composer.morning(SampleData.TODAY, SampleData.yesterday(), SampleData.current(),
             SampleData.fresh()).yesterday();
 
         assertThat(yesterday.progressed()).extracting(Report.Line::name, Report.Line::note)
@@ -42,7 +43,7 @@ class ReportComposerTest {
 
     @Test
     void plansTodayWithTheChallengesToCatchUpFirst() {
-        Report report = composer.compose(SampleData.TODAY, SampleData.yesterday(), SampleData.current(),
+        Report.Morning report = composer.morning(SampleData.TODAY, SampleData.yesterday(), SampleData.current(),
             SampleData.fresh());
 
         assertThat(report.stale()).isFalse();
@@ -59,7 +60,7 @@ class ReportComposerTest {
 
     @Test
     void warnsWhenGarminWasNotReadToday() {
-        Report report = composer.compose(SampleData.TODAY, SampleData.yesterday(), SampleData.current(),
+        Report.Morning report = composer.morning(SampleData.TODAY, SampleData.yesterday(), SampleData.current(),
             SampleData.staleAndLoggedOut());
 
         assertThat(report.stale()).isTrue();
@@ -73,16 +74,16 @@ class ReportComposerTest {
         DayChanges nothing = new DayChanges(SampleData.TODAY.minusDays(1), List.of(), List.of(), List.of(), List.of(),
             List.of());
 
-        assertThat(composer.compose(SampleData.TODAY, nothing, List.of(), SampleData.read(SyncStatus.PARTIAL)).warnings())
+        assertThat(composer.morning(SampleData.TODAY, nothing, List.of(), SampleData.read(SyncStatus.PARTIAL)).warnings())
             .singleElement().asString().contains("niepełna");
-        assertThat(composer.compose(SampleData.TODAY, nothing, List.of(), SampleData.neverRead()).warnings())
+        assertThat(composer.morning(SampleData.TODAY, nothing, List.of(), SampleData.neverRead()).warnings())
             .singleElement().asString().contains("żadnych danych");
     }
 
     /** Also leaves the sample the owner reviews in target/report-sample. */
     @Test
     void rendersBothBodies() throws Exception {
-        Report report = composer.compose(SampleData.TODAY, SampleData.yesterday(), SampleData.current(),
+        Report.Morning report = composer.morning(SampleData.TODAY, SampleData.yesterday(), SampleData.current(),
             SampleData.fresh());
         ReportRenderer renderer = new ReportRenderer(SampleData.properties());
 
@@ -97,8 +98,83 @@ class ReportComposerTest {
     }
 
     @Test
+    void sumsUpTheEveningWithWhatIsAtRiskTomorrow() {
+        Report.Evening report = evening().evening(SampleData.TODAY, SampleData.today(), SampleData.current(),
+            SampleData.readAt(20, 59));
+
+        assertThat(report.stale()).isFalse();
+        assertThat(report.warnings()).isEmpty();
+        assertThat(report.today().progressed()).extracting(Report.Line::name, Report.Line::note)
+            .containsExactly(tuple("Miesiąc kroków", null), tuple("Bieg na 50 mil", null),
+                tuple("Czas na spacer", "zawiera też wcześniejsze dni, od 17 gru, 23:45"));
+        assertThat(report.today().unchanged()).isEqualTo(2);
+        assertThat(report.today().earned()).containsExactly("Intensywne cardio");
+        assertThat(report.today().missed()).isEmpty();
+        assertThat(report.atRisk()).extracting(Report.Risk::name)
+            .containsExactly("Bieg na 50 mil", "Spalanie kalorii", "Aktywny miesiąc");
+        assertThat(report.atRisk().getFirst().demand()).startsWith("od jutra").endsWith("dziennie");
+        assertThat(report.atRisk().getLast().detail()).endsWith("kończy się dziś o północy!");
+    }
+
+    @Test
+    void qualifiesAnEveningFigureCountedOnlyFromTheFirstReadingOfTheDay() {
+        Report.Evening report = evening().evening(SampleData.TODAY,
+            SampleData.day(SampleData.sinceFirstReading(SampleData.RUN, "3000"),
+                SampleData.sinceFirstReading(SampleData.CARDIO, "0")),
+            List.of(), SampleData.readAt(20, 59));
+
+        assertThat(report.today().progressed()).singleElement().satisfies(line -> {
+            assertThat(line.amount()).startsWith("≥ +");
+            assertThat(line.note()).isEqualTo("liczone od pierwszego odczytu, 18 gru, 06:40");
+        });
+        assertThat(report.today().unchanged()).isZero();
+        assertThat(report.today().incomplete()).containsExactly("Intensywne cardio");
+    }
+
+    @Test
+    void callsTheEveningFiguresStaleWhenOnlyTheMorningReadWorked() {
+        Report.Evening report = evening().evening(SampleData.TODAY, SampleData.today(), List.of(),
+            SampleData.readAt(6, 40));
+
+        assertThat(report.stale()).isTrue();
+        assertThat(report.warnings()).singleElement().asString().contains("Nie udało się teraz pobrać", "06:40");
+    }
+
+    /** Also leaves the sample the owner reviews in target/report-sample. */
+    @Test
+    void rendersTheEveningBodies() throws Exception {
+        Report report = evening().evening(SampleData.TODAY, SampleData.today(), SampleData.current(),
+            SampleData.readAt(20, 59));
+
+        ReportMessage message = new ReportRenderer(SampleData.properties()).render(report);
+
+        assertThat(message.subject()).isEqualTo("Sweat Deadline · 18 grudnia wieczorem: zagrożone jutro: 3");
+        assertThat(message.text()).contains("DZIŚ, 18 grudnia", "ZAGROŻONE JUTRO", "zegarek");
+        assertThat(message.html()).contains("Dziś, 18 grudnia", "Zagrożone jutro", "od jutra");
+        Path sample = Files.createDirectories(Path.of("target", "report-sample"));
+        Files.writeString(sample.resolve("evening.html"), message.html(), StandardCharsets.UTF_8);
+        Files.writeString(sample.resolve("evening.txt"), message.subject() + "\n\n" + message.text(),
+            StandardCharsets.UTF_8);
+    }
+
+    @Test
+    void saysSoWhenNothingIsAtRisk() {
+        Report report = evening().evening(SampleData.TODAY, SampleData.day(), List.of(), SampleData.readAt(20, 59));
+
+        ReportMessage message = new ReportRenderer(SampleData.properties()).render(report);
+
+        assertThat(message.subject()).endsWith("nic nie jest zagrożone");
+        assertThat(message.text()).contains("Nic nie jest zagrożone");
+        assertThat(message.html()).contains("Nic nie jest zagrożone");
+    }
+
+    private static ReportComposer evening() {
+        return new ReportComposer(Clock.fixed(SampleData.at(SampleData.TODAY, 21, 0), SampleData.WARSAW));
+    }
+
+    @Test
     void escapesNamesAndShowsStaleDataInTheSubject() {
-        Report report = composer.compose(SampleData.TODAY,
+        Report.Morning report = composer.morning(SampleData.TODAY,
             SampleData.day(SampleData.entry(SampleData.unknown("<b>Own & new</b>"), DeltaQuality.COMPLETE, "1")),
             List.of(), SampleData.neverRead());
 

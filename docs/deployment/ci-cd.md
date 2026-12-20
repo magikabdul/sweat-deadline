@@ -54,8 +54,9 @@ uses the tag name as the Maven version and the image tag.
 
 1. The owner merges the pull request of the change. Check that `main` is green (`CI.yml`,
    `sonar.yml`).
-2. The version is decided here, by the assistant (semantic; the owner is told which and why). The
-   pull request does not bump the image tag.
+2. The version is decided before the pull request, by the assistant (semantic; the owner is told
+   which and why). The same pull request sets it as the image tag in `k8s/sweat-deadline.yaml` and
+   updates the documentation; there is no separate deployment pull request.
 3. Create the release (this triggers `release.yml`):
 
    ```shell
@@ -69,9 +70,9 @@ uses the tag name as the Maven version and the image tag.
    docker manifest inspect magikabdul/sweat-deadline:0.1.0
    ```
 
-5. Only now write the released version into the image tag of `k8s/sweat-deadline.yaml` (small
-   `feature/deploy-<version>` pull request; the owner merges it). Between that merge and the
-   `kubectl apply` git is ahead of the cluster. Then deploy, with the owner's yes:
+5. Deploy only after the release and the image are checked: between the merge and the
+   `kubectl apply` git is ahead of the cluster, and until the image exists nobody may apply the
+   manifest. With the owner's yes:
 
    ```shell
    kubectl --context home apply -f k8s/sweat-deadline.yaml

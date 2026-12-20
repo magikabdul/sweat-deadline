@@ -37,13 +37,14 @@ final class SampleData {
     }
 
     static ReportProperties properties() {
-        return new ReportProperties(false, "0 0 7 * * *", "from@example.test", "to@example.test",
-            "https://app.example.test", Duration.ofSeconds(5), Duration.ofMinutes(10));
+        return new ReportProperties(false, "0 0 7 * * *", true, "0 0 21 * * *", "from@example.test",
+            "to@example.test", "https://app.example.test", Duration.ofSeconds(5), Duration.ofMinutes(10),
+            List.of(Duration.ofMinutes(10), Duration.ofMinutes(20)));
     }
 
     private static final ChallengeView STEPS = view(1, "Step Month", "challenge_total_step_300k_2026_12", 4,
         ChallengeUnit.STEPS, "300000", "188400", PaceStatus.ON_TRACK, "7971.43", "164516", 14);
-    private static final ChallengeView RUN = view(2, "Run 50 Miles", "challenge_total_run_50miles_2026_12", 1,
+    static final ChallengeView RUN = view(2, "Run 50 Miles", "challenge_total_run_50miles_2026_12", 1,
         ChallengeUnit.DISTANCE_M, "80467.2", "31200", PaceStatus.BEHIND, "3519.09", "44127", 14);
     private static final ChallengeView CALORIES = view(3, "Calories", "challenge_total_8000_calories_2026_12", 9,
         ChallengeUnit.ACTIVE_CALORIES, "8000", "3900", PaceStatus.BEHIND, "292.86", "4387", 14);
@@ -51,7 +52,7 @@ final class SampleData {
         ChallengeUnit.ACTIVITIES, "20", "19", PaceStatus.BEHIND, "1", "19.5", 1);
     private static final ChallengeView WALK = view(5, "Walk 15 Hours", "challenge_total_walk_15_hours_2026_12", 5,
         ChallengeUnit.SECONDS, "54000", "36600", PaceStatus.ON_TRACK, "1243", "29600", 14);
-    private static final ChallengeView CARDIO = view(6, "Cardio", "challenge_cardio_3_hours_2026_12", 11,
+    static final ChallengeView CARDIO = view(6, "Cardio", "challenge_cardio_3_hours_2026_12", 11,
         ChallengeUnit.SECONDS, "10800", "10800", PaceStatus.DONE, "0", "5900", 14);
     private static final ChallengeView K2 = view(7, "K2", "virtual_climb_k2", 13,
         ChallengeUnit.ELEVATION_M, "8611", "1204", PaceStatus.NOT_APPLICABLE, "0", "0", 14);
@@ -79,6 +80,36 @@ final class SampleData {
             List.of(CARDIO),
             List.of(simple("challenge_walking_average_pace_2026_12", ChallengeUnit.DISTANCE_M)),
             List.of());
+    }
+
+    /** An invented evening of the same day. */
+    static DayChanges today() {
+        return new DayChanges(TODAY,
+            List.of(
+                todayEntry(STEPS, "9120", false),
+                todayEntry(RUN, "5100", false),
+                todayEntry(WALK, "3600", true),
+                todayEntry(CALORIES, "0", false),
+                todayEntry(ACTIVE_MONTH, "0", false),
+                entry(simple("challenge_meditations_2026_12", ChallengeUnit.DAYS), DeltaQuality.NO_DATA, null)),
+            List.of(), List.of(CARDIO), List.of(ACTIVE_MONTH), List.of());
+    }
+
+    private static DayChanges.Entry todayEntry(ChallengeView view, String delta, boolean earlierDays) {
+        return new DayChanges.Entry(view, new DayProgress(TODAY, view.progress(), new BigDecimal(delta),
+            DeltaQuality.IN_PROGRESS, TODAY.minusDays(1), at(TODAY.minusDays(1), 23, 45), at(TODAY, 21, 0), false,
+            earlierDays, false));
+    }
+
+    /** A challenge first imported this morning: there is no earlier day to count from. */
+    static DayChanges.Entry sinceFirstReading(ChallengeView view, String delta) {
+        return new DayChanges.Entry(view, new DayProgress(TODAY, view.progress(), new BigDecimal(delta),
+            DeltaQuality.IN_PROGRESS, TODAY, at(TODAY, 6, 40), at(TODAY, 21, 0), false, false, false));
+    }
+
+    static SyncState readAt(int hour, int minute) {
+        SyncRunView run = run(at(TODAY, hour, minute), SyncStatus.OK);
+        return new SyncState(null, false, false, run, run, false);
     }
 
     static DayChanges day(DayChanges.Entry... entries) {

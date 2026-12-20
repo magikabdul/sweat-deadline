@@ -3,7 +3,7 @@ package cloud.cholewa.sweatdeadline.report;
 import java.util.List;
 
 /** The plain text body. */
-final class TextLayout {
+final class TextLayout extends ReportLayout {
 
     private final StringBuilder out = new StringBuilder();
 
@@ -11,19 +11,48 @@ final class TextLayout {
         TextLayout text = new TextLayout();
         text.line("SWEAT DEADLINE – " + PolishFormat.weekdayDay(report.date()));
         report.warnings().forEach(text::warning);
-        text.today(report.today());
-        text.yesterday(report.yesterday());
+        text.body(report);
         if (appUrl != null && !appUrl.isBlank()) {
             text.line("").line(appUrl);
         }
         return text.out.toString();
     }
 
+    @Override
+    void yesterday(Report.Changes day) {
+        changes("WCZORAJ, ", day);
+    }
+
+    @Override
+    void doneToday(Report.Changes day) {
+        changes("DZIŚ, ", day);
+    }
+
+    @Override
+    void watchSync() {
+        line("").line(EveningNotes.WATCH_SYNC);
+    }
+
+    @Override
+    void risks(List<Report.Risk> risks) {
+        section("ZAGROŻONE JUTRO");
+        if (risks.isEmpty()) {
+            line(EveningNotes.NOTHING_AT_RISK);
+        }
+        risks.forEach(this::risk);
+    }
+
+    private void risk(Report.Risk risk) {
+        line("- %s: %s (%d%%)".formatted(risk.name(), risk.demand(), risk.percent()));
+        line("  " + risk.detail());
+    }
+
     private void warning(String warning) {
         line("").line("UWAGA: " + warning);
     }
 
-    private void today(Report.Today today) {
+    @Override
+    void today(Report.Today today) {
         section("PLAN NA DZIŚ");
         line(today.behind().isEmpty() ? "Nic do nadrobienia." : "Do nadrobienia:");
         today.behind().forEach(this::card);
@@ -45,8 +74,8 @@ final class TextLayout {
         line("- %s: %s (%d%%)".formatted(row.name(), row.requiredToday(), row.percent()));
     }
 
-    private void yesterday(Report.Yesterday day) {
-        section("WCZORAJ, " + PolishFormat.day(day.date()));
+    private void changes(String title, Report.Changes day) {
+        section(title + PolishFormat.day(day.date()));
         if (day.progressed().isEmpty()) {
             line("Brak zanotowanych postępów.");
         }

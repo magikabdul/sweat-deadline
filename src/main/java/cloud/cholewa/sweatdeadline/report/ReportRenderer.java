@@ -15,10 +15,21 @@ class ReportRenderer {
     }
 
     private static String subject(Report report) {
-        String state = report.today().behind().isEmpty()
+        String prefix = report.stale() ? "⚠ nieaktualne dane – " : "";
+        String day = PolishFormat.day(report.date());
+        return switch (report) {
+            case Report.Morning morning -> "Sweat Deadline · %s: %s%s".formatted(day, prefix, state(morning));
+            case Report.Evening evening -> "Sweat Deadline · %s wieczorem: %s%s".formatted(day, prefix, state(evening));
+        };
+    }
+
+    private static String state(Report.Morning report) {
+        return report.today().behind().isEmpty()
             ? "wszystko zgodnie z planem"
             : "do nadrobienia: " + report.today().behind().size();
-        String prefix = report.stale() ? "⚠ nieaktualne dane – " : "";
-        return "Sweat Deadline · %s: %s%s".formatted(PolishFormat.day(report.date()), prefix, state);
+    }
+
+    private static String state(Report.Evening report) {
+        return report.atRisk().isEmpty() ? "nic nie jest zagrożone" : "zagrożone jutro: " + report.atRisk().size();
     }
 }

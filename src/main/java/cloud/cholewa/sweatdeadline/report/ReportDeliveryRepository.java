@@ -8,23 +8,29 @@ import org.springframework.data.repository.reactive.ReactiveCrudRepository;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
-public interface ReportDeliveryRepository extends ReactiveCrudRepository<ReportDelivery, LocalDate> {
+public interface ReportDeliveryRepository extends ReactiveCrudRepository<ReportDelivery, Long> {
 
-    Mono<ReportDelivery> findFirstByOrderByReportDateDesc();
+    Mono<ReportDelivery> findFirstByKindOrderByReportDateDesc(ReportKind kind);
+
+    Mono<ReportDelivery> findByReportDateAndKind(LocalDate reportDate, ReportKind kind);
 
     Flux<ReportDelivery> findByStatusAndAttemptedAtLessThan(DeliveryStatus status, Instant before);
 
+    Flux<ReportDelivery> findByReportDateAndStatusAndErrorCode(LocalDate reportDate, DeliveryStatus status,
+                                                              ReportError errorCode);
+
     /**
-     * Takes the day for one attempt, atomically: 1 when the day had no delivery, or a failed one attempted no later
-     * than {@code retryBefore}; 0 otherwise.
+     * Takes the day and kind for one attempt, atomically: 1 when there was no delivery, or a failed one attempted no
+     * later than {@code retryBefore}; 0 otherwise.
      */
     @Modifying
     @Query("""
-        INSERT INTO report_delivery (report_date, status, trigger, attempted_at)
-        VALUES (:date, 'SENDING', :trigger, :now)
-        ON CONFLICT (report_date) DO UPDATE
-        SET status = 'SENDING', trigger = :trigger, attempted_at = :now, stale = NULL, error_code = NULL
-        WHERE report_delivery.status = 'FAILED' AND report_delivery.attempted_at <= :retryBefore
+        INSERT INTO report_dispatch (report_date, kind, status, trigger, attempted_at, attempts)
+        VALUES (:date, :kind, 'SENDING', :trigger, :now, 1)
+        ON CONFLICT (report_date, kind) DO UPDATE
+        SET status = 'SENDING', trigger = :trigger, attempted_at = :now, stale = NULL, error_code = NULL,
+            attempts = report_dispatch.attempts + 1
+        WHERE report_dispatch.status = 'FAILED' AND report_dispatch.attempted_at <= :retryBefore
         """)
-    Mono<Long> claim(LocalDate date, String trigger, Instant now, Instant retryBefore);
+    Mono<Long> claim(LocalDate date, String kind, String trigger, Instant now, Instant retryBefore);
 }

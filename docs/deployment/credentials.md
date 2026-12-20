@@ -23,7 +23,7 @@ reads them key by key through `secretKeyRef`.
 | `mail-host`         | `MAIL_HOST`          | SMTP server of the sending mailbox (host name only); the Deployment sets port 587 with required STARTTLS, the only encrypted port the server offers |
 | `mail-username`     | `MAIL_USERNAME`      | address of the sending mailbox |
 | `mail-password`     | `MAIL_PASSWORD`      | password of that mailbox                       |
-| `mail-recipient`    | `MAIL_RECIPIENT`     | address the morning e-mail is sent to |
+| `mail-recipient`    | `MAIL_RECIPIENT`     | address the e-mails are sent to |
 | `backup-s3-endpoint` | `BACKUP_ENDPOINT`   | R2 S3 endpoint `https://<account-id>.r2.cloudflarestorage.com`, used by the backup CronJob only |
 | `backup-s3-bucket`  | `BACKUP_BUCKET`      | name of the R2 bucket for the dumps ([backup.md](backup.md)) |
 | `backup-s3-access-key-id` | `AWS_ACCESS_KEY_ID` | access key id of an R2 token limited to that bucket (Object Read & Write) |

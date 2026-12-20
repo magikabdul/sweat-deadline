@@ -4,15 +4,48 @@ import java.time.LocalDate;
 import java.util.List;
 
 /**
- * The content of one morning e-mail, already in words; the layouts only arrange it.
- *
- * @param date     the day of the report
- * @param stale    Garmin was not read that day, so the figures are older
- * @param warnings what the reader has to know before trusting or acting on the figures
+ * The content of one e-mail, already in words; the layouts only arrange it.
  */
-public record Report(LocalDate date, boolean stale, List<String> warnings, Yesterday yesterday, Today today) {
+public sealed interface Report {
+
+    /** The day the e-mail goes out. */
+    LocalDate date();
+
+    /** Garmin was not read in time, so the figures are older. */
+    boolean stale();
+
+    /** What the reader has to know before trusting or acting on the figures. */
+    List<String> warnings();
+
+    ReportKind kind();
+
+    /** Yesterday's progress and today's plan. */
+    record Morning(LocalDate date, boolean stale, List<String> warnings, Changes yesterday, Today today)
+        implements Report {
+
+        @Override
+        public ReportKind kind() {
+            return ReportKind.MORNING;
+        }
+    }
 
     /**
+     * What was done today and what is at risk tomorrow.
+     *
+     * @param atRisk challenges ending today or tomorrow, or behind plan tomorrow if nothing more is done
+     */
+    record Evening(LocalDate date, boolean stale, List<String> warnings, Changes today, List<Risk> atRisk)
+        implements Report {
+
+        @Override
+        public ReportKind kind() {
+            return ReportKind.EVENING;
+        }
+    }
+
+    /**
+     * What changed on one day.
+     *
      * @param progressed challenges with a change to show
      * @param unchanged  number of challenges with exactly no progress that day
      * @param incomplete challenges with no progress in an incomplete reading, so not known to be zero
@@ -20,7 +53,7 @@ public record Report(LocalDate date, boolean stale, List<String> warnings, Yeste
      * @param baseline   challenges read for the first time, without a day's figure
      * @param missed     challenges that ended that day without their goal
      */
-    public record Yesterday(
+    record Changes(
         LocalDate date,
         List<Line> progressed,
         int unchanged,
@@ -40,17 +73,17 @@ public record Report(LocalDate date, boolean stale, List<String> warnings, Yeste
      * @param upcoming    number of challenges not started yet
      * @param withoutPace number of running challenges that have no measurable pace
      */
-    public record Today(List<Card> behind, List<Row> onTrack, int done, int upcoming, int withoutPace) {
+    record Today(List<Card> behind, List<Row> onTrack, int done, int upcoming, int withoutPace) {
     }
 
-    /** One challenge's change yesterday; {@code note} qualifies a figure that is not exactly that day's. */
-    public record Line(String icon, String name, String amount, String note) {
+    /** One challenge's change that day; {@code note} qualifies a figure that is not exactly that day's. */
+    record Line(String icon, String name, String amount, String note) {
     }
 
     /**
      * A challenge to catch up. {@code percent} and {@code expectedPercent} are whole percentages of the goal.
      */
-    public record Card(
+    record Card(
         String icon,
         String name,
         int percent,
@@ -62,6 +95,12 @@ public record Report(LocalDate date, boolean stale, List<String> warnings, Yeste
     }
 
     /** A challenge in the short list. */
-    public record Row(String icon, String name, int percent, String requiredToday) {
+    record Row(String icon, String name, int percent, String requiredToday) {
+    }
+
+    /**
+     * A challenge at risk. {@code demand} is what it asks for next, {@code detail} what is left and until when.
+     */
+    record Risk(String icon, String name, int percent, String demand, String detail) {
     }
 }

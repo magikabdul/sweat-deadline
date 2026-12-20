@@ -29,7 +29,8 @@ Each step ends with its own release and cluster deployment, see the definition o
 
 To be discussed in detail once the MVP works:
 
-- Evening summary as an optional second e-mail.
+- Evening summary as an optional second e-mail, with automatic retries of a failed send. _(done: 0.5.0,
+  [reports/evening-email.md](reports/evening-email.md); the first scheduled 21:00 send is still to be seen)_
 - Login to the application; a precondition for any access from outside the home network.
 - Forecast of the finish date at the current pace, "at risk" flag.
 - Suggested workout that counts towards several challenges at once.

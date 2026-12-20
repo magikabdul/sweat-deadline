@@ -32,7 +32,9 @@ Release and deploy procedure, rollback: [ci-cd.md](ci-cd.md#release-and-deploy).
 - Health: `/actuator/health` includes the mail server (it connects and logs in on each call), so it
   is DOWN while the mail server or the mail keys are not right. The liveness and readiness probes do
   not include it: the pod stays ready and the UI keeps working without mail.
-- `APP_URL` is the UI address linked from the morning e-mail.
+- `APP_URL` is the UI address linked from the e-mails.
+- The evening e-mail is on by default and needs nothing in the manifest; `REPORT_EVENING_ENABLED`
+  and `REPORT_EVENING_CRON` change that ([../reports/evening-email.md](../reports/evening-email.md)).
 - Logs: host addresses, e-mail addresses and tokens are masked as `***`
   (`src/main/resources/logback-spring.xml`, package `logging`), including the database URL Flyway
   prints at start.
@@ -75,4 +77,8 @@ of the backup.
 
 `0.4.0` (the morning e-mail) replaced it on 19 December 2026: migration `V3` applied, health UP
 with the mail server included, no addresses in the log, and a test e-mail sent with
-`POST /api/report` arrived. Not yet seen: the scheduled 07:00 send. The memory use is about 370 MiB against the 1 GiB limit.
+`POST /api/report` arrived. The memory use is about 370 MiB against the 1 GiB limit.
+
+`0.5.0` (the evening e-mail, retries) replaced it in December 2026: migration `V4` copies the
+deliveries into `report_dispatch` and leaves `report_delivery` in place, so a rollback to `0.4.0`
+still works (it does not know the deliveries made since). Not yet seen: the scheduled 21:00 send.
