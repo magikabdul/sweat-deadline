@@ -196,7 +196,10 @@ export function dayChanges(requested: string, today: string): DayChanges {
       { challenge: pick(3), progress: day(date, 5_419, 640, open ? 'IN_PROGRESS' : 'NOT_CLOSED') },
       { challenge: pick(5), progress: day(date, 18, 1, 'COMPLETE') },
       { challenge: pick(7), progress: day(date, 24_996, null, 'BASELINE') },
-      { challenge: pick(6), progress: day(date, null, null, 'NO_DATA') },
+      { challenge: pick(9), progress: day(date, null, null, 'NO_DATA') },
+      // finished and one-time challenges: the view leaves them out
+      { challenge: pick(4), progress: day(date, 2, 1, 'COMPLETE') },
+      { challenge: pick(8), progress: day(date, 0, 0, 'COMPLETE') },
     ],
     joined: [],
     earned: [pick(4)],

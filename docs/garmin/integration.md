@@ -260,10 +260,11 @@ Progress can be explained from activities, read with the same tokens:
 `GET /device-service/deviceservice/mylastused` tells when a device last uploaded to Garmin; the
 application reads the field `lastUsedDeviceUploadTime` (epoch milliseconds) and nothing else.
 
-- **Verified:** the path exists; the Garmin Connect web page requests it and gets 200. The community
-  library `python-garminconnect` 0.3.22 reads the same path.
-- **Not yet verified:** the field names and the format of the value. The application parses
-  defensively: a `null` value means "unknown", a missing field or another type fails the read with
+- **Verified** (20 December 2026, version 0.6.0 in the cluster): the path answers with the fields
+  `userDeviceId`, `userProfileNumber`, `applicationNumber`, `lastUsedDeviceApplicationKey`,
+  `lastUsedDeviceName`, `lastUsedDeviceUploadTime`, `imageUrl`, `released`; the upload time is read
+  as epoch milliseconds.
+- The application still parses defensively: a `null` value means "unknown", a missing field or another type fails the read with
   `BAD_RESPONSE`. The names of the fields received are logged once after a start (never the
   values), and the error of a missing field names them too.
 - A second 401 on this call does **not** mark the token chain `LOGIN_REQUIRED`: an optional read must

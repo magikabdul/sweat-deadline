@@ -47,7 +47,7 @@ final class SampleData {
         ChallengeUnit.STEPS, "300000", "188400", PaceStatus.ON_TRACK, "7971.43", "164516", 14);
     static final ChallengeView RUN = view(2, "Run 50 Miles", "challenge_total_run_50miles_2026_12", 1,
         ChallengeUnit.DISTANCE_M, "80467.2", "31200", PaceStatus.BEHIND, "3519.09", "44127", 14);
-    private static final ChallengeView CALORIES = view(3, "Calories", "challenge_total_8000_calories_2026_12", 9,
+    static final ChallengeView CALORIES = view(3, "Calories", "challenge_total_8000_calories_2026_12", 9,
         ChallengeUnit.ACTIVE_CALORIES, "8000", "3900", PaceStatus.BEHIND, "292.86", "4387", 14);
     private static final ChallengeView ACTIVE_MONTH = view(4, "Active Month", "challenge_total_activity_20_2026_12", 1,
         ChallengeUnit.ACTIVITIES, "20", "19", PaceStatus.BEHIND, "1", "19.5", 1);

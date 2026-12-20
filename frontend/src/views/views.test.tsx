@@ -83,13 +83,16 @@ test('a day shows exact numbers plainly and estimates or gaps as such', async ()
   expect(spans.textContent).toContain('wcześniejszych dni')
   expect(spans.className).toContain('row--estimate')
 
-  const gap = screen.getByRole('link', { name: 'Zrównoważone HRV' }).closest('li')!
+  const gap = screen.getByRole('link', { name: 'Szlak Appalachów' }).closest('li')!
   expect(gap.textContent).toContain('brak danych')
   expect(gap.textContent).not.toMatch(/\+|\d/)
 
   const notClosed = screen.getByRole('link', { name: 'Spalanie kalorii' }).closest('li')!
   expect(notClosed.textContent).toContain('co najmniej')
   expect(screen.getByText('Zdobyte')).toBeDefined()
+  // a finished challenge is only named as earned, a one-time one has no progress to show
+  expect(screen.getAllByRole('link', { name: 'Intensywny miesiąc' })).toHaveLength(1)
+  expect(screen.queryByRole('link', { name: 'Spacer weekendowy' })).toBeNull()
 })
 
 test('the ring of a past day shows that day, not today', async () => {
@@ -129,7 +132,7 @@ test('today is marked as still running and failed synchronisations are flagged',
   })
   render(<DayView day="yesterday" />)
   expect(await screen.findByText(/Nie wszystkie synchronizacje/)).toBeDefined()
-  expect(screen.getByText('Tego dnia nie trwało żadne wyzwanie.')).toBeDefined()
+  expect(screen.getByText('Tego dnia żadne wyzwanie nie czekało na postęp.')).toBeDefined()
   expect(screen.getByText(/nieudana \(FORBIDDEN\)/)).toBeDefined()
 })
 

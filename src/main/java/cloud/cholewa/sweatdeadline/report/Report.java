@@ -72,11 +72,10 @@ public sealed interface Report {
     /**
      * @param behind      challenges to catch up, most at risk first
      * @param onTrack     the others that are running with a pace
-     * @param done        number of current challenges already finished
      * @param upcoming    number of challenges not started yet
      * @param withoutPace number of running challenges that have no measurable pace
      */
-    record Today(List<Card> behind, List<Row> onTrack, int done, int upcoming, int withoutPace) {
+    record Today(List<Card> behind, List<Row> onTrack, int upcoming, int withoutPace) {
     }
 
     /** One challenge's change that day; {@code note} qualifies a figure that is not exactly that day's. */

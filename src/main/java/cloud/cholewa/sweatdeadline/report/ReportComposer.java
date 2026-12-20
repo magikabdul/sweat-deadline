@@ -2,6 +2,7 @@ package cloud.cholewa.sweatdeadline.report;
 
 import cloud.cholewa.sweatdeadline.challenge.ChallengeKind;
 import cloud.cholewa.sweatdeadline.challenge.ChallengePhase;
+import cloud.cholewa.sweatdeadline.challenge.ChallengeSource;
 import cloud.cholewa.sweatdeadline.challenge.ChallengeView;
 import cloud.cholewa.sweatdeadline.challenge.DayChanges;
 import cloud.cholewa.sweatdeadline.challenge.DayProgress;
@@ -42,7 +43,7 @@ class ReportComposer {
     Report.Morning morning(LocalDate date, DayChanges yesterday, List<ChallengeView> current, SyncState sync) {
         boolean stale = notReadToday(date, sync);
         return new Report.Morning(date, stale, warnings(ReportKind.MORNING, stale, "dziś", sync), watch(date, sync),
-            changes(yesterday, joined(date, yesterday, current), titles(yesterday.ended().stream()
+            changes(yesterday, joined(date, yesterday, current), List.of(), titles(yesterday.ended().stream()
                 .filter(ReportComposer::notEarned).toList())),
             today(current));
     }
@@ -51,7 +52,7 @@ class ReportComposer {
     Report.Evening evening(LocalDate date, DayChanges today, List<ChallengeView> current, SyncState sync) {
         boolean stale = notReadRecently(sync);
         return new Report.Evening(date, stale, warnings(ReportKind.EVENING, stale, "teraz", sync), watch(date, sync),
-            changes(today, titles(today.joined()), List.of()),
+            changes(today, titles(today.joined()), titles(today.earned()), List.of()),
             current.stream().filter(ReportComposer::atRisk).map(ReportComposer::risk).toList());
     }
 
@@ -108,9 +109,11 @@ class ReportComposer {
         return "Nie udało się %s pobrać danych z Garmina. Poniżej stan z %s.".formatted(when, readAt);
     }
 
-    private Report.Changes changes(DayChanges day, List<String> joined, List<String> missed) {
+    /** Finished challenges have no progress to report; only the evening e-mail names the day's new ones. */
+    private Report.Changes changes(DayChanges day, List<String> joined, List<String> earned, List<String> missed) {
         Map<Group, List<DayChanges.Entry>> groups = day.challenges().stream()
             .filter(ReportComposer::measured)
+            .filter(entry -> stillOpen(entry, day.date()))
             .collect(Collectors.groupingBy(ReportComposer::group, () -> new EnumMap<>(Group.class), Collectors.toList()));
         return new Report.Changes(
             day.date(),
@@ -120,7 +123,7 @@ class ReportComposer {
             names(entries(groups, Group.UNKNOWN)),
             names(entries(groups, Group.BASELINE)),
             joined,
-            titles(day.earned()),
+            earned,
             missed);
     }
 
@@ -205,7 +208,6 @@ class ReportComposer {
         List<Report.Card> behind = withStatus(current, PaceStatus.BEHIND).map(ReportComposer::card).toList();
         List<Report.Row> onTrack = withStatus(current, PaceStatus.ON_TRACK).map(ReportComposer::row).toList();
         return new Report.Today(behind, onTrack,
-            (int) withStatus(current, PaceStatus.DONE).count(),
             (int) current.stream().filter(ReportComposer::upcoming).count(),
             (int) withStatus(current, PaceStatus.NOT_APPLICABLE).count());
     }
@@ -299,6 +301,22 @@ class ReportComposer {
     /** One-time challenges never have readings, so they would only fill the "no data" list. */
     private static boolean measured(DayChanges.Entry entry) {
         return entry.challenge().kind() != ChallengeKind.ONE_TIME;
+    }
+
+    /** Neither earned by that day nor at its goal; the step count does not finish the weekly step challenge. */
+    private static boolean stillOpen(DayChanges.Entry entry, LocalDate date) {
+        return !earnedBy(entry.challenge(), date) && !reachedGoal(entry);
+    }
+
+    private static boolean earnedBy(ChallengeView view, LocalDate date) {
+        return view.earnedAt() != null && !view.earnedAt().toLocalDate().isAfter(date);
+    }
+
+    private static boolean reachedGoal(DayChanges.Entry entry) {
+        ChallengeView view = entry.challenge();
+        BigDecimal reached = entry.progress().progress();
+        return view.source() != ChallengeSource.AD_HOC && view.goal() != null && reached != null
+            && reached.compareTo(view.goal()) >= 0;
     }
 
     private static boolean notEarned(ChallengeView view) {

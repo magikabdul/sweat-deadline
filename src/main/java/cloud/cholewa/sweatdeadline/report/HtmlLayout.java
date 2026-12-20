@@ -105,8 +105,7 @@ final class HtmlLayout extends ReportLayout {
         }
         today.behind().forEach(this::card);
         onTrack(today.onTrack());
-        muted("Zaliczone: %d · bez tempa: %d · jeszcze nie ruszyły: %d"
-            .formatted(today.done(), today.withoutPace(), today.upcoming()));
+        muted("Bez tempa: %d · jeszcze nie ruszyły: %d".formatted(today.withoutPace(), today.upcoming()));
     }
 
     private void card(Report.Card card) {

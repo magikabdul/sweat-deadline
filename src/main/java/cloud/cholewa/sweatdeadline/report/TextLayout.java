@@ -63,8 +63,7 @@ final class TextLayout extends ReportLayout {
             line("").line("Zgodnie z planem (dziś potrzeba):");
         }
         today.onTrack().forEach(this::row);
-        line("").line("Zaliczone: %d · bez tempa: %d · jeszcze nie ruszyły: %d"
-            .formatted(today.done(), today.withoutPace(), today.upcoming()));
+        line("").line("Bez tempa: %d · jeszcze nie ruszyły: %d".formatted(today.withoutPace(), today.upcoming()));
     }
 
     private void card(Report.Card card) {

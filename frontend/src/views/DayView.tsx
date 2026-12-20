@@ -19,10 +19,24 @@ function totalText({ challenge, progress }: DayEntry): string | null {
   return goal === null ? `Razem ${done}` : `Razem ${done} z ${formatValue(goal, unit, unitId)}`
 }
 
+function earnedBy({ earnedAt }: ChallengeView, date: string): boolean {
+  return earnedAt !== null && earnedAt.slice(0, 10) <= date
+}
+
+/**
+ * Whether the challenge was still waiting for progress at the end of that day. One-time challenges have no
+ * progress to show; the weekly step challenge is never finished by its step count (the owner's rule).
+ */
+function stillOpen({ challenge, progress }: DayEntry, date: string): boolean {
+  const { kind, source, goal } = challenge
+  const reached = source !== 'AD_HOC' && goal !== null && (progress.progress ?? 0) >= goal
+  return kind === 'CUMULATIVE' && !reached && !earnedBy(challenge, date)
+}
+
 /** The challenge as it stood on that day, for its ring: the view itself carries today's progress. */
 function asOf({ challenge, progress }: DayEntry, date: string): ChallengeView {
-  const { goal, earnedAt, pace } = challenge
-  const earned = earnedAt !== null && earnedAt.slice(0, 10) <= date
+  const { goal, pace } = challenge
+  const earned = earnedBy(challenge, date)
   const percent = goal === null || progress.progress === null ? null : Math.min((progress.progress / goal) * 100, 100)
   const doneSince = !earned && pace.status === 'DONE'
   return { ...challenge, earned, percent, pace: { ...pace, status: doneSince ? 'ON_TRACK' : pace.status } }
@@ -97,8 +111,9 @@ function Runs({ runs }: Readonly<{ runs: SyncRunView[] }>) {
 
 function DayContent({ changes }: Readonly<{ changes: DayChanges }>) {
   const failed = changes.syncRuns.filter((run) => run.status === 'FAILED' || run.status === 'PARTIAL')
-  const moved = changes.challenges.filter((entry) => entry.progress.quality !== 'NO_DATA')
-  const gaps = changes.challenges.filter((entry) => entry.progress.quality === 'NO_DATA')
+  const open = changes.challenges.filter((entry) => stillOpen(entry, changes.date))
+  const moved = open.filter((entry) => entry.progress.quality !== 'NO_DATA')
+  const gaps = open.filter((entry) => entry.progress.quality === 'NO_DATA')
   return (
     <>
       <p className="muted">{formatWeekdayDay(changes.date)}</p>
@@ -111,8 +126,8 @@ function DayContent({ changes }: Readonly<{ changes: DayChanges }>) {
         <Names title="Kończą się tego dnia" challenges={changes.ended} />
       </div>
       <h2>Postęp</h2>
-      {changes.challenges.length === 0 ? (
-        <p className="muted">Tego dnia nie trwało żadne wyzwanie.</p>
+      {open.length === 0 ? (
+        <p className="muted">Tego dnia żadne wyzwanie nie czekało na postęp.</p>
       ) : (
         <ul className="rows">
           {moved.map((entry) => (
