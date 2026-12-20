@@ -56,8 +56,8 @@ function App() {
   const reloadStatus = status.reload
   useEffect(() => {
     if (tick > 0) {
-      reloadSync()
-      reloadStatus()
+      void reloadSync()
+      void reloadStatus()
     }
   }, [tick, reloadSync, reloadStatus])
   return (

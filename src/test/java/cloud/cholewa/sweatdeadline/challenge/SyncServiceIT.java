@@ -760,6 +760,20 @@ class SyncServiceIT extends IntegrationTest {
         assertThat(queries.endedWeeks().block()).extracting(ChallengeView::id).containsExactly(weekly);
     }
 
+    @Test
+    void aResultFinalisedOnTheThirdDayIsStillReportedTheNextMorning() {
+        endedWeekAfterAReadBelowThePodium();
+        at(2026, 12, 16, 12, 45);
+        GARMIN.respond(PREVIOUS_AD_HOC, 200, weeklyRace(31500));
+        synchronise();
+        at(2026, 12, 17, 7, 0);
+
+        assertThat(queries.endedWeeks().block()).extracting(ChallengeView::id)
+            .containsExactly(challenge(ChallengeSource.AD_HOC, WEEKLY_ID).getId());
+        at(2026, 12, 18, 7, 0);
+        assertThat(queries.endedWeeks().block()).isEmpty();
+    }
+
     /** The week of 7-13 December, read on the 10th; on the 14th in the morning Garmin lists it no more. */
     private void endedWeekAfterAReadBelowThePodium() {
         GARMIN.respond(NON_COMPLETED, 200, list(steps("75000.0", null)));

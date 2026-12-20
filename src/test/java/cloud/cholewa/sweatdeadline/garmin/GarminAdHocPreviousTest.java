@@ -29,9 +29,11 @@ class GarminAdHocPreviousTest {
 
     @Test
     void anAnswerWithoutAListOrAnUnreadableWeekIsABadResponse() {
-        assertThatThrownBy(() -> GarminAdHocPrevious.of(Map.of("items", List.of()), Set.of("1"), OWNER))
+        Map<String, List<Object>> noList = Map.of("items", List.of());
+        List<Object> unreadable = List.of(Map.of("challengeId", 1, "players", "none"));
+        assertThatThrownBy(() -> GarminAdHocPrevious.of(noList, Set.of("1"), OWNER))
             .isInstanceOf(GarminException.class);
-        assertThatThrownBy(() -> GarminAdHocPrevious.of(List.of(Map.of("challengeId", 1, "players", "none")), Set.of("1"), OWNER))
+        assertThatThrownBy(() -> GarminAdHocPrevious.of(unreadable, Set.of("1"), OWNER))
             .isInstanceOfSatisfying(GarminException.class, e -> assertThat(e.getFailure()).isEqualTo(GarminFailure.BAD_RESPONSE));
     }
 

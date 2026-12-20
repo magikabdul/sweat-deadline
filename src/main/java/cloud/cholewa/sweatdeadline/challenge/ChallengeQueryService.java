@@ -236,13 +236,18 @@ public class ChallengeQueryService {
         return list.stream().filter(c -> c.getState() == ChallengeState.ACTIVE).toList();
     }
 
-    private static List<Challenge> recentlyEndedWeeks(List<Challenge> list, LocalDate today) {
+    private List<Challenge> recentlyEndedWeeks(List<Challenge> list, LocalDate today) {
         return list.stream().filter(c -> recentlyEndedWeek(c, today)).toList();
     }
 
-    private static boolean recentlyEndedWeek(Challenge c, LocalDate today) {
+    /** Still awaited, or finalised yesterday or today, whenever it ended: the e-mail after the final result lists it. */
+    private boolean recentlyEndedWeek(Challenge c, LocalDate today) {
         return c.getSource() == ChallengeSource.AD_HOC && c.getState() != ChallengeState.LEFT
-            && WeeklyResult.recentlyEnded(c.getEndDate(), today);
+            && (WeeklyResult.recentlyEnded(c.getEndDate(), today) || finalisedSince(c, today.minusDays(1)));
+    }
+
+    private boolean finalisedSince(Challenge c, LocalDate day) {
+        return c.getRankingFinalAt() != null && !LocalDate.ofInstant(c.getRankingFinalAt(), clock.getZone()).isBefore(day);
     }
 
     private static List<ChallengeView> notEndedByRisk(List<ChallengeView> views) {

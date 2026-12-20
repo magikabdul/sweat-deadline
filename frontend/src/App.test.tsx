@@ -126,7 +126,7 @@ test('a visible page loads its data every minute, a hidden one not at all', asyn
   show('hidden')
   const calls = fetchMock.mock.calls.length
   await vi.advanceTimersByTimeAsync(180_000)
-  expect(fetchMock.mock.calls.length).toBe(calls)
+  expect(fetchMock.mock.calls).toHaveLength(calls)
 
   // back to the tab: at once, and only once although the focus event comes too
   show('visible')
