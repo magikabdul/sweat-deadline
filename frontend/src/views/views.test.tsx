@@ -79,6 +79,18 @@ test('on the podium the weekly steps show the lead and no bar', async () => {
   expect(within(weekly).queryByRole('progressbar')).toBeNull()
 })
 
+test('an ended week says its place is the one of the last read', async () => {
+  const ended = challenges(warsawToday()).map((challenge) =>
+    challenge.standing ? { ...challenge, phase: 'ENDED' as const, pace: { ...challenge.pace, daysLeft: 0 } } : challenge,
+  )
+  stubApi((path) => (path.startsWith('/api/challenges?') ? Response.json(ended) : undefined))
+  render(<ChallengesView month="2026-12" />)
+
+  const weekly = (await screen.findByRole('link', { name: 'Tygodniowe 40 tys. kroków' })).closest('li')!
+  expect(weekly.textContent).toContain('stan z ostatniego odczytu')
+  expect(weekly.textContent).not.toContain('0 dni')
+})
+
 test('the month picker links to the neighbouring months and defaults to this month', async () => {
   const fetchMock = stubApi()
   render(<ChallengesView month={null} />)

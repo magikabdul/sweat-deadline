@@ -90,6 +90,17 @@ class ReportComposerTest {
             .containsExactly("Przewaga 1 240 kroków nad 4. miejscem · 3 dni, do 20 grudnia");
     }
 
+    @Test
+    void anEndedWeekIsNotCalledMissed() {
+        DayChanges ended = new DayChanges(SampleData.TODAY.minusDays(1), List.of(), List.of(), List.of(),
+            List.of(SampleData.weekly(new Standing(5, false, new BigDecimal("28408"), new BigDecimal("3412")))),
+            List.of());
+
+        Report.Morning report = composer.morning(SampleData.TODAY, ended, List.of(), SampleData.fresh());
+
+        assertThat(report.yesterday().missed()).isEmpty();
+    }
+
     private static List<ChallengeView> withWeekly() {
         return Stream.concat(SampleData.current().stream(), Stream.of(SampleData.weekly(
             new Standing(5, false, new BigDecimal("28408"), new BigDecimal("3412"))))).toList();

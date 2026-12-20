@@ -118,6 +118,11 @@ a goal: `ChallengeView` has no `goal` and no `percent` for `AD_HOC`, and a `stan
 - Status (`pace.status`, no other pace figures): `ON_TRACK` on the podium, `BEHIND` below it; after the week
   `DONE` or `MISSED` the same way; `UPCOMING` before it, `NOT_APPLICABLE` while the place is not known.
 
+**The place of an ended week is not final.** It is the one of the last read while the challenge was still
+listed: the others may upload their steps later, and the finished ranking is not read (Garmin's
+`challenge/previous` and `isWinner` are not verified). The card of an ended week says "stan z ostatniego
+odczytu", and the morning e-mail never lists a week of steps as ended without its goal.
+
 **Hidden once Steps Podium is earned** (owner's decision): while a challenge whose name contains
 "Steps Podium" runs on a day and has been earned by then, `AD_HOC` challenges are left out of the current
 list, the month list and that day's changes (so also of the morning e-mail). The badge counts also

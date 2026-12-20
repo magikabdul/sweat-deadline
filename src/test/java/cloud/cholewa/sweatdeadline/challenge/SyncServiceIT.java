@@ -644,6 +644,23 @@ class SyncServiceIT extends IntegrationTest {
         assertThat(GARMIN.requests(COMPLETED)).isEmpty();
     }
 
+    @Test
+    void anEndedWeekKeepsThePlaceOfItsLastRead() {
+        GARMIN.respond(NON_COMPLETED, 200, list(steps("75000.0", null)));
+        GARMIN.respond(ACTIVE_AD_HOC, 200, weeklyRace(27000));
+        synchronise();
+        at(2026, 12, 14, 6, 40);
+        GARMIN.respond(ACTIVE_AD_HOC, 200, "{\"challengeDTOs\": []}");
+
+        synchronise();
+
+        ChallengeView ended = weeklyView();
+        assertThat(ended.phase()).isEqualTo(ChallengePhase.ENDED);
+        assertThat(ended.pace().status()).isEqualTo(PaceStatus.MISSED);
+        assertThat(ended.standing().rank()).isEqualTo(4);
+        assertThat(ended.standing().gap()).isEqualByComparingTo("1000");
+    }
+
     private SyncRun synchronise() {
         return sync.synchronise(SyncTrigger.SCHEDULED).block();
     }

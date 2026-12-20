@@ -51,11 +51,19 @@ final class GarminAdHoc {
         return Stream.ofNullable(active.challengeDTOs())
             .flatMap(List::stream)
             .filter(Objects::nonNull)
-            .flatMap(dto -> players(dto).stream())
-            .flatMap(player -> player.keySet().stream())
+            .flatMap(GarminAdHoc::playerStream)
+            .flatMap(GarminAdHoc::fieldNames)
             .distinct()
             .sorted()
             .collect(Collectors.joining(", "));
+    }
+
+    private static Stream<Map<String, Object>> playerStream(GarminAdHocChallenges.Challenge dto) {
+        return players(dto).stream();
+    }
+
+    private static Stream<String> fieldNames(Map<String, Object> player) {
+        return player.keySet().stream();
     }
 
     private static List<Map<String, Object>> players(GarminAdHocChallenges.Challenge dto) {

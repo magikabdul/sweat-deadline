@@ -45,7 +45,7 @@ class ReportComposer {
         boolean stale = notReadToday(date, sync);
         return new Report.Morning(date, stale, warnings(ReportKind.MORNING, stale, "dziś", sync), watch(date, sync),
             changes(yesterday, joined(date, yesterday, current), List.of(), titles(yesterday.ended().stream()
-                .filter(ReportComposer::notEarned).toList())),
+                .filter(ReportComposer::missed).toList())),
             today(withoutRanked(current)), ranking(current));
     }
 
@@ -362,9 +362,9 @@ class ReportComposer {
             && reached.compareTo(view.goal()) >= 0;
     }
 
-    /** A week of steps that ended on the podium is done although nothing was earned for it. */
-    private static boolean notEarned(ChallengeView view) {
-        return !view.earned() && status(view) != PaceStatus.DONE;
+    /** A week of steps is never called missed: its final place is not read, and one week does not decide the badge. */
+    private static boolean missed(ChallengeView view) {
+        return !view.earned() && !ranked(view);
     }
 
     private static Group group(DayChanges.Entry entry) {

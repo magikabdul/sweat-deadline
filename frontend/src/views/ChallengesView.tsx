@@ -39,14 +39,20 @@ function amountText(challenge: ChallengeView): string {
   return goal === null ? done : `${done} z ${formatValue(goal, unit, unitId)}`
 }
 
-function daysText(days: number): string {
-  return days === 1 ? 'ostatni dzień!' : `${days} dni`
+/** The place of an ended week is the one of the last read: others may have uploaded their steps later. */
+function daysText({ phase, pace }: ChallengeView): string {
+  if (phase === 'ENDED') {
+    return ' · stan z ostatniego odczytu'
+  }
+  if (pace.daysLeft === null) {
+    return ''
+  }
+  return pace.daysLeft === 1 ? ' · ostatni dzień!' : ` · ${pace.daysLeft} dni`
 }
 
 /** Place, steps and the way to the podium; the week's step level is no goal, so there is no percentage of it. */
 function RankingBody({ challenge }: Readonly<{ challenge: ChallengeView & { standing: Standing } }>) {
   const { standing, progress, unit, unitId, pace } = challenge
-  const days = pace.daysLeft === null ? '' : ` · ${daysText(pace.daysLeft)}`
   return (
     <>
       <p className="card__amount">
@@ -64,7 +70,7 @@ function RankingBody({ challenge }: Readonly<{ challenge: ChallengeView & { stan
       )}
       <p className="card__hint">
         {formatRankGap(standing, unit, unitId)}
-        {days}
+        {daysText(challenge)}
       </p>
     </>
   )

@@ -85,7 +85,8 @@ Challenge titles and icons are the UI's (`ChallengeTitles` mirrors `frontend/src
 4. **Yesterday**: progress per challenge still open at the end of that day; then challenges ended
    without their goal ("can no longer be finished") and newly joined (yesterday or found this morning).
    Finished challenges (earned by that day or at their goal) are left out entirely; the weekly step
-   challenge stays, it has no step goal. A week that ended on the podium is not listed as missed.
+   challenge stays, it has no step goal. A week of steps is never listed as ended without its goal: its final
+   place is not known ([challenges.md](../domain/challenges.md#weekly-step-challenge)).
 
 Only a delta with `fullDay: true` is shown as yesterday's progress. The others are qualified:
 
