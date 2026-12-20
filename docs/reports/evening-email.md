@@ -26,7 +26,9 @@ Steps Podium is earned.
 
 1. Warnings, when there are any.
 2. **Today**: progress per challenge since the last reading of yesterday, qualified as in the morning
-   e-mail when it also holds earlier days; zeros counted only; finished and newly joined challenges.
+   e-mail when it also holds earlier days; a challenge with no reading of an earlier day counts from
+   today's first reading and says so (`≥`), and its zero is listed as an incomplete reading; other
+   zeros counted only; finished and newly joined challenges.
    Nothing is called missed: the day is not over.
 3. **At risk tomorrow**: running, unfinished challenges with a pace that end today or tomorrow, or
    that will be behind plan tomorrow if nothing more is done (progress below the planned amount by

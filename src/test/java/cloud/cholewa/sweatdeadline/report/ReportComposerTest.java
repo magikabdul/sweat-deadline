@@ -117,6 +117,21 @@ class ReportComposerTest {
     }
 
     @Test
+    void qualifiesAnEveningFigureCountedOnlyFromTheFirstReadingOfTheDay() {
+        Report.Evening report = evening().evening(SampleData.TODAY,
+            SampleData.day(SampleData.sinceFirstReading(SampleData.RUN, "3000"),
+                SampleData.sinceFirstReading(SampleData.CARDIO, "0")),
+            List.of(), SampleData.readAt(20, 59));
+
+        assertThat(report.today().progressed()).singleElement().satisfies(line -> {
+            assertThat(line.amount()).startsWith("≥ +");
+            assertThat(line.note()).isEqualTo("liczone od pierwszego odczytu, 18 gru, 06:40");
+        });
+        assertThat(report.today().unchanged()).isZero();
+        assertThat(report.today().incomplete()).containsExactly("Intensywne cardio");
+    }
+
+    @Test
     void callsTheEveningFiguresStaleWhenOnlyTheMorningReadWorked() {
         Report.Evening report = evening().evening(SampleData.TODAY, SampleData.today(), List.of(),
             SampleData.readAt(6, 40));

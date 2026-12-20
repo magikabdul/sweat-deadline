@@ -126,17 +126,40 @@ class ReportComposer {
             case NOT_CLOSED -> "co najmniej " + amount;
             case SPANS_DAYS -> "≈ " + amount;
             case PARTIAL -> "≥ " + amount;
-            case IN_PROGRESS -> progress.includesEarlierDays() ? "≈ " + amount : amount;
+            case IN_PROGRESS -> inProgress(progress, amount);
             case COMPLETE, FROM_START, BASELINE, NO_DATA -> amount;
         };
+    }
+
+    /** Without a reading of an earlier day, the day's figure counts only from its first reading. */
+    private static boolean sinceFirstReading(DayProgress progress) {
+        return progress.date().equals(progress.baseDate());
+    }
+
+    private static String inProgress(DayProgress progress, String amount) {
+        if (progress.includesEarlierDays()) {
+            return "≈ " + amount;
+        }
+        return sinceFirstReading(progress) ? "≥ " + amount : amount;
+    }
+
+    private String inProgressNote(DayProgress progress) {
+        if (progress.includesEarlierDays()) {
+            return earlierDaysNote(progress);
+        }
+        return sinceFirstReading(progress) ? firstReadingNote(progress) : null;
+    }
+
+    private String firstReadingNote(DayProgress progress) {
+        return "liczone od pierwszego odczytu, " + since(progress);
     }
 
     private String note(DayProgress progress) {
         return switch (progress.quality()) {
             case NOT_CLOSED -> notClosedNote(progress);
             case SPANS_DAYS -> earlierDaysNote(progress);
-            case PARTIAL -> "liczone od pierwszego odczytu, " + since(progress);
-            case IN_PROGRESS -> progress.includesEarlierDays() ? earlierDaysNote(progress) : null;
+            case PARTIAL -> firstReadingNote(progress);
+            case IN_PROGRESS -> inProgressNote(progress);
             case COMPLETE, FROM_START, BASELINE, NO_DATA -> null;
         };
     }
@@ -268,7 +291,7 @@ class ReportComposer {
             case BASELINE -> Group.BASELINE;
             case COMPLETE, FROM_START -> changedOr(progress, Group.UNCHANGED);
             case SPANS_DAYS, NOT_CLOSED, PARTIAL -> changedOr(progress, Group.INCOMPLETE);
-            case IN_PROGRESS -> changedOr(progress, Group.UNCHANGED);
+            case IN_PROGRESS -> changedOr(progress, sinceFirstReading(progress) ? Group.INCOMPLETE : Group.UNCHANGED);
         };
     }
 
