@@ -150,6 +150,14 @@ last day, e.g. `2026-12-21T00:00:00.0` for a week ending on the 20th), `evalTime
 `currentRanking`, `isWinner`). Observed in the web page's network log (December 2026); the path on
 `connectapi.garmin.com` and the field names there are **not yet verified**.
 
+`GET /challenge-service/challenge/previous` is asked only while an ended week still waits for its
+[final result](../domain/challenges.md#final-result) and `challenge/active` no longer lists it. **Its shape and
+parameters are not verified**: the application sends none, accepts an object with `challengeDTOs[]` or a bare
+array, reads only the awaited `challengeId`s with the fields above, and logs once after a start the **names**
+of the fields it got (`Garmin ended ad-hoc challenges answer with ...`), never a value. A failure other than
+login, 403 or 429 is only logged and leaves the result marked as not final. Not verified either: whether
+`active` keeps listing an ended week, and whether 12:30 is late enough for the settled places.
+
 The owner wants this challenge, but only while the monthly "Steps Podium" challenge is not earned. The
 application therefore reads it ([challenges.md](../domain/challenges.md#weekly-step-challenge)): one request
 for the owner's profile id (`GET /userprofile-service/socialProfile`, field `profileId` only, no other id is assumed
@@ -280,7 +288,10 @@ application reads the field `lastUsedDeviceUploadTime` (epoch milliseconds) and 
 ### Request budget
 
 One synchronisation: the watch check, `non-completed`, `virtualChallenge/inProgress`, the owner's
-profile and `challenge/active`, plus a token refresh about once a day. Only when a challenge
+profile and `challenge/active`, plus a token refresh about once a day. While an ended week waits for its final
+result and `challenge/active` no longer lists it, each synchronisation adds one `challenge/previous`: normally
+from Monday midnight until about 13:00 (about a dozen requests a week), and for at most 3 days if no result
+comes. Only when a challenge
 vanished from a joined list (it ended or was left, a few times a month): the pages of `completed`
 and one `badgeChallenge/{uuid}` per vanished badge challenge not found there.
 

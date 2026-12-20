@@ -8,7 +8,7 @@ export type Loaded<T> = {
   reload: () => Promise<string | null>
 }
 
-/** Changes when the backend has newer data: every view below then loads again, keeping what it shows meanwhile. */
+/** Changes when the data is to be loaded again: every view below then loads again, keeping what it shows meanwhile. */
 export const DataVersion = createContext(0)
 
 type Settled<T> = { key: string | null; id: string | null; data: T | null; error: string | null }
@@ -52,11 +52,11 @@ export function useAsync<T>(load: () => Promise<T>, key: string): Loaded<T> {
       }),
     [],
   )
-  const answered = settled.id === id
   return {
     data: settled.key === key ? settled.data : null,
-    error: answered ? settled.error : null,
-    loading: !answered,
+    // an error stays on screen while the same thing is loaded again, so a background reload never flickers
+    error: settled.key === key ? settled.error : null,
+    loading: settled.id !== id,
     reload,
   }
 }

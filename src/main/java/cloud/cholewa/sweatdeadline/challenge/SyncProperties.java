@@ -1,6 +1,7 @@
 package cloud.cholewa.sweatdeadline.challenge;
 
 import java.time.Duration;
+import java.time.LocalTime;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 
@@ -18,6 +19,7 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * @param fullInterval       a full synchronisation this long after the previous one, also without a new upload
  * @param backoffInitial     first pause of the automatic refresh after a Garmin failure, doubled each time
  * @param backoffMax         longest such pause
+ * @param rankingSettledAt   time of the day after a week from which its ranking is taken as final
  */
 @ConfigurationProperties("sweat-deadline.sync")
 public record SyncProperties(
@@ -31,6 +33,7 @@ public record SyncProperties(
     @DefaultValue("30 */5 6-23 * * *") String refreshCron,
     @DefaultValue("1h") Duration fullInterval,
     @DefaultValue("15m") Duration backoffInitial,
-    @DefaultValue("4h") Duration backoffMax
+    @DefaultValue("4h") Duration backoffMax,
+    @DefaultValue("12:30") LocalTime rankingSettledAt
 ) {
 }

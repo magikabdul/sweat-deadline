@@ -166,15 +166,15 @@ public class ReportService {
     }
 
     private Mono<Report> compose(LocalDate date, ReportKind kind) {
-        return Mono.zip(queries.day(kind.summarised(date)), queries.current(), queries.syncState())
-            .map(t -> compose(date, kind, t.getT1(), t.getT2(), t.getT3()));
+        return Mono.zip(queries.day(kind.summarised(date)), queries.current(), queries.syncState(), queries.endedWeeks())
+            .map(t -> compose(date, kind, t.getT1(), t.getT2(), t.getT3(), t.getT4()));
     }
 
     private Report compose(LocalDate date, ReportKind kind, DayChanges day, List<ChallengeView> current,
-                           SyncState state) {
+                           SyncState state, List<ChallengeView> endedWeeks) {
         return switch (kind) {
-            case MORNING -> composer.morning(date, day, current, state);
-            case EVENING -> composer.evening(date, day, current, state);
+            case MORNING -> composer.morning(date, day, current, state, endedWeeks);
+            case EVENING -> composer.evening(date, day, current, state, endedWeeks);
         };
     }
 

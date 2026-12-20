@@ -39,10 +39,10 @@ function amountText(challenge: ChallengeView): string {
   return goal === null ? done : `${done} z ${formatValue(goal, unit, unitId)}`
 }
 
-/** The place of an ended week is the one of the last read: others may have uploaded their steps later. */
-function daysText({ phase, pace }: ChallengeView): string {
+/** Garmin settles an ended week the next day; until then the place is only the one of the last read. */
+function daysText({ phase, pace, standing }: ChallengeView): string {
   if (phase === 'ENDED') {
-    return ' · stan z ostatniego odczytu'
+    return standing?.finalAt ? ' · wynik końcowy' : ' · stan z ostatniego odczytu, wynik jeszcze nieostateczny'
   }
   if (pace.daysLeft === null) {
     return ''
@@ -69,7 +69,7 @@ function RankingBody({ challenge }: Readonly<{ challenge: ChallengeView & { stan
         </>
       )}
       <p className="card__hint">
-        {formatRankGap(standing, unit, unitId)}
+        {formatRankGap(standing, unit, unitId, challenge.phase === 'ENDED')}
         {daysText(challenge)}
       </p>
     </>

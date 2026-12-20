@@ -40,6 +40,8 @@ export type Standing = {
   onPodium: boolean
   rivalSteps: number | null
   gap: number | null
+  /** When the place of an ended week was recorded as final; null while it is not final. */
+  finalAt: string | null
 }
 
 export type ChallengeView = {

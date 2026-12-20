@@ -109,13 +109,16 @@ export function changedChallenges(count: number): string {
 }
 
 /** The weekly ranking's distance to the podium's edge, in words. */
-export function formatRankGap(standing: Standing, unit: ChallengeUnit, unitId: number | null): string {
+export function formatRankGap(standing: Standing, unit: ChallengeUnit, unitId: number | null, ended = false): string {
   const { gap, onPodium } = standing
   if (gap === null) {
     return onPodium ? 'Nikogo poniżej podium' : 'Strata do podium nieznana'
   }
   const steps = formatValue(gap, unit, unitId)
-  return onPodium ? `Przewaga ${steps} nad 4. miejscem` : `Brakuje ${steps} do podium`
+  if (onPodium) {
+    return `Przewaga ${steps} nad 4. miejscem`
+  }
+  return ended ? `Do podium zabrakło ${steps}` : `Brakuje ${steps} do podium`
 }
 
 /** The owner's part of the 3rd place's steps, for a week below the podium. */

@@ -46,7 +46,11 @@ function Tiles({ challenge }: Readonly<{ challenge: ChallengeView }>) {
         <Tile label="Stan" value={show(progress)} />
         <Tile label="Miejsce" value={`${standing.rank}.`} />
         <Tile label={standing.onPodium ? 'Przewaga' : 'Do podium'} value={show(standing.gap)} />
-        <Tile label="Dni do końca" value={daysLeft} />
+        {challenge.phase === 'ENDED' ? (
+          <Tile label="Wynik" value={standing.finalAt ? 'końcowy' : 'nieostateczny'} />
+        ) : (
+          <Tile label="Dni do końca" value={daysLeft} />
+        )}
       </ul>
     )
   }

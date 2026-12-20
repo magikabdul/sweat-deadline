@@ -69,6 +69,14 @@ final class SampleData {
             null, null, new Pace(PaceStatus.BEHIND, 3L, null, null, null, null, null), standing);
     }
 
+    /** The week that ended yesterday. */
+    static ChallengeView endedWeek(Standing standing) {
+        return new ChallengeView(10, ChallengeSource.AD_HOC, "Weekly 40K steps", "adhoc_steps_40k",
+            ChallengeKind.CUMULATIVE, 4, ChallengeUnit.STEPS, 5, null, TODAY.minusDays(7), TODAY.minusDays(1),
+            ChallengeState.ENDED, ChallengePhase.ENDED, new BigDecimal("24996"), at(TODAY, 6, 40), null, false, null,
+            null, null, new Pace(PaceStatus.MISSED, 0L, null, null, null, null, null), standing);
+    }
+
     static List<ChallengeView> current() {
         return List.of(RUN, CALORIES, ACTIVE_MONTH, STEPS, WALK, CARDIO, K2, NEXT);
     }

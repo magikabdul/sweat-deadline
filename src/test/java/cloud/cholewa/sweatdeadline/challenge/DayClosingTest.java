@@ -6,6 +6,7 @@ import cloud.cholewa.sweatdeadline.support.MutableClock;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import org.junit.jupiter.api.Test;
 
 class DayClosingTest {
@@ -57,7 +58,7 @@ class DayClosingTest {
     private static DayClosing closing(String eveningCron) {
         SyncProperties properties = new SyncProperties(true, "0 40 6 * * *", eveningCron, "0 15 3 * * *", true,
             Duration.ofMinutes(10), Duration.ofHours(18), "30 */5 6-23 * * *", Duration.ofHours(1),
-            Duration.ofMinutes(15), Duration.ofHours(4));
+            Duration.ofMinutes(15), Duration.ofHours(4), LocalTime.of(12, 30));
         return new DayClosing(properties, new MutableClock(LocalDateTime.of(2026, 12, 10, 12, 0)));
     }
 }

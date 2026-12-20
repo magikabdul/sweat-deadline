@@ -9,8 +9,10 @@ import java.math.BigDecimal;
  * @param rank       the owner's place, 1 being the first
  * @param rivalSteps the third highest total among the <em>other</em> players: what the owner has to reach from below
  *                   the podium, or the best total left below it from on it; {@code null} with fewer than three others
+ * @param complete   whether the answer held what the place rests on: the owner's total, and either Garmin's ranking or
+ *                   every other total. Only such a place can be a final result
  */
-public record GarminStanding(int rank, BigDecimal rivalSteps) {
+public record GarminStanding(int rank, BigDecimal rivalSteps, boolean complete) {
 
     /** Places that count (the owner's rule, docs/domain/challenges.md, "Weekly step challenge"). */
     public static final int PODIUM_PLACES = 3;

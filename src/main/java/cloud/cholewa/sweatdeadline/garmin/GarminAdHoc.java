@@ -46,6 +46,11 @@ final class GarminAdHoc {
             .toList();
     }
 
+    /** Whether the entry holds what an ended week needs: its days and the owner's place as a complete one. */
+    static boolean completeResult(GarminChallenge challenge) {
+        return challenge.startDate() != null && challenge.endDate() != null && challenge.standing().complete();
+    }
+
     /** The names (never the values) of the players' fields, to verify them against a real answer. */
     static String playerFields(GarminAdHocChallenges active) {
         return Stream.ofNullable(active.challengeDTOs())
@@ -99,7 +104,19 @@ final class GarminAdHoc {
         BigDecimal rival = others.size() < GarminStanding.PODIUM_PLACES
             ? null
             : BigDecimal.valueOf(others.get(GarminStanding.PODIUM_PLACES - 1));
-        return new GarminStanding(rank(owner, others), rival);
+        return new GarminStanding(rank(owner, others), rival, complete(owner, players));
+    }
+
+    private static boolean complete(Map<String, Object> owner, List<Map<String, Object>> players) {
+        return counted(owner) && (hasRank(owner) || players.stream().allMatch(GarminAdHoc::counted));
+    }
+
+    private static boolean counted(Map<String, Object> player) {
+        return player.get(PLAYER_STEPS) instanceof Number;
+    }
+
+    private static boolean hasRank(Map<String, Object> player) {
+        return player.get(PLAYER_RANK) instanceof Number number && number.intValue() > 0;
     }
 
     private static int rank(Map<String, Object> owner, List<Long> others) {

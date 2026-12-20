@@ -69,6 +69,15 @@ public class ChallengeQueryService {
             .map(ChallengeQueryService::notEndedByRisk);
     }
 
+    /** Weekly step weeks that ended within the last days, final or not; for the e-mail report. */
+    public Mono<List<ChallengeView>> endedWeeks() {
+        LocalDate today = today();
+        return challenges.findAll().collectList()
+            .map(list -> withoutHiddenWeekly(list, today))
+            .map(list -> recentlyEndedWeeks(list, today))
+            .flatMap(list -> views(list, today));
+    }
+
     /**
      * Joined challenges whose dates overlap {@code month}, ended and left ones included; virtual challenges while
      * active or closed in that month.
@@ -227,6 +236,15 @@ public class ChallengeQueryService {
         return list.stream().filter(c -> c.getState() == ChallengeState.ACTIVE).toList();
     }
 
+    private static List<Challenge> recentlyEndedWeeks(List<Challenge> list, LocalDate today) {
+        return list.stream().filter(c -> recentlyEndedWeek(c, today)).toList();
+    }
+
+    private static boolean recentlyEndedWeek(Challenge c, LocalDate today) {
+        return c.getSource() == ChallengeSource.AD_HOC && c.getState() != ChallengeState.LEFT
+            && WeeklyResult.recentlyEnded(c.getEndDate(), today);
+    }
+
     private static List<ChallengeView> notEndedByRisk(List<ChallengeView> views) {
         return views.stream().filter(ChallengeQueryService::notEnded).sorted(RISK_ORDER).toList();
     }
@@ -265,23 +283,33 @@ public class ChallengeQueryService {
 
     /**
      * The weekly ad-hoc step challenge is left out while the Steps Podium challenge, running on {@code day}, has
-     * been earned by then: the owner wants it only until the monthly step goal is met.
+     * been earned by then: the owner wants it only until the monthly step goal is met. The final result of a week
+     * that had ended by the day the badge was earned stays: it is what the badge was earned with, or before.
      */
     private List<Challenge> withoutHiddenWeekly(List<Challenge> list, LocalDate day) {
-        boolean podiumEarned = list.stream().anyMatch(c -> podiumEarnedBy(c, day));
-        if (!podiumEarned) {
-            return list;
-        }
-        return list.stream().filter(ChallengeQueryService::notWeekly).toList();
+        Optional<LocalDate> earned = list.stream()
+            .filter(c -> podiumEarnedBy(c, day))
+            .map(ChallengeQueryService::earnedDay)
+            .min(Comparator.naturalOrder());
+        return earned.map(date -> withoutWeeklyAfter(list, date)).orElse(list);
+    }
+
+    private static LocalDate earnedDay(Challenge c) {
+        return c.getEarnedAt().toLocalDate();
+    }
+
+    private static List<Challenge> withoutWeeklyAfter(List<Challenge> list, LocalDate earned) {
+        return list.stream().filter(c -> shownDespitePodium(c, earned)).toList();
+    }
+
+    private static boolean shownDespitePodium(Challenge c, LocalDate earned) {
+        return c.getSource() != ChallengeSource.AD_HOC
+            || c.getRankingFinalAt() != null && c.getEndDate() != null && !c.getEndDate().isAfter(earned);
     }
 
     private boolean podiumEarnedBy(Challenge c, LocalDate day) {
         boolean podium = c.getName() != null && c.getName().toLowerCase(Locale.ROOT).contains(STEPS_PODIUM);
         return podium && c.getEarnedAt() != null && !c.getEarnedAt().toLocalDate().isAfter(day) && runningOn(c, day);
-    }
-
-    private static boolean notWeekly(Challenge c) {
-        return c.getSource() != ChallengeSource.AD_HOC;
     }
 
     private boolean runningOn(Challenge c, LocalDate date) {

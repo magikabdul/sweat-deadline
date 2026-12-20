@@ -55,6 +55,8 @@ sweat-deadline:
     # pauses of the refresh after a Garmin failure, doubled each time
     backoff-initial: 15m
     backoff-max: 4h
+    # Garmin settles a week's step ranking about noon of the next day; a margin on top
+    ranking-settled-at: "12:30"
   report:
     scheduling-enabled: true
     cron: ${REPORT_CRON:0 0 7 * * *}

@@ -15,6 +15,7 @@ public final class GarminSamples {
     public static final String VIRTUAL = "/badgechallenge-service/virtualChallenge/inProgress";
     public static final String ACTIVE_AD_HOC = "/challenge-service/challenge/active";
     public static final String PROFILE = "/userprofile-service/socialProfile";
+    public static final String PREVIOUS_AD_HOC = "/challenge-service/challenge/previous";
     public static final String TOKEN = "/di-oauth2-service/oauth/token";
     public static final String CLIENT_ID = "GARMIN_CONNECT_MOBILE_ANDROID_DI_2025Q2";
     public static final String STEPS_UUID = "00000000000000000000000000000001";

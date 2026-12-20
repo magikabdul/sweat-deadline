@@ -22,7 +22,7 @@ Garmin counts; the e-mail says so.
 
 ## Content
 
-`day(today)` and `current()` of `ChallengeQueryService`, so the weekly step challenge is hidden once
+`day(today)`, `current()` and `endedWeeks()` of `ChallengeQueryService`, so the weekly step challenge is hidden once
 Steps Podium is earned.
 
 1. Warnings, when there are any.
