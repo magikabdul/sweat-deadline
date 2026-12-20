@@ -28,7 +28,8 @@ Garmin Connect ──(HTTPS)──> garmin ──> challenge ──> PostgreSQL
   `Schedulers.boundedElastic()`.
 - **Flyway** runs over JDBC at startup; the application itself uses only R2DBC.
 - **Scheduling:** Spring `@Scheduled` with cron in the `Europe/Warsaw` zone (the image sets
-  `TZ=Europe/Warsaw`): synchronisations at 06:40 and 23:45, the e-mails at 07:00 and 21:00, token keep-alive at 03:15
+  `TZ=Europe/Warsaw`): synchronisations at 06:40 and 23:45, the
+  [automatic refresh](../domain/challenges.md#automatic-refresh) every 5 minutes in the daytime, the e-mails at 07:00 and 21:00, token keep-alive at 03:15
   ([challenges.md](../domain/challenges.md#schedule)). One replica, so no distributed lock is
   needed; synchronisations are serialised in memory.
 - **Time:** one `Clock` bean in `sweat-deadline.zone`; every "day" (snapshots, deltas, pace) is a
@@ -38,6 +39,6 @@ Garmin Connect ──(HTTPS)──> garmin ──> challenge ──> PostgreSQL
   challenges, snapshots and the `sync_run` in one transaction. `ChallengeQueryService` derives
   deltas and pace from the stored snapshots for the REST API and the e-mail report.
 - **Database:** local PostgreSQL 17, see [kubernetes.md](../deployment/kubernetes.md#database).
-  Tables `challenge`, `challenge_snapshot`, `sync_run`, `garmin_token` (migrations `V1`, `V2`), `report_delivery` (`V3`, unused), `report_dispatch` (`V4`).
+  Tables `challenge`, `challenge_snapshot`, `sync_run`, `garmin_token` (migrations `V1`, `V2`), `report_delivery` (`V3`, unused), `report_dispatch` (`V4`); `V5` adds the watch upload to `sync_run`.
 - **Ports:** 8080 application and UI, 8081 actuator (health probes, Prometheus).
 - **UI** is served from `classpath:/static` by the same application - no separate web server.

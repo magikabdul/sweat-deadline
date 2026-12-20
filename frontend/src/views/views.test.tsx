@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vitest'
 import { monthOf, warsawToday } from '../format/time.ts'
@@ -8,12 +8,22 @@ import { ChallengesView } from './ChallengesView.tsx'
 import { DayView } from './DayView.tsx'
 import { HistoryView } from './HistoryView.tsx'
 import { api } from '../api/client.ts'
+import { resultToast } from '../manualSync.ts'
+import styles from '../styles.css?raw'
 import { useAsync } from '../useAsync.ts'
 import { SyncView } from './SyncView.tsx'
+import { ToastProvider } from '../components/Toasts.tsx'
 
 function SyncPage() {
   return <SyncView state={useAsync(() => api.syncState(), 'sync')} />
 }
+
+const renderSync = () =>
+  render(
+    <ToastProvider>
+      <SyncPage />
+    </ToastProvider>,
+  )
 
 afterEach(() => {
   cleanup()
@@ -65,6 +75,7 @@ test('a day shows exact numbers plainly and estimates or gaps as such', async ()
 
   const exact = (await screen.findByRole('link', { name: 'Aktywny miesiąc' })).closest('li')!
   expect(exact.textContent).toContain('+1 aktywność')
+  expect(exact.textContent).toContain('Razem ')
   expect(exact.className).toContain('row--exact')
 
   const spans = screen.getByRole('link', { name: 'Czas na spacer' }).closest('li')!
@@ -181,7 +192,7 @@ test('the chart leaves a gap for a day without a reading and a lone day is just 
 
 test('the synchronisation view shows the Garmin connection and both runs', async () => {
   stubApi()
-  render(<SyncPage />)
+  renderSync()
 
   expect(await screen.findByText('Połączono')).toBeDefined()
   expect(screen.getByText('Ostatnia synchronizacja')).toBeDefined()
@@ -203,7 +214,7 @@ test('a failed run, a missing run and a login request are explained', async () =
         )
       : undefined,
   )
-  render(<SyncPage />)
+  renderSync()
 
   expect(await screen.findByText('Wymagane ponowne logowanie')).toBeDefined()
   expect(screen.getByText(/Uruchom narzędzie logowania/)).toBeDefined()
@@ -212,44 +223,146 @@ test('a failed run, a missing run and a login request are explained', async () =
   expect(screen.getByText(/od ponad 18 godzin/)).toBeDefined()
 })
 
-test('the button starts a synchronisation and handles 202, 409 and 429 with Retry-After', async () => {
-  const answers = [
-    Response.json(syncRun, { status: 202 }),
-    new Response(null, { status: 409 }),
-    new Response(null, { status: 429, headers: { 'Retry-After': '540' } }),
-  ]
-  const fetchMock = stubApi((path, init) => (path === '/api/sync' && init?.method === 'POST' ? answers.shift() : undefined))
+const posting = (answers: Response[]) => (path: string, init?: RequestInit) =>
+  path === '/api/sync' && init?.method === 'POST' ? answers.shift() : undefined
+
+async function syncButton() {
+  renderSync()
+  return screen.findByRole('button', { name: 'Synchronizuj teraz' })
+}
+
+const SLOW = { timeout: 4_000 }
+
+test('the button tells that the synchronisation started, then what it brought', async () => {
+  const started = { ...syncRun, id: 13, status: 'RUNNING', finishedAt: null }
+  let posted = false
+  let polls = 0
+  stubApi((path, init) => {
+    if (path !== '/api/sync') {
+      return undefined
+    }
+    if (init?.method === 'POST') {
+      posted = true
+      return Response.json(started, { status: 202 })
+    }
+    if (!posted) {
+      return undefined
+    }
+    polls += 1
+    const running = polls < 3
+    return Response.json(syncState({ running, lastRun: running ? { ...started, status: 'RUNNING' } : { ...syncRun, id: 13, changed: 2 } }))
+  })
   const user = userEvent.setup()
-  render(<SyncPage />)
-  const button = await screen.findByRole('button', { name: 'Synchronizuj teraz' })
+  const button = await syncButton()
 
   await user.click(button)
-  expect((await screen.findByRole('status')).textContent).toContain('ruszyła w tle')
+  expect(await screen.findByText('Synchronizacja z Garminem ruszyła…')).toBeDefined()
+  expect(screen.getByRole('progressbar', { name: 'Trwa' })).toBeDefined()
+  expect((screen.getByRole('button', { name: 'Synchronizacja trwa…' }) as HTMLButtonElement).disabled).toBe(true)
 
-  await user.click(button)
-  await waitFor(() => expect(screen.getByRole('status').textContent).toContain('już trwa'))
-
-  await user.click(button)
-  await waitFor(() => expect(screen.getByRole('status').textContent).toContain('spróbuj za 9 min'))
-  expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(3)
+  expect(await screen.findByText('Synchronizacja zakończona: zmienił się postęp w 2 wyzwaniach.', {}, SLOW)).toBeDefined()
+  expect(screen.queryByText('Synchronizacja z Garminem ruszyła…')).toBeNull()
+  expect(screen.queryByRole('progressbar', { name: 'Trwa' })).toBeNull()
 })
 
-test('429 without Retry-After and a server error are reported too', async () => {
-  const answers = [new Response(null, { status: 429 }), new Response(null, { status: 500 })]
-  stubApi((path, init) => (path === '/api/sync' && init?.method === 'POST' ? answers.shift() : undefined))
+test.each([
+  ['OK', null, 0, 'Synchronizacja zakończona: bez zmian w wyzwaniach.'],
+  ['OK', null, 1, 'Synchronizacja zakończona: zmienił się postęp w 1 wyzwaniu.'],
+  ['PARTIAL', 'UNAVAILABLE', 1, 'Synchronizacja częściowa: zmienił się postęp w 1 wyzwaniu. Powód:'],
+  ['FAILED', 'RATE_LIMITED', null, 'Synchronizacja nieudana: Garmin ograniczył'],
+  ['FAILED', null, null, 'Synchronizacja nieudana: brak szczegółów.'],
+] as const)('a run that ends %s with %s is reported', (status, errorCode, changed, text) => {
+  expect(resultToast({ ...syncRun, status, errorCode, changed }).text).toContain(text)
+})
+
+test('a synchronisation that does not end is reported as taking long', () => {
+  expect(resultToast(null).tone).toBe('warn')
+})
+
+test('409 and 429 are explained in plain words', async () => {
+  stubApi(
+    posting([
+      new Response(null, { status: 409 }),
+      new Response(null, { status: 429, headers: { 'Retry-After': '540' } }),
+      new Response(null, { status: 429 }),
+      new Response(null, { status: 500 }),
+    ]),
+  )
   const user = userEvent.setup()
-  render(<SyncPage />)
-  const button = await screen.findByRole('button', { name: 'Synchronizuj teraz' })
+  const button = await syncButton()
 
   await user.click(button)
-  await waitFor(() => expect(screen.getByRole('status').textContent).toContain('spróbuj za kilka minut'))
+  const busy = (await screen.findByText(/Synchronizacja już trwa/)).closest('li')!
+  // a toast that will go by itself counts down instead of showing a running bar
+  expect(busy.querySelector<HTMLElement>('.toast__timer')?.style.animationDuration).toBe('10000ms')
   await user.click(button)
-  await waitFor(() => expect(screen.getByRole('status').textContent).toContain('HTTP 500'))
+  expect(await screen.findByText(/mniej niż 10 minut temu.*Spróbuj za 9 min/)).toBeDefined()
+  await user.click(button)
+  expect(await screen.findByText(/Spróbuj za kilka minut/)).toBeDefined()
+  await user.click(button)
+  expect((await screen.findByRole('alert')).textContent).toContain('HTTP 500')
+})
+
+test('the refresh button answers, and a toast can be closed', async () => {
+  let fail = false
+  stubApi((path) => (path === '/api/sync' && fail ? new Response(null, { status: 503 }) : undefined))
+  const user = userEvent.setup()
+  renderSync()
+  const refresh = await screen.findByRole('button', { name: 'Odśwież' })
+
+  await user.click(refresh)
+  expect(await screen.findByText('Stan synchronizacji odświeżony.')).toBeDefined()
+  await user.click(screen.getByRole('button', { name: 'Zamknij powiadomienie' }))
+  expect(screen.queryByText('Stan synchronizacji odświeżony.')).toBeNull()
+
+  fail = true
+  await user.click(refresh)
+  expect(await screen.findByText(/Nie udało się odświeżyć stanu \(HTTP 503\)/)).toBeDefined()
+  // what was already shown stays
+  expect(screen.getByText('Połączono')).toBeDefined()
+})
+
+test('the synchronisation view shows the watch upload and a paused refresh', async () => {
+  stubApi((path) => (path === '/api/sync' ? Response.json(syncState({ backoffUntil: '2026-12-18T07:00:00Z' })) : undefined))
+  renderSync()
+
+  expect(await screen.findByText(/Dane z zegarka z 18 gru, 06:14/)).toBeDefined()
+  expect(screen.getByText(/wstrzymane do 18 gru, 08:00/)).toBeDefined()
+})
+
+test('an unknown watch upload is said to be unknown', async () => {
+  stubApi((path) => (path === '/api/sync' ? Response.json(syncState({ watchUploadedAt: null })) : undefined))
+  renderSync()
+
+  expect(await screen.findByText(/nie jest znany/)).toBeDefined()
+})
+
+test('the challenges show a tile with the last synchronisation and the watch upload', async () => {
+  stubApi()
+  render(<ChallengesView month="2026-12" sync={syncState()} />)
+
+  const tile = (await screen.findByRole('link', { name: 'Ostatnia synchronizacja' })).closest('li')!
+  expect(tile.textContent).toContain('18 gru, 06:40')
+  expect(tile.textContent).toContain('dane z zegarka z 18 gru, 06:14')
+  expect(tile.parentElement!.children).toHaveLength(5)
+})
+
+test('the tile is honest before the first synchronisation', async () => {
+  stubApi()
+  render(<ChallengesView month="2026-12" sync={syncState({ lastSuccessfulRun: null, watchUploadedAt: null, stale: true })} />)
+
+  const tile = (await screen.findByRole('link', { name: 'Ostatnia synchronizacja' })).closest('li')!
+  expect(tile.textContent).toContain('—')
+  expect(tile.textContent).toContain('nieznany')
+})
+
+test('the cards are laid out four in a row at most', () => {
+  expect(styles).toContain('minmax(min(100%, max(16rem, calc((100% - 2.25rem) / 4))), 1fr)')
 })
 
 test('the button is disabled while a synchronisation runs', async () => {
   stubApi((path) => (path === '/api/sync' ? Response.json(syncState({ running: true })) : undefined))
-  render(<SyncPage />)
+  renderSync()
 
   const button = await screen.findByRole('button', { name: 'Synchronizacja trwa…' })
   expect((button as HTMLButtonElement).disabled).toBe(true)

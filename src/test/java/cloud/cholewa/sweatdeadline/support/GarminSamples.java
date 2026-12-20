@@ -107,4 +107,12 @@ public final class GarminSamples {
     private static String quote(String value) {
         return value == null ? "null" : "\"" + value + "\"";
     }
+
+    public static final String LAST_USED = "/device-service/deviceservice/mylastused";
+
+    /** The answer of the last used device, with the upload time as epoch milliseconds (not verified at Garmin). */
+    public static String lastUsed(java.time.Instant uploadedAt) {
+        return "{\"userDeviceId\": 1, \"lastUsedDeviceUploadTime\": "
+            + (uploadedAt == null ? null : uploadedAt.toEpochMilli()) + "}";
+    }
 }

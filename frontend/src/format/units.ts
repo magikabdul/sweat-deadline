@@ -95,3 +95,15 @@ export function formatSigned(value: number, unit: ChallengeUnit, unitId: number 
   const sign = SIGNS[Math.sign(value) + 1]
   return `${sign}${formatValue(Math.abs(value), unit, unitId)}`
 }
+
+/** What a synchronisation brought, in words. */
+export function changedChallenges(count: number): string {
+  switch (true) {
+    case count === 0:
+      return 'bez zmian w wyzwaniach'
+    case count === 1:
+      return 'zmienił się postęp w 1 wyzwaniu'
+    default:
+      return `zmienił się postęp w ${count} wyzwaniach`
+  }
+}

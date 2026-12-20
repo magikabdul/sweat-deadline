@@ -6,6 +6,9 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.Instant;
 import java.time.LocalDateTime;
+import cloud.cholewa.sweatdeadline.challenge.GarminBackoff;
+import cloud.cholewa.sweatdeadline.challenge.SourceStatus;
+import cloud.cholewa.sweatdeadline.challenge.SyncRun;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -44,6 +47,8 @@ public abstract class IntegrationTest {
 
     @Autowired
     protected DatabaseClient db;
+    @Autowired
+    private GarminBackoff backoff;
 
     @DynamicPropertySource
     static void properties(DynamicPropertyRegistry registry) {
@@ -94,6 +99,11 @@ public abstract class IntegrationTest {
     void resetState() {
         db.sql("TRUNCATE challenge_snapshot, challenge, sync_run, garmin_token, report_dispatch RESTART IDENTITY CASCADE").then().block();
         GARMIN.reset();
+        // the pauses of the refresh are held in memory, shared by the tests of one application context
+        backoff.checkSucceeded();
+        backoff.record(SyncRun.builder().badgeStatus(SourceStatus.OK).build());
+        // no upload of the watch unless a test brings one
+        GARMIN.respond(GarminSamples.LAST_USED, 200, GarminSamples.lastUsed(null));
         // no weekly step challenge unless a test brings one
         GARMIN.respond(GarminSamples.PROFILE, 200, GarminSamples.profile());
         GARMIN.respond(GarminSamples.ACTIVE_AD_HOC, 200, "{\"challengeDTOs\": []}");

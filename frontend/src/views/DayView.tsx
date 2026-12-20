@@ -1,18 +1,33 @@
 import { api } from '../api/client.ts'
 import type { ChallengeView, DayChanges, DayEntry, SyncRunView } from '../api/types.ts'
 import { Async } from '../components/Async.tsx'
+import { ProgressRing } from '../components/ProgressRing.tsx'
 import { challengeName } from '../format/names.ts'
 import { describeDelta, RUN_STATUS_LABELS, TRIGGER_LABELS } from '../format/labels.ts'
 import { formatTime, formatWeekdayDay } from '../format/time.ts'
+import { formatValue } from '../format/units.ts'
 import { links } from '../router.ts'
 import { useAsync } from '../useAsync.ts'
 
+/** Where the challenge stood at the end of that day's last reading. */
+function totalText({ challenge, progress }: DayEntry): string | null {
+  const { unit, unitId, goal } = challenge
+  if (progress.progress === null) {
+    return null
+  }
+  const done = formatValue(progress.progress, unit, unitId)
+  return goal === null ? `Razem ${done}` : `Razem ${done} z ${formatValue(goal, unit, unitId)}`
+}
+
 function Entry({ entry }: Readonly<{ entry: DayEntry }>) {
   const delta = describeDelta(entry.progress, entry.challenge)
+  const total = totalText(entry)
   return (
     <li className={`row row--${delta.exact ? 'exact' : 'estimate'}`}>
-      <div>
+      <ProgressRing challenge={entry.challenge} size={40} />
+      <div className="row__body">
         <a href={links.history(entry.challenge.id)}>{challengeName(entry.challenge)}</a>
+        {total && <p className="muted row__note">{total}</p>}
         {delta.note && <p className="muted row__note">{delta.note}</p>}
       </div>
       <strong className={delta.exact ? 'delta' : 'delta delta--estimate'}>{delta.text}</strong>
@@ -43,6 +58,34 @@ function runText(run: SyncRunView): string {
   return `${formatTime(run.startedAt)} · ${TRIGGER_LABELS[run.trigger]} · ${RUN_STATUS_LABELS[run.status]}${errors}`
 }
 
+/** The newest synchronisations in sight, the earlier ones of the day folded away. */
+const RUNS_IN_SIGHT = 5
+
+function Runs({ runs }: Readonly<{ runs: SyncRunView[] }>) {
+  if (runs.length === 0) {
+    return <p className="muted">Brak synchronizacji.</p>
+  }
+  const list = (items: SyncRunView[]) => (
+    <ul className="plain">
+      {items.map((run) => (
+        <li key={run.id}>{runText(run)}</li>
+      ))}
+    </ul>
+  )
+  const earlier = runs.slice(0, -RUNS_IN_SIGHT)
+  return (
+    <>
+      {earlier.length > 0 && (
+        <details>
+          <summary className="muted">Wcześniejsze: {earlier.length}</summary>
+          {list(earlier)}
+        </details>
+      )}
+      {list(runs.slice(-RUNS_IN_SIGHT))}
+    </>
+  )
+}
+
 function DayContent({ changes }: Readonly<{ changes: DayChanges }>) {
   const failed = changes.syncRuns.filter((run) => run.status === 'FAILED' || run.status === 'PARTIAL')
   const moved = changes.challenges.filter((entry) => entry.progress.quality !== 'NO_DATA')
@@ -53,9 +96,11 @@ function DayContent({ changes }: Readonly<{ changes: DayChanges }>) {
       {failed.length > 0 && (
         <div className="notice notice--warn">Nie wszystkie synchronizacje tego dnia się udały — liczby poniżej mogą być niepełne.</div>
       )}
-      <Names title="Zdobyte" challenges={changes.earned} />
-      <Names title="Dołączone" challenges={changes.joined} />
-      <Names title="Kończą się tego dnia" challenges={changes.ended} />
+      <div className="events">
+        <Names title="Zdobyte" challenges={changes.earned} />
+        <Names title="Dołączone" challenges={changes.joined} />
+        <Names title="Kończą się tego dnia" challenges={changes.ended} />
+      </div>
       <h2>Postęp</h2>
       {changes.challenges.length === 0 ? (
         <p className="muted">Tego dnia nie trwało żadne wyzwanie.</p>
@@ -70,15 +115,7 @@ function DayContent({ changes }: Readonly<{ changes: DayChanges }>) {
         </ul>
       )}
       <h2>Synchronizacje tego dnia</h2>
-      {changes.syncRuns.length === 0 ? (
-        <p className="muted">Brak synchronizacji.</p>
-      ) : (
-        <ul className="plain">
-          {changes.syncRuns.map((run) => (
-            <li key={run.id}>{runText(run)}</li>
-          ))}
-        </ul>
-      )}
+      <Runs runs={changes.syncRuns} />
     </>
   )
 }

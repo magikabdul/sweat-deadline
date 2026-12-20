@@ -3,10 +3,32 @@ import { warsawToday } from './src/format/time.ts'
 import { challenges, dayChanges, history, syncRun, syncState } from './src/mock/fixtures.ts'
 
 const SYNC_ANSWERS = [202, 409, 429] as const
+const SYNC_DURATION_MS = 5_000
+const MINUTE_MS = 60_000
 
 /** Dev-only API: `npm run dev:mock` serves synthetic data on /api, so the UI can be built without the backend. */
 export function mockApi(): Plugin {
   let posts = 0
+  let runId = syncRun.id
+  let startedAt = Date.now() - 12 * MINUTE_MS
+  let finishesAt = startedAt
+  const state = () => {
+    const running = Date.now() < finishesAt
+    const run = {
+      ...syncRun,
+      id: runId,
+      trigger: runId === syncRun.id ? ('AUTOMATIC' as const) : ('MANUAL' as const),
+      startedAt: new Date(startedAt).toISOString(),
+      finishedAt: running ? null : new Date(finishesAt).toISOString(),
+      status: running ? ('RUNNING' as const) : ('OK' as const),
+    }
+    return syncState({
+      running,
+      lastRun: run,
+      lastSuccessfulRun: running ? syncRun : run,
+      watchUploadedAt: new Date(startedAt - 3 * MINUTE_MS).toISOString(),
+    })
+  }
   return {
     name: 'sweat-deadline-mock-api',
     configureServer(server) {
@@ -30,12 +52,16 @@ export function mockApi(): Plugin {
             return send(200, dayChanges(dayMatch[1], today))
           case url.pathname === '/sync' && request.method === 'POST': {
             const answer = SYNC_ANSWERS[posts++ % SYNC_ANSWERS.length]
-            return answer === 202
-              ? send(202, { ...syncRun, status: 'RUNNING', trigger: 'MANUAL', finishedAt: null })
-              : send(answer, { title: 'rejected' }, answer === 429 ? { 'Retry-After': '540' } : {})
+            if (answer !== 202) {
+              return send(answer, { title: 'rejected' }, answer === 429 ? { 'Retry-After': '540' } : {})
+            }
+            runId += 1
+            startedAt = Date.now()
+            finishesAt = startedAt + SYNC_DURATION_MS
+            return send(202, state().lastRun)
           }
           case url.pathname === '/sync':
-            return send(200, syncState())
+            return send(200, state())
           default:
             return next()
         }

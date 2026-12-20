@@ -10,6 +10,9 @@ public interface ChallengeSnapshotRepository extends ReactiveCrudRepository<Chal
 
     Flux<ChallengeSnapshot> findByChallengeIdOrderBySyncedAt(Long challengeId);
 
+    /** The latest two readings of a challenge, newest first. */
+    Flux<ChallengeSnapshot> findTop2ByChallengeIdOrderBySyncedAtDesc(Long challengeId);
+
     @Query("""
         SELECT * FROM challenge_snapshot
         WHERE challenge_id IN (:challengeIds) AND progress_date <= :date

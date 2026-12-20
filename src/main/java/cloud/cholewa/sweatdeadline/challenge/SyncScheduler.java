@@ -15,6 +15,7 @@ import reactor.core.publisher.Mono;
 
 /**
  * The scheduled synchronisations (morning, shortly before the 07:00 report; late evening, closing the day), the
+ * automatic refresh in between, the
  * daily token keep-alive and the start-up synchronisation. Times are cron in {@code sweat-deadline.zone}.
  */
 @Slf4j
@@ -25,6 +26,7 @@ import reactor.core.publisher.Mono;
 public class SyncScheduler {
 
     private final SyncService sync;
+    private final SyncRefresh refresh;
     private final ChallengeQueryService queries;
     private final GarminTokenService tokens;
     private final SyncProperties properties;
@@ -37,6 +39,15 @@ public class SyncScheduler {
     @Scheduled(cron = "${sweat-deadline.sync.evening-cron:0 45 23 * * *}", zone = "${sweat-deadline.zone:Europe/Warsaw}")
     public void evening() {
         scheduled();
+    }
+
+    /** The watch check of the automatic refresh; the cron holds both the interval and the hours. */
+    @Scheduled(cron = "${sweat-deadline.sync.refresh-cron:30 */5 6-23 * * *}", zone = "${sweat-deadline.zone:Europe/Warsaw}")
+    public void refresh() {
+        refresh.tick()
+            .subscribe(
+                run -> log.debug("Automatic synchronisation {} done", run.getId()),
+                error -> log.warn("Automatic refresh failed: {}", message(error)));
     }
 
     /**
@@ -68,7 +79,7 @@ public class SyncScheduler {
     }
 
     private void scheduled() {
-        sync.synchronise(SyncTrigger.SCHEDULED)
+        sync.synchroniseWhenIdle(SyncTrigger.SCHEDULED)
             .subscribe(
                 run -> log.debug("Scheduled synchronisation {} done", run.getId()),
                 error -> log.warn("Scheduled synchronisation not run: {}", message(error)));

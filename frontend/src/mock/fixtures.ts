@@ -107,6 +107,8 @@ const RUN_OK: SyncRunView = {
   error: null,
   challenges: 31,
   snapshots: 28,
+  watchUploadedAt: '2026-12-18T05:14:00Z',
+  changed: 3,
 }
 
 export function syncState(overrides: Partial<SyncState> = {}): SyncState {
@@ -123,6 +125,8 @@ export function syncState(overrides: Partial<SyncState> = {}): SyncState {
     lastRun: RUN_OK,
     lastSuccessfulRun: RUN_OK,
     stale: false,
+    watchUploadedAt: '2026-12-18T05:14:00Z',
+    backoffUntil: null,
     ...overrides,
   }
 }

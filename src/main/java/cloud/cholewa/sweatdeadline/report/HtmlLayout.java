@@ -28,6 +28,9 @@ final class HtmlLayout extends ReportLayout {
     static String render(Report report, String appUrl) {
         HtmlLayout html = new HtmlLayout();
         html.header(report);
+        if (report.watch() != null) {
+            html.muted(report.watch());
+        }
         report.warnings().forEach(html::warning);
         html.body(report);
         html.footer(appUrl);

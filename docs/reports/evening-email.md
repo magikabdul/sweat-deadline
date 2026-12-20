@@ -1,6 +1,7 @@
 # Evening e-mail report
 
-Optional second e-mail of the day. Delivery, the once-a-day rule, retries, the recorded state and the
+Optional second e-mail of the day. Delivery, the once-a-day rule, retries, the recorded state, the
+[wait for the watch](morning-email.md#waiting-for-the-watch) (here: an upload within 2 hours) and the
 synchronisation before sending are shared with the [morning e-mail](morning-email.md); this file
 holds only what differs.
 

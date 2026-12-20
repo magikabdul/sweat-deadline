@@ -1,5 +1,6 @@
 package cloud.cholewa.sweatdeadline.challenge;
 
+import java.time.Instant;
 import cloud.cholewa.sweatdeadline.garmin.GarminConnection;
 
 /**
@@ -9,6 +10,8 @@ import cloud.cholewa.sweatdeadline.garmin.GarminConnection;
  * @param running           a synchronisation is running now
  * @param lastRun           the latest synchronisation, whatever its outcome
  * @param lastSuccessfulRun the latest one that read the joined badge challenges
+ * @param watchUploadedAt   when the watch last uploaded to Garmin, as known at the latest synchronisation
+ * @param backoffUntil      the automatic refresh is paused until then after Garmin failures; null when it runs
  * @param stale             the badge challenges were not read within {@code sweat-deadline.sync.stale-after}
  */
 public record SyncState(
@@ -17,6 +20,8 @@ public record SyncState(
     boolean running,
     SyncRunView lastRun,
     SyncRunView lastSuccessfulRun,
-    boolean stale
+    boolean stale,
+    Instant watchUploadedAt,
+    Instant backoffUntil
 ) {
 }

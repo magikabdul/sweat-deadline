@@ -36,6 +36,11 @@ export function warsawToday(now: Date = new Date()): string {
   return WARSAW_DAY.format(now)
 }
 
+/** The time alone for today, with the date for an earlier day. */
+export function formatSince(instant: string, now: Date = new Date()): string {
+  return warsawToday(new Date(instant)) === warsawToday(now) ? formatTime(instant) : formatDateTime(instant)
+}
+
 export function monthOf(isoDate: string): string {
   return isoDate.slice(0, 7)
 }

@@ -73,7 +73,7 @@ export type DayProgress = {
 
 export type SyncRunView = {
   id: number
-  trigger: 'SCHEDULED' | 'STARTUP' | 'MANUAL'
+  trigger: 'SCHEDULED' | 'STARTUP' | 'MANUAL' | 'AUTOMATIC'
   startedAt: string
   finishedAt: string | null
   status: 'RUNNING' | 'OK' | 'PARTIAL' | 'FAILED'
@@ -84,6 +84,8 @@ export type SyncRunView = {
   error: string | null
   challenges: number | null
   snapshots: number | null
+  watchUploadedAt: string | null
+  changed: number | null
 }
 
 export type DayEntry = { challenge: ChallengeView; progress: DayProgress }
@@ -112,6 +114,8 @@ export type SyncState = {
   lastRun: SyncRunView | null
   lastSuccessfulRun: SyncRunView | null
   stale: boolean
+  watchUploadedAt: string | null
+  backoffUntil: string | null
 }
 
 export type AppStatus = { application: string; version: string }

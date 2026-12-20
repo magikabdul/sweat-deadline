@@ -36,6 +36,7 @@ do each day to finish on time. This application:
 
 - reads the active challenges and their progress from Garmin Connect,
 - stores a daily snapshot, so it can tell what is new every day,
+- keeps the data fresh by itself: it reads Garmin again when your watch has uploaded something new,
 - shows the challenges of the month in a web UI,
 - sends a morning e-mail at 7:00 with yesterday's progress and a plan for today, and an optional
   one at 21:00 with today's progress and what is at risk tomorrow.

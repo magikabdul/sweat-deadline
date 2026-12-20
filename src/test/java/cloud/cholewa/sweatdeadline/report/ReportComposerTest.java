@@ -15,7 +15,7 @@ import org.junit.jupiter.api.Test;
 
 class ReportComposerTest {
 
-    private final ReportComposer composer = new ReportComposer(SampleData.CLOCK);
+    private final ReportComposer composer = new ReportComposer(SampleData.CLOCK, SampleData.properties());
 
     @Test
     void sortsYesterdayByHowGoodTheFigureIs() {
@@ -169,7 +169,7 @@ class ReportComposerTest {
     }
 
     private static ReportComposer evening() {
-        return new ReportComposer(Clock.fixed(SampleData.at(SampleData.TODAY, 21, 0), SampleData.WARSAW));
+        return new ReportComposer(Clock.fixed(SampleData.at(SampleData.TODAY, 21, 0), SampleData.WARSAW), SampleData.properties());
     }
 
     @Test

@@ -20,6 +20,10 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * @param retryInterval     how soon after a failed attempt another one may be asked for
  * @param retryDelays       waits before the automatic attempts after a send failure, each counted from the failed
  *                          one; empty for none
+ * @param watchWait          longest a scheduled e-mail waits for the watch to upload
+ * @param watchPoll          how often it checks while waiting
+ * @param morningWatchMaxAge an upload at most this old lets the morning e-mail go at once
+ * @param eveningWatchMaxAge the same for the evening e-mail
  */
 @ConfigurationProperties("sweat-deadline.report")
 public record ReportProperties(
@@ -32,8 +36,19 @@ public record ReportProperties(
     String appUrl,
     @DefaultValue("2m") Duration syncTimeout,
     @DefaultValue("10m") Duration retryInterval,
-    @DefaultValue({"10m", "20m"}) List<Duration> retryDelays
+    @DefaultValue({"10m", "20m"}) List<Duration> retryDelays,
+    @DefaultValue("30m") Duration watchWait,
+    @DefaultValue("5m") Duration watchPoll,
+    @DefaultValue("9h") Duration morningWatchMaxAge,
+    @DefaultValue("2h") Duration eveningWatchMaxAge
 ) {
+
+    Duration watchMaxAge(ReportKind kind) {
+        return switch (kind) {
+            case MORNING -> morningWatchMaxAge;
+            case EVENING -> eveningWatchMaxAge;
+        };
+    }
 
     boolean addressed() {
         return present(sender) && present(recipient);

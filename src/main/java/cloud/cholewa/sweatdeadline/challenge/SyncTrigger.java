@@ -6,5 +6,7 @@ package cloud.cholewa.sweatdeadline.challenge;
 public enum SyncTrigger {
     SCHEDULED,
     STARTUP,
-    MANUAL
+    MANUAL,
+    /** The automatic refresh: a new watch upload, or the hourly safety run. */
+    AUTOMATIC
 }

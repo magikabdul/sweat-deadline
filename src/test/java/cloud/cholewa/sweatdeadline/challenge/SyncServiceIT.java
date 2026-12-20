@@ -358,7 +358,7 @@ class SyncServiceIT extends IntegrationTest {
         SyncRun result = synchronise();
 
         assertThat(result.getErrorCode()).isEqualTo("RATE_LIMITED");
-        assertThat(GARMIN.requests()).hasSize(2); // one refresh, one read
+        assertThat(GARMIN.requests()).hasSize(3); // one refresh, the watch check, one read
     }
 
     @Test

@@ -1,5 +1,7 @@
 package cloud.cholewa.sweatdeadline.report;
 
+import static cloud.cholewa.sweatdeadline.support.GarminSamples.LAST_USED;
+import static cloud.cholewa.sweatdeadline.support.GarminSamples.lastUsed;
 import static cloud.cholewa.sweatdeadline.support.GarminSamples.NON_COMPLETED;
 import static cloud.cholewa.sweatdeadline.support.GarminSamples.TOKEN;
 import static cloud.cholewa.sweatdeadline.support.GarminSamples.VIRTUAL;
@@ -75,6 +77,9 @@ class ReportDeliveryIT extends IntegrationTest {
         registry.add("spring.mail.properties[mail.smtp.auth]", () -> "true");
         registry.add("sweat-deadline.report.sender", () -> SENDER);
         registry.add("sweat-deadline.report.recipient", () -> RECIPIENT);
+        // real timers, so the wait for the watch is short here
+        registry.add("sweat-deadline.report.watch-wait", () -> "PT1S");
+        registry.add("sweat-deadline.report.watch-poll", () -> "PT0.05S");
     }
 
     @AfterAll
@@ -251,6 +256,46 @@ class ReportDeliveryIT extends IntegrationTest {
         assertThat(retriedAt(7, 30)).isEmpty();
     }
 
+    @Test
+    void aScheduledReportWaitsForTheWatchToUpload() throws Exception {
+        Instant yesterdayEvening = Instant.parse("2026-12-10T15:00:00Z");
+        Instant thisMorning = Instant.parse("2026-12-11T05:55:00Z");
+        GARMIN.enqueue(LAST_USED, 200, lastUsed(yesterdayEvening));
+        GARMIN.enqueue(LAST_USED, 200, lastUsed(yesterdayEvening));
+        GARMIN.respond(LAST_USED, 200, lastUsed(thisMorning));
+        GARMIN.respond(NON_COMPLETED, 200, list(steps("95000.0", null), run("3000.0", null)));
+
+        reports.send(ReportKind.MORNING, ReportTrigger.SCHEDULED).block();
+
+        assertThat(GARMIN.requests(LAST_USED).size()).isGreaterThanOrEqualTo(3);
+        assertThat(text(SMTP.getReceivedMessages()[0]))
+            .contains("Dane z zegarka z 06:55")
+            .doesNotContain("Zegarek nie wysłał");
+    }
+
+    @Test
+    void aScheduledReportGoesOutWithANoteWhenTheWatchStaysSilent() throws Exception {
+        GARMIN.respond(LAST_USED, 200, lastUsed(Instant.parse("2026-12-10T15:00:00Z")));
+
+        ReportDelivery delivery = reports.send(ReportKind.MORNING, ReportTrigger.SCHEDULED).block();
+
+        assertThat(delivery.getStatus()).isEqualTo(DeliveryStatus.SENT);
+        assertThat(GARMIN.requests(LAST_USED).size()).isGreaterThan(5);
+        assertThat(text(SMTP.getReceivedMessages()[0]))
+            .contains("Dane z zegarka z 10 gru, 16:00", "Zegarek nie wysłał nowych danych od 10 gru, 16:00");
+    }
+
+    @Test
+    void aManualReportDoesNotWaitForTheWatch() {
+        GARMIN.respond(LAST_USED, 200, lastUsed(Instant.parse("2026-12-10T15:00:00Z")));
+
+        reports.send(ReportKind.MORNING, ReportTrigger.MANUAL).block();
+
+        // only the synchronisation before the report asks
+        assertThat(GARMIN.requests(LAST_USED)).hasSizeLessThanOrEqualTo(3);
+        assertThat(SMTP.getReceivedMessages()).hasSize(1);
+    }
+
     private List<ReportDelivery> retriedAt(int hour, int minute) {
         CLOCK.set(LocalDateTime.of(2026, 12, 11, hour, minute));
         return reports.retryFailed().collectList().block();
@@ -258,7 +303,8 @@ class ReportDeliveryIT extends IntegrationTest {
 
     private static ReportProperties properties(boolean eveningEnabled) {
         return new ReportProperties(false, "0 0 7 * * *", eveningEnabled, "0 0 21 * * *", SENDER, RECIPIENT, null,
-            Duration.ofSeconds(5), Duration.ofMinutes(10), List.of());
+            Duration.ofSeconds(5), Duration.ofMinutes(10), List.of(), Duration.ofSeconds(5), Duration.ofMillis(100),
+            Duration.ofHours(9), Duration.ofHours(2));
     }
 
     private static int freePort() {

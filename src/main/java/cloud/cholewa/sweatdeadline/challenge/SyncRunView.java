@@ -17,12 +17,14 @@ public record SyncRunView(
     String errorCode,
     String error,
     Integer challenges,
-    Integer snapshots
+    Integer snapshots,
+    Instant watchUploadedAt,
+    Integer changed
 ) {
 
     public static SyncRunView of(SyncRun run) {
         return new SyncRunView(run.getId(), run.getTrigger(), run.getStartedAt(), run.getFinishedAt(), run.getStatus(),
             run.getBadgeStatus(), run.getVirtualStatus(), run.getAdHocStatus(), run.getErrorCode(), run.getError(), run.getChallenges(),
-            run.getSnapshots());
+            run.getSnapshots(), run.getWatchUploadedAt(), run.getChanged());
     }
 }

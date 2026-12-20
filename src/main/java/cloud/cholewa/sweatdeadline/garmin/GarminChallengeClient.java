@@ -4,7 +4,10 @@ import cloud.cholewa.sweatdeadline.garmin.model.GarminAdHocChallenges;
 import cloud.cholewa.sweatdeadline.garmin.model.GarminChallenge;
 import cloud.cholewa.sweatdeadline.garmin.model.GarminProfile;
 import java.net.URI;
+import java.time.Instant;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.ParameterizedTypeReference;
@@ -32,6 +35,9 @@ public class GarminChallengeClient {
     static final String VIRTUAL_IN_PROGRESS = "/badgechallenge-service/virtualChallenge/inProgress";
     static final String ACTIVE_AD_HOC = "/challenge-service/challenge/active";
     static final String PROFILE = "/userprofile-service/socialProfile";
+    static final String LAST_USED_DEVICE = "/device-service/deviceservice/mylastused";
+    /** Not verified against the real account yet (docs/garmin/integration.md, "Last watch upload"). */
+    static final String UPLOAD_TIME = "lastUsedDeviceUploadTime";
     private static final String START = "start";
     private static final String LIMIT = "limit";
     private static final String INCLUDE_EXCLUSIVE = "includeExclusive";
@@ -44,6 +50,10 @@ public class GarminChallengeClient {
     private static final ParameterizedTypeReference<GarminAdHocChallenges> ACTIVE_TYPE =
         ParameterizedTypeReference.forType(GarminAdHocChallenges.class);
 
+    private static final ParameterizedTypeReference<Map<String, Object>> FIELDS = new ParameterizedTypeReference<>() {
+    };
+
+    private final AtomicBoolean fieldsLogged = new AtomicBoolean();
     private final WebClient client;
     private final GarminTokenService tokens;
     private final GarminProperties properties;
@@ -87,6 +97,49 @@ public class GarminChallengeClient {
         return required(get("Garmin ad-hoc challenges", GarminChallengeClient::activeAdHocUri,
             ACTIVE_TYPE), "Garmin ad-hoc challenges")
             .map(active -> GarminAdHoc.of(active, ownerId));
+    }
+
+    /**
+     * When the owner's device last uploaded to Garmin; empty when Garmin has no such time. The endpoint is not
+     * verified, so a refusal never marks the token chain as needing a new login: the challenge reads decide that.
+     */
+    public Mono<Instant> lastWatchUpload() {
+        String call = "Garmin last used device";
+        return tokens.accessToken()
+            .flatMap(token -> exchange(call, GarminChallengeClient::lastUsedDeviceUri, FIELDS, token)
+                .onErrorResume(Unauthorized.class, first -> retryLight(call, token)))
+            .switchIfEmpty(Mono.error(() -> noBody(call)))
+            .flatMap(this::uploadTime);
+    }
+
+    private Mono<Map<String, Object>> retryLight(String call, String rejectedToken) {
+        return tokens.refreshAfterUnauthorized(rejectedToken)
+            .flatMap(fresh -> exchange(call, GarminChallengeClient::lastUsedDeviceUri, FIELDS, fresh))
+            .onErrorMap(Unauthorized.class, second -> new GarminException(GarminFailure.BAD_RESPONSE,
+                call + " answered 401 after a token refresh"));
+    }
+
+    private static URI lastUsedDeviceUri(UriBuilder uri) {
+        return uri.path(LAST_USED_DEVICE).build();
+    }
+
+    /** The field names (never the values) are logged once, to verify them against a real answer. */
+    private Mono<Instant> uploadTime(Map<String, Object> answer) {
+        if (fieldsLogged.compareAndSet(false, true)) {
+            log.info("Garmin last used device answers with the fields {}", answer.keySet());
+        }
+        if (!answer.containsKey(UPLOAD_TIME)) {
+            return Mono.error(unreadableUploadTime("is missing among " + answer.keySet()));
+        }
+        return switch (answer.get(UPLOAD_TIME)) {
+            case null -> Mono.empty();
+            case Number millis -> Mono.just(Instant.ofEpochMilli(millis.longValue()));
+            case Object other -> Mono.error(unreadableUploadTime("is a " + other.getClass().getSimpleName()));
+        };
+    }
+
+    private static GarminException unreadableUploadTime(String problem) {
+        return new GarminException(GarminFailure.BAD_RESPONSE, "Garmin last used device: " + UPLOAD_TIME + " " + problem);
     }
 
     private static <T> Mono<T> required(Mono<T> call, String name) {
@@ -161,6 +214,7 @@ public class GarminChallengeClient {
 
     private <T> Mono<T> exchange(String call, Function<UriBuilder, URI> uri, ParameterizedTypeReference<T> type,
                                  String token) {
+        log.info("Request: {}", call);
         return client.get()
             .uri(uri)
             .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
