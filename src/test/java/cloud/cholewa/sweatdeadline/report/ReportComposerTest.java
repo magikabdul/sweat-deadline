@@ -3,14 +3,18 @@ package cloud.cholewa.sweatdeadline.report;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
+import cloud.cholewa.sweatdeadline.challenge.ChallengeView;
 import cloud.cholewa.sweatdeadline.challenge.DayChanges;
 import cloud.cholewa.sweatdeadline.challenge.DeltaQuality;
+import cloud.cholewa.sweatdeadline.challenge.Standing;
 import cloud.cholewa.sweatdeadline.challenge.SyncStatus;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.util.List;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 class ReportComposerTest {
@@ -58,6 +62,55 @@ class ReportComposerTest {
     }
 
     @Test
+    void theWeeklyStepsHaveTheirOwnSectionAndNoPlanOrRisk() {
+        List<ChallengeView> current = List.of(SampleData.weekly(
+            new Standing(5, false, new BigDecimal("28408"), new BigDecimal("3412"))));
+
+        Report.Morning morning = composer.morning(SampleData.TODAY, SampleData.day(), current, SampleData.fresh());
+        Report.Evening evening = composer.evening(SampleData.TODAY, SampleData.day(), current, SampleData.fresh());
+
+        assertThat(morning.today().behind()).isEmpty();
+        assertThat(morning.today().onTrack()).isEmpty();
+        assertThat(morning.today().withoutPace()).isZero();
+        assertThat(evening.atRisk()).isEmpty();
+        assertThat(evening.ranking()).isEqualTo(morning.ranking());
+        assertThat(morning.ranking()).singleElement().satisfies(entry -> {
+            assertThat(entry.name()).isEqualTo("Tygodniowe 50 tys. kroków");
+            assertThat(spaced(entry.place())).isEqualTo("5. miejsce · 24 996 kroków");
+            assertThat(spaced(entry.gap())).isEqualTo("Brakuje 3 412 kroków do podium · 3 dni, do 20 grudnia");
+        });
+    }
+
+    @Test
+    void onThePodiumTheWeeklyStepsShowTheLead() {
+        Report.Morning report = composer.morning(SampleData.TODAY, SampleData.day(), List.of(SampleData.weekly(
+            new Standing(2, true, new BigDecimal("23756"), new BigDecimal("1240")))), SampleData.fresh());
+
+        assertThat(report.ranking()).extracting(entry -> spaced(entry.gap()))
+            .containsExactly("Przewaga 1 240 kroków nad 4. miejscem · 3 dni, do 20 grudnia");
+    }
+
+    @Test
+    void anEndedWeekIsNotCalledMissed() {
+        DayChanges ended = new DayChanges(SampleData.TODAY.minusDays(1), List.of(), List.of(), List.of(),
+            List.of(SampleData.weekly(new Standing(5, false, new BigDecimal("28408"), new BigDecimal("3412")))),
+            List.of());
+
+        Report.Morning report = composer.morning(SampleData.TODAY, ended, List.of(), SampleData.fresh());
+
+        assertThat(report.yesterday().missed()).isEmpty();
+    }
+
+    private static List<ChallengeView> withWeekly() {
+        return Stream.concat(SampleData.current().stream(), Stream.of(SampleData.weekly(
+            new Standing(5, false, new BigDecimal("28408"), new BigDecimal("3412"))))).toList();
+    }
+
+    private static String spaced(String text) {
+        return text.replace('\u00a0', ' ');
+    }
+
+    @Test
     void leavesFinishedChallengesOutOfTheDaysProgress() {
         DayChanges finished = SampleData.day(
             SampleData.entry(SampleData.CARDIO, DeltaQuality.COMPLETE, "600"),
@@ -96,14 +149,15 @@ class ReportComposerTest {
     /** Also leaves the sample the owner reviews in target/report-sample. */
     @Test
     void rendersBothBodies() throws Exception {
-        Report.Morning report = composer.morning(SampleData.TODAY, SampleData.yesterday(), SampleData.current(),
+        Report.Morning report = composer.morning(SampleData.TODAY, SampleData.yesterday(), withWeekly(),
             SampleData.fresh());
         ReportRenderer renderer = new ReportRenderer(SampleData.properties());
 
         ReportMessage message = renderer.render(report);
 
         assertThat(message.subject()).isEqualTo("Sweat Deadline · 18 grudnia: do nadrobienia: 3");
-        assertThat(message.text()).contains("PLAN NA DZIŚ", "Bieg na 50 mil", "Brak danych (to nie znaczy zero): Medytacje");
+        assertThat(message.text()).contains("PLAN NA DZIŚ", "Bieg na 50 mil", "Brak danych (to nie znaczy zero): Medytacje",
+            "RANKING KROKÓW", "do podium");
         assertThat(message.html()).contains("Plan na dziś", "Miesiąc kroków", "https://app.example.test");
         Path sample = Files.createDirectories(Path.of("target", "report-sample"));
         Files.writeString(sample.resolve("report.html"), message.html(), StandardCharsets.UTF_8);
@@ -156,14 +210,14 @@ class ReportComposerTest {
     /** Also leaves the sample the owner reviews in target/report-sample. */
     @Test
     void rendersTheEveningBodies() throws Exception {
-        Report report = evening().evening(SampleData.TODAY, SampleData.today(), SampleData.current(),
+        Report report = evening().evening(SampleData.TODAY, SampleData.today(), withWeekly(),
             SampleData.readAt(20, 59));
 
         ReportMessage message = new ReportRenderer(SampleData.properties()).render(report);
 
         assertThat(message.subject()).isEqualTo("Sweat Deadline · 18 grudnia wieczorem: zagrożone jutro: 3");
         assertThat(message.text()).contains("DZIŚ, 18 grudnia", "ZAGROŻONE JUTRO", "zegarek");
-        assertThat(message.html()).contains("Dziś, 18 grudnia", "Zagrożone jutro", "od jutra");
+        assertThat(message.html()).contains("Dziś, 18 grudnia", "Ranking kroków", "Zagrożone jutro", "od jutra");
         Path sample = Files.createDirectories(Path.of("target", "report-sample"));
         Files.writeString(sample.resolve("evening.html"), message.html(), StandardCharsets.UTF_8);
         Files.writeString(sample.resolve("evening.txt"), message.subject() + "\n\n" + message.text(),

@@ -1,4 +1,4 @@
-import type { ChallengeUnit } from '../api/types.ts'
+import type { Standing, ChallengeUnit } from '../api/types.ts'
 
 const NUMBER = new Intl.NumberFormat('pl-PL', { maximumFractionDigits: 0, useGrouping: 'always' })
 const ONE_DECIMAL = new Intl.NumberFormat('pl-PL', { maximumFractionDigits: 1 })
@@ -106,4 +106,19 @@ export function changedChallenges(count: number): string {
     default:
       return `zmienił się postęp w ${count} wyzwaniach`
   }
+}
+
+/** The weekly ranking's distance to the podium's edge, in words. */
+export function formatRankGap(standing: Standing, unit: ChallengeUnit, unitId: number | null): string {
+  const { gap, onPodium } = standing
+  if (gap === null) {
+    return onPodium ? 'Nikogo poniżej podium' : 'Strata do podium nieznana'
+  }
+  const steps = formatValue(gap, unit, unitId)
+  return onPodium ? `Przewaga ${steps} nad 4. miejscem` : `Brakuje ${steps} do podium`
+}
+
+/** The owner's part of the 3rd place's steps, for a week below the podium. */
+export function share(own: number | null, rival: number | null): number {
+  return rival ? Math.min((own ?? 0) / rival, 1) : 0
 }

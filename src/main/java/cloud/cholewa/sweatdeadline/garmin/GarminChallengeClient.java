@@ -54,6 +54,7 @@ public class GarminChallengeClient {
     };
 
     private final AtomicBoolean fieldsLogged = new AtomicBoolean();
+    private final AtomicBoolean playerFieldsLogged = new AtomicBoolean();
     private final WebClient client;
     private final GarminTokenService tokens;
     private final GarminProperties properties;
@@ -96,7 +97,15 @@ public class GarminChallengeClient {
         }
         return required(get("Garmin ad-hoc challenges", GarminChallengeClient::activeAdHocUri,
             ACTIVE_TYPE), "Garmin ad-hoc challenges")
+            .doOnNext(this::logPlayerFields)
             .map(active -> GarminAdHoc.of(active, ownerId));
+    }
+
+    private void logPlayerFields(GarminAdHocChallenges active) {
+        String fields = GarminAdHoc.playerFields(active);
+        if (!fields.isEmpty() && playerFieldsLogged.compareAndSet(false, true)) {
+            log.info("Garmin ad-hoc players answer with the fields {}", fields);
+        }
     }
 
     /**

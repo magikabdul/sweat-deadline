@@ -1,6 +1,7 @@
 import type { ChallengeView } from '../api/types.ts'
 import { PACE_TONES } from '../format/labels.ts'
 import { challengeIcon } from '../format/names.ts'
+import { share } from '../format/units.ts'
 
 type Props = { challenge: ChallengeView; size?: number }
 
@@ -8,7 +9,10 @@ const RADIUS = 42
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS
 
 function fraction(challenge: ChallengeView): number {
+  const { standing } = challenge
   switch (true) {
+    case standing !== null:
+      return standing?.onPodium ? 1 : share(challenge.progress, standing?.rivalSteps ?? null)
     case challenge.earned:
       return 1
     case challenge.percent !== null:

@@ -1,6 +1,16 @@
-import type { PaceStatus } from '../api/types.ts'
+import type { PaceStatus, Standing } from '../api/types.ts'
 import { PACE_LABELS, PACE_TONES } from '../format/labels.ts'
 
-export function PaceChip({ status }: Readonly<{ status: PaceStatus }>) {
-  return <span className={`chip chip--${PACE_TONES[status]}`}>{PACE_LABELS[status]}</span>
+type Props = Readonly<{ status: PaceStatus; standing?: Standing | null }>
+
+/** A ranking says where the owner stands instead of how the pace goes. */
+function label(status: PaceStatus, standing: Standing | null): string {
+  if (standing === null) {
+    return PACE_LABELS[status]
+  }
+  return standing.onPodium ? 'Na podium' : 'Poza podium'
+}
+
+export function PaceChip({ status, standing = null }: Props) {
+  return <span className={`chip chip--${PACE_TONES[status]}`}>{label(status, standing)}</span>
 }

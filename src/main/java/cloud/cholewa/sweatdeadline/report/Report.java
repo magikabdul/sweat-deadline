@@ -23,8 +23,8 @@ public sealed interface Report {
     ReportKind kind();
 
     /** Yesterday's progress and today's plan. */
-    record Morning(LocalDate date, boolean stale, List<String> warnings, String watch, Changes yesterday, Today today)
-        implements Report {
+    record Morning(LocalDate date, boolean stale, List<String> warnings, String watch, Changes yesterday, Today today,
+                   List<Ranking> ranking) implements Report {
 
         @Override
         public ReportKind kind() {
@@ -37,8 +37,8 @@ public sealed interface Report {
      *
      * @param atRisk challenges ending today or tomorrow, or behind plan tomorrow if nothing more is done
      */
-    record Evening(LocalDate date, boolean stale, List<String> warnings, String watch, Changes today, List<Risk> atRisk)
-        implements Report {
+    record Evening(LocalDate date, boolean stale, List<String> warnings, String watch, Changes today, List<Risk> atRisk,
+                   List<Ranking> ranking) implements Report {
 
         @Override
         public ReportKind kind() {
@@ -98,6 +98,10 @@ public sealed interface Report {
 
     /** A challenge in the short list. */
     record Row(String icon, String name, int percent, String requiredToday) {
+    }
+
+    /** The weekly step challenge: {@code place} is the owner's place and steps, {@code gap} the way to the podium. */
+    record Ranking(String icon, String name, String place, String gap) {
     }
 
     /**

@@ -61,8 +61,10 @@ public class ChallengeQueryService {
      */
     public Mono<List<ChallengeView>> current() {
         LocalDate today = today();
-        return challenges.findByState(ChallengeState.ACTIVE).collectList()
+        // every state is read: an earned Steps Podium hides the weekly challenge even once it left the joined list
+        return challenges.findAll().collectList()
             .map(list -> withoutHiddenWeekly(list, today))
+            .map(ChallengeQueryService::active)
             .flatMap(list -> views(list, today))
             .map(ChallengeQueryService::notEndedByRisk);
     }
@@ -219,6 +221,10 @@ public class ChallengeQueryService {
             return virtualInMonth(c, first, last);
         }
         return !c.getStartDate().isAfter(last) && !c.getEndDate().isBefore(first);
+    }
+
+    private static List<Challenge> active(List<Challenge> list) {
+        return list.stream().filter(c -> c.getState() == ChallengeState.ACTIVE).toList();
     }
 
     private static List<ChallengeView> notEndedByRisk(List<ChallengeView> views) {

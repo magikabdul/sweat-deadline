@@ -155,7 +155,14 @@ application therefore reads it ([challenges.md](../domain/challenges.md#weekly-s
 for the owner's profile id (`GET /userprofile-service/socialProfile`, field `profileId` only, no other id is assumed
 equal to the players' `userProfileId`; not yet verified either, a missing field fails the read with `BAD_RESPONSE`) to find the owner among `players[]`, then `challenge/active`. The entry is mapped to the
 badge-challenge shape (goal = `expectedStepCount`, unit steps, progress = the owner's `totalSteps`, end = last
-second of the last day). The ranking itself is not stored.
+second of the last day). Of the ranking only the owner's place (`currentRanking`, else counted from the
+totals) and the third highest total of the other players are kept
+([challenges.md](../domain/challenges.md#weekly-step-challenge)).
+
+The players are read field by field (`userProfileId`, `totalSteps`, `currentRanking`; `isWinner` is not
+used), and after a start the application logs once the **names** of the fields a player has
+(`Garmin ad-hoc players answer with the fields ...`), never their values, to verify them. A field that is
+missing or not a number counts as nothing: no steps, or a place counted from the totals.
 
 ### Badge challenge fields (verified)
 

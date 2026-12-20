@@ -25,11 +25,11 @@ function earnedBy({ earnedAt }: ChallengeView, date: string): boolean {
 
 /**
  * Whether the challenge was still waiting for progress at the end of that day. One-time challenges have no
- * progress to show; the weekly step challenge is never finished by its step count (the owner's rule).
+ * progress to show; the weekly step challenge has no goal, so its step count never finishes it.
  */
 function stillOpen({ challenge, progress }: DayEntry, date: string): boolean {
-  const { kind, source, goal } = challenge
-  const reached = source !== 'AD_HOC' && goal !== null && (progress.progress ?? 0) >= goal
+  const { kind, goal } = challenge
+  const reached = goal !== null && (progress.progress ?? 0) >= goal
   return kind === 'CUMULATIVE' && !reached && !earnedBy(challenge, date)
 }
 
@@ -39,7 +39,8 @@ function asOf({ challenge, progress }: DayEntry, date: string): ChallengeView {
   const earned = earnedBy(challenge, date)
   const percent = goal === null || progress.progress === null ? null : Math.min((progress.progress / goal) * 100, 100)
   const doneSince = !earned && pace.status === 'DONE'
-  return { ...challenge, earned, percent, pace: { ...pace, status: doneSince ? 'ON_TRACK' : pace.status } }
+  // the place is today's, so an earlier day's ring shows none
+  return { ...challenge, earned, percent, standing: null, pace: { ...pace, status: doneSince ? 'ON_TRACK' : pace.status } }
 }
 
 function Entry({ entry, date }: Readonly<{ entry: DayEntry; date: string }>) {

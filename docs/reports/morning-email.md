@@ -78,10 +78,15 @@ Challenge titles and icons are the UI's (`ChallengeTitles` mirrors `frontend/src
      percentage, what is left and until when;
    - on track: one line each with today's required amount;
    - without a measurable pace and not started yet: counted only; finished ones are not mentioned.
-3. **Yesterday**: progress per challenge still open at the end of that day; then challenges ended
+3. **Step ranking** ("Ranking kroków", both e-mails; only while the weekly step challenge runs and is not
+   hidden): place and steps, the steps missing to the podium or the lead over the 4th place, days left. That
+   challenge is in no other list: not behind, not on track, not at risk, not counted
+   ([challenges.md](../domain/challenges.md#weekly-step-challenge)).
+4. **Yesterday**: progress per challenge still open at the end of that day; then challenges ended
    without their goal ("can no longer be finished") and newly joined (yesterday or found this morning).
    Finished challenges (earned by that day or at their goal) are left out entirely; the weekly step
-   challenge stays, its step count does not finish it.
+   challenge stays, it has no step goal. A week of steps is never listed as ended without its goal: its final
+   place is not known ([challenges.md](../domain/challenges.md#weekly-step-challenge)).
 
 Only a delta with `fullDay: true` is shown as yesterday's progress. The others are qualified:
 

@@ -18,3 +18,7 @@ test('the icon follows the key first, then the sport category, then a flag', () 
   expect(challengeIcon({ badgeKey: null, categoryId: 999 })).toBe('🏁')
   expect(challengeIcon({ badgeKey: null, categoryId: null })).toBe('🏁')
 })
+
+test('the weekly step challenge is named after its level of the week', () => {
+  expect(challengeName({ name: 'Weekly 60K steps', badgeKey: 'adhoc_steps_60k' })).toBe('Tygodniowe 60 tys. kroków')
+})

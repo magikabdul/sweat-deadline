@@ -2,7 +2,7 @@ import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vitest'
 import { monthOf, warsawToday } from '../format/time.ts'
-import { dayChanges, syncRun, syncState } from '../mock/fixtures.ts'
+import { challenges, dayChanges, syncRun, syncState } from '../mock/fixtures.ts'
 import { stubApi } from '../mock/stubFetch.ts'
 import { ChallengesView } from './ChallengesView.tsx'
 import { DayView } from './DayView.tsx'
@@ -50,6 +50,45 @@ test('challenges are listed with readable units and a pace chip', async () => {
   expect(within(oneTime).getByText(/jednorazowe/)).toBeDefined()
   expect(screen.getByRole('link', { name: 'Bieg na 50 mil' }).closest('li')!.textContent).toContain('jednostka nieznana')
   expect(fetchMock).toHaveBeenCalledWith('/api/challenges?month=2026-12')
+})
+
+test('the weekly steps show the place and the way to the podium, not a step goal', async () => {
+  stubApi()
+  render(<ChallengesView month="2026-12" />)
+
+  const weekly = (await screen.findByRole('link', { name: 'Tygodniowe 40 tys. kroków' })).closest('li')!
+  expect(within(weekly).getByText('Poza podium')).toBeDefined()
+  expect(weekly.textContent).toMatch(/5\. miejsce · 24.996 kroków/)
+  expect(weekly.textContent).toMatch(/3\. miejsce: 28.408 kroków/)
+  expect(weekly.textContent).toMatch(/Brakuje 3.412 kroków do podium/)
+  expect(weekly.textContent).not.toMatch(/40.000|%/)
+})
+
+test('on the podium the weekly steps show the lead and no bar', async () => {
+  const onPodium = challenges(warsawToday()).map((challenge) =>
+    challenge.standing
+      ? { ...challenge, standing: { rank: 2, onPodium: true, rivalSteps: 23_756, gap: 1_240 } }
+      : challenge,
+  )
+  stubApi((path) => (path.startsWith('/api/challenges?') ? Response.json(onPodium) : undefined))
+  render(<ChallengesView month="2026-12" />)
+
+  const weekly = (await screen.findByRole('link', { name: 'Tygodniowe 40 tys. kroków' })).closest('li')!
+  expect(within(weekly).getByText('Na podium')).toBeDefined()
+  expect(weekly.textContent).toMatch(/Przewaga 1.240 kroków nad 4\. miejscem/)
+  expect(within(weekly).queryByRole('progressbar')).toBeNull()
+})
+
+test('an ended week says its place is the one of the last read', async () => {
+  const ended = challenges(warsawToday()).map((challenge) =>
+    challenge.standing ? { ...challenge, phase: 'ENDED' as const, pace: { ...challenge.pace, daysLeft: 0 } } : challenge,
+  )
+  stubApi((path) => (path.startsWith('/api/challenges?') ? Response.json(ended) : undefined))
+  render(<ChallengesView month="2026-12" />)
+
+  const weekly = (await screen.findByRole('link', { name: 'Tygodniowe 40 tys. kroków' })).closest('li')!
+  expect(weekly.textContent).toContain('stan z ostatniego odczytu')
+  expect(weekly.textContent).not.toContain('0 dni')
 })
 
 test('the month picker links to the neighbouring months and defaults to this month', async () => {

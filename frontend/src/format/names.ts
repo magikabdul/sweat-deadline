@@ -14,7 +14,6 @@ const TITLES: Record<string, string> = {
   challenge_cardio_3_hours: 'Intensywne cardio',
   challenge_total_run_50miles: 'Bieg na 50 mil',
   challenge_5_midday_activities: 'Aktywność w południe',
-  adhoc_steps_40k: 'Tygodniowe 40 tys. kroków',
   challenge_walking_average_pace: 'Szybki marsz',
   challenge_total_8000_calories: 'Spalanie kalorii',
   challenge_walking_3_hours: 'Spacery z pulsem',
@@ -37,9 +36,15 @@ const TITLES: Record<string, string> = {
 }
 
 const MONTH_SUFFIX = /_\d{4}_\d{2}$/
+/** The weekly step challenge's level changes between weeks. */
+const WEEKLY_STEPS = /^adhoc_steps_(\d+)k$/
 
 export function challengeName(challenge: Pick<ChallengeView, 'name' | 'badgeKey'>): string {
   const base = challenge.badgeKey?.replace(MONTH_SUFFIX, '')
+  const weekly = base?.match(WEEKLY_STEPS)
+  if (weekly) {
+    return `Tygodniowe ${weekly[1]} tys. kroków`
+  }
   return (base && TITLES[base]) || challenge.name
 }
 

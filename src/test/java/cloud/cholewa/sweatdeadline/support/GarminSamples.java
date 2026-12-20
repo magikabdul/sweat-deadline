@@ -85,6 +85,18 @@ public final class GarminSamples {
             .formatted(WEEKLY_ID, OWNER_ID, steps);
     }
 
+    /** The weekly step challenge with four others ahead or behind, the owner with {@code steps}. */
+    public static String weeklyRace(int steps) {
+        return """
+            {"challengeDTOs": [{"challengeId": %s,
+             "challengeLevelDTO": {"key": "40K", "expectedStepCount": 40000},
+             "startTimeInTimezone": "2026-12-07T00:00:00.0", "endTimeInTimezone": "2026-12-14T00:00:00.0",
+             "players": [{"userProfileId": 777, "totalSteps": 45000}, {"userProfileId": 778, "totalSteps": 31000},
+                         {"userProfileId": 779, "totalSteps": 28000}, {"userProfileId": 780, "totalSteps": 100},
+                         {"userProfileId": %d, "totalSteps": %d}]}]}"""
+            .formatted(WEEKLY_ID, OWNER_ID, steps);
+    }
+
     public static String virtual(String progress, String earned) {
         return challenge(VIRTUAL_UUID, "Virtual Climb", "virtual_challenge_climb", 13, null, null, 2, "8848.0", progress,
             earned, "[4]");

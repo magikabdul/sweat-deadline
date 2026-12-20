@@ -4,12 +4,16 @@ import cloud.cholewa.sweatdeadline.challenge.ChallengeView;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
  * The Polish titles and icons of the UI (frontend/src/format/names.ts); keep the two in step.
  */
 final class ChallengeTitles {
+
+    /** The weekly step challenge's level changes between weeks. */
+    private static final Pattern WEEKLY_STEPS = Pattern.compile("^adhoc_steps_(\\d+)k$");
 
     private static final Pattern MONTH_SUFFIX = Pattern.compile("_\\d{4}_\\d{2}$");
 
@@ -26,7 +30,6 @@ final class ChallengeTitles {
         Map.entry("challenge_cardio_3_hours", "Intensywne cardio"),
         Map.entry("challenge_total_run_50miles", "Bieg na 50 mil"),
         Map.entry("challenge_5_midday_activities", "Aktywność w południe"),
-        Map.entry("adhoc_steps_40k", "Tygodniowe 40 tys. kroków"),
         Map.entry("challenge_walking_average_pace", "Szybki marsz"),
         Map.entry("challenge_total_8000_calories", "Spalanie kalorii"),
         Map.entry("challenge_walking_3_hours", "Spacery z pulsem"),
@@ -66,8 +69,13 @@ final class ChallengeTitles {
     static String title(ChallengeView challenge) {
         return Optional.ofNullable(challenge.badgeKey())
             .map(ChallengeTitles::withoutMonth)
-            .map(TITLES::get)
+            .map(ChallengeTitles::titleOf)
             .orElse(challenge.name());
+    }
+
+    private static String titleOf(String key) {
+        Matcher weekly = WEEKLY_STEPS.matcher(key);
+        return weekly.matches() ? "Tygodniowe %s tys. kroków".formatted(weekly.group(1)) : TITLES.get(key);
     }
 
     static String icon(ChallengeView challenge) {

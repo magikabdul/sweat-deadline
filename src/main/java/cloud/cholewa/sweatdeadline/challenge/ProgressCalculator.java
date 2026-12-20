@@ -106,11 +106,15 @@ public final class ProgressCalculator {
     }
 
     /**
-     * Required pace on {@code today}: the remaining goal over the days left including today.
+     * Required pace on {@code today}: the remaining goal over the days left including today. The weekly step
+     * challenge has no pace, only a status from the owner's place.
      *
      * @param progress latest running total; {@code null} when never read
      */
     public static Pace pace(Challenge challenge, BigDecimal progress, LocalDate today) {
+        if (challenge.getSource() == ChallengeSource.AD_HOC) {
+            return rankingPace(challenge, today);
+        }
         BigDecimal goal = challenge.getGoal();
         BigDecimal current = progress != null ? progress : BigDecimal.ZERO;
         boolean earned = challenge.getEarnedAt() != null || (goal != null && current.compareTo(goal) >= 0);
@@ -138,6 +142,25 @@ public final class ProgressCalculator {
         BigDecimal ratio = plannedPerDay.signum() == 0 ? null : requiredPerDay.divide(plannedPerDay, SCALE, RoundingMode.HALF_UP);
         PaceStatus status = current.compareTo(expected) >= 0 ? PaceStatus.ON_TRACK : PaceStatus.BEHIND;
         return new Pace(status, daysLeft, remaining, requiredPerDay, plannedPerDay, expected, ratio);
+    }
+
+    /** The place decides, never the step count: on the podium counts as on track, and as done once the week ended. */
+    private static Pace rankingPace(Challenge challenge, LocalDate today) {
+        return new Pace(rankingStatus(challenge, today), daysLeft(challenge, today), null, null, null, null, null);
+    }
+
+    private static PaceStatus rankingStatus(Challenge challenge, LocalDate today) {
+        if (challenge.getStartDate() != null && today.isBefore(challenge.getStartDate())) {
+            return PaceStatus.UPCOMING;
+        }
+        if (challenge.getRanking() == null) {
+            return PaceStatus.NOT_APPLICABLE;
+        }
+        boolean onPodium = Standing.onPodium(challenge.getRanking());
+        if (phase(challenge, today) == ChallengePhase.ENDED) {
+            return onPodium ? PaceStatus.DONE : PaceStatus.MISSED;
+        }
+        return onPodium ? PaceStatus.ON_TRACK : PaceStatus.BEHIND;
     }
 
     /**

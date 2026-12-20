@@ -22,6 +22,7 @@ final class HtmlLayout extends ReportLayout {
     private static final String BLOCK = "<div style=\"";
     private static final String MUTED_BLOCK = BLOCK + "color:";
     private static final String END = "</div>";
+    private static final String SPACED_CARD = BLOCK + CARD + "padding:12px;margin-bottom:8px;\">";
 
     private final StringBuilder out = new StringBuilder();
 
@@ -77,8 +78,23 @@ final class HtmlLayout extends ReportLayout {
         risks.forEach(this::risk);
     }
 
+    @Override
+    void ranking(List<Report.Ranking> ranking) {
+        if (!ranking.isEmpty()) {
+            heading("Ranking kroków");
+        }
+        ranking.forEach(this::rankingEntry);
+    }
+
+    private void rankingEntry(Report.Ranking entry) {
+        add(SPACED_CARD
+            + BLOCK + "font-weight:600;\">" + entry.icon() + " " + escape(entry.name()) + END
+            + "<div>" + escape(entry.place()) + END
+            + MUTED_BLOCK + MUTED + ";\">" + escape(entry.gap()) + END + END);
+    }
+
     private void risk(Report.Risk risk) {
-        add(BLOCK + CARD + "padding:12px;margin-bottom:8px;\">"
+        add(SPACED_CARD
             + titleRow(risk.icon(), risk.name(), risk.demand())
             + bar(risk.percent())
             + MUTED_BLOCK + MUTED + ";\">" + risk.percent() + "% · " + escape(risk.detail()) + END + END);
@@ -109,7 +125,7 @@ final class HtmlLayout extends ReportLayout {
     }
 
     private void card(Report.Card card) {
-        add(BLOCK + CARD + "padding:12px;margin-bottom:8px;\">"
+        add(SPACED_CARD
             + titleRow(card.icon(), card.name(), "dziś " + card.requiredToday())
             + bar(card.percent())
             + "<div>" + escape(card.progress()) + " · " + card.percent() + "% <span style=\"color:" + MUTED + ";\">(plan: "

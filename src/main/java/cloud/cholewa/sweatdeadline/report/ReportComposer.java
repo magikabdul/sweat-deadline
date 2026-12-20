@@ -8,6 +8,7 @@ import cloud.cholewa.sweatdeadline.challenge.DayChanges;
 import cloud.cholewa.sweatdeadline.challenge.DayProgress;
 import cloud.cholewa.sweatdeadline.challenge.Pace;
 import cloud.cholewa.sweatdeadline.challenge.PaceStatus;
+import cloud.cholewa.sweatdeadline.challenge.Standing;
 import cloud.cholewa.sweatdeadline.challenge.SyncState;
 import cloud.cholewa.sweatdeadline.challenge.SyncStatus;
 import java.math.BigDecimal;
@@ -44,8 +45,8 @@ class ReportComposer {
         boolean stale = notReadToday(date, sync);
         return new Report.Morning(date, stale, warnings(ReportKind.MORNING, stale, "dziś", sync), watch(date, sync),
             changes(yesterday, joined(date, yesterday, current), List.of(), titles(yesterday.ended().stream()
-                .filter(ReportComposer::notEarned).toList())),
-            today(current));
+                .filter(ReportComposer::missed).toList())),
+            today(withoutRanked(current)), ranking(current));
     }
 
     /** What is not earned at the end of the evening is not missed yet: it is listed as at risk. */
@@ -53,7 +54,49 @@ class ReportComposer {
         boolean stale = notReadRecently(sync);
         return new Report.Evening(date, stale, warnings(ReportKind.EVENING, stale, "teraz", sync), watch(date, sync),
             changes(today, titles(today.joined()), titles(today.earned()), List.of()),
-            current.stream().filter(ReportComposer::atRisk).map(ReportComposer::risk).toList());
+            withoutRanked(current).stream().filter(ReportComposer::atRisk).map(ReportComposer::risk).toList(),
+            ranking(current));
+    }
+
+    /** The weekly step challenge has no pace: it is in its own section, never among the plans or the risks. */
+    private static List<ChallengeView> withoutRanked(List<ChallengeView> current) {
+        return current.stream().filter(view -> !ranked(view)).toList();
+    }
+
+    private static boolean ranked(ChallengeView view) {
+        return view.source() == ChallengeSource.AD_HOC;
+    }
+
+    private static List<Report.Ranking> ranking(List<ChallengeView> current) {
+        return current.stream().filter(ReportComposer::rankedAndStarted).map(ReportComposer::rankingEntry).toList();
+    }
+
+    private static boolean rankedAndStarted(ChallengeView view) {
+        return ranked(view) && !upcoming(view);
+    }
+
+    private static Report.Ranking rankingEntry(ChallengeView view) {
+        return new Report.Ranking(ChallengeTitles.icon(view), ChallengeTitles.title(view), place(view),
+            "%s · %s".formatted(gap(view), deadline(view)));
+    }
+
+    private static String place(ChallengeView view) {
+        String steps = PolishFormat.amount(progress(view), view.unit());
+        return view.standing() == null ? steps : "%d. miejsce · %s".formatted(view.standing().rank(), steps);
+    }
+
+    private static String gap(ChallengeView view) {
+        Standing standing = view.standing();
+        if (standing == null) {
+            return "Miejsce w rankingu nieznane";
+        }
+        if (standing.gap() == null) {
+            return standing.onPodium() ? "Nikogo poniżej podium" : "Strata do podium nieznana";
+        }
+        String steps = PolishFormat.amount(standing.gap(), view.unit());
+        return standing.onPodium()
+            ? "Przewaga %s nad 4. miejscem".formatted(steps)
+            : "Brakuje %s do podium".formatted(steps);
     }
 
     /** The morning report is about yesterday, so only a read of its own day makes it fresh. */
@@ -303,7 +346,7 @@ class ReportComposer {
         return entry.challenge().kind() != ChallengeKind.ONE_TIME;
     }
 
-    /** Neither earned by that day nor at its goal; the step count does not finish the weekly step challenge. */
+    /** Neither earned by that day nor at its goal. */
     private static boolean stillOpen(DayChanges.Entry entry, LocalDate date) {
         return !earnedBy(entry.challenge(), date) && !reachedGoal(entry);
     }
@@ -315,12 +358,13 @@ class ReportComposer {
     private static boolean reachedGoal(DayChanges.Entry entry) {
         ChallengeView view = entry.challenge();
         BigDecimal reached = entry.progress().progress();
-        return view.source() != ChallengeSource.AD_HOC && view.goal() != null && reached != null
+        return view.goal() != null && reached != null
             && reached.compareTo(view.goal()) >= 0;
     }
 
-    private static boolean notEarned(ChallengeView view) {
-        return !view.earned();
+    /** A week of steps is never called missed: its final place is not read, and one week does not decide the badge. */
+    private static boolean missed(ChallengeView view) {
+        return !view.earned() && !ranked(view);
     }
 
     private static Group group(DayChanges.Entry entry) {

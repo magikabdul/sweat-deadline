@@ -11,6 +11,7 @@ import cloud.cholewa.sweatdeadline.challenge.DayProgress;
 import cloud.cholewa.sweatdeadline.challenge.DeltaQuality;
 import cloud.cholewa.sweatdeadline.challenge.Pace;
 import cloud.cholewa.sweatdeadline.challenge.PaceStatus;
+import cloud.cholewa.sweatdeadline.challenge.Standing;
 import cloud.cholewa.sweatdeadline.challenge.SyncRunView;
 import cloud.cholewa.sweatdeadline.challenge.SyncState;
 import cloud.cholewa.sweatdeadline.challenge.SyncStatus;
@@ -59,6 +60,14 @@ final class SampleData {
         ChallengeUnit.ELEVATION_M, "8611", "1204", PaceStatus.NOT_APPLICABLE, "0", "0", 14);
     private static final ChallengeView NEXT = upcoming(view(8, "Holiday Run", "challenge_holiday_run_2026_12", 1,
         ChallengeUnit.DISTANCE_M, "5000", "0", PaceStatus.UPCOMING, "0", "0", 14));
+
+    /** The weekly step challenge, fifth with 24 996 steps and 3 412 short of the third place. */
+    static ChallengeView weekly(Standing standing) {
+        return new ChallengeView(9, ChallengeSource.AD_HOC, "Weekly 50K steps", "adhoc_steps_50k",
+            ChallengeKind.CUMULATIVE, 4, ChallengeUnit.STEPS, 5, null, TODAY.minusDays(4), TODAY.plusDays(2),
+            ChallengeState.ACTIVE, ChallengePhase.RUNNING, new BigDecimal("24996"), at(TODAY, 6, 40), null, false, null,
+            null, null, new Pace(PaceStatus.BEHIND, 3L, null, null, null, null, null), standing);
+    }
 
     static List<ChallengeView> current() {
         return List.of(RUN, CALORIES, ACTIVE_MONTH, STEPS, WALK, CARDIO, K2, NEXT);
@@ -159,7 +168,7 @@ final class SampleData {
         return new ChallengeView(view.id(), view.source(), view.name(), view.badgeKey(), view.kind(), view.categoryId(),
             view.unit(), view.unitId(), view.goal(), view.startDate(), view.endDate(), view.state(),
             ChallengePhase.UPCOMING, view.progress(), view.progressAt(), view.percent(), view.earned(), view.earnedAt(),
-            view.joinedSeenAt(), view.finalSource(), view.pace());
+            view.joinedSeenAt(), view.finalSource(), view.pace(), view.standing());
     }
 
     private static ChallengeView view(long id, String name, String key, int category, ChallengeUnit unit, String goal,
@@ -173,7 +182,7 @@ final class SampleData {
             ChallengePhase.RUNNING, value, at(TODAY, 6, 40),
             value.multiply(BigDecimal.valueOf(100)).divide(target, 1, RoundingMode.HALF_UP),
             status == PaceStatus.DONE, status == PaceStatus.DONE ? LocalDateTime.of(2026, 12, 17, 18, 0) : null,
-            null, null, pace);
+            null, null, pace, null);
     }
 
     static Instant at(LocalDate date, int hour, int minute) {

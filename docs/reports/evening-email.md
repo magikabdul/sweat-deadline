@@ -32,7 +32,8 @@ Steps Podium is earned.
    zeros counted only. Finished challenges have no progress line; the ones finished that day are named
    ("Zaliczone"), earlier ones are not mentioned. Then newly joined challenges.
    Nothing is called missed: the day is not over.
-3. **At risk tomorrow**: running, unfinished challenges with a pace that end today or tomorrow, or
+3. **Step ranking**, as in the [morning e-mail](morning-email.md#content).
+4. **At risk tomorrow**: running, unfinished challenges with a pace that end today or tomorrow, or
    that will be behind plan tomorrow if nothing more is done (progress below the planned amount by
    the start of tomorrow). Each with what it asks for from tomorrow (the last day: today), what is
    left and until when.
