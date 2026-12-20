@@ -73,8 +73,8 @@ export async function runManualSync(toaster: Toaster, refresh: () => unknown): P
         toaster.show({ tone: 'warn', text: tooSoonText(outcome.retryAfterSeconds) })
         break
     }
-  } catch (failure) {
-    toaster.show({ tone: 'bad', text: `Nie udało się zsynchronizować (${(failure as Error).message}).` })
+  } catch (error_) {
+    toaster.show({ tone: 'bad', text: `Nie udało się zsynchronizować (${(error_ as Error).message}).` })
   } finally {
     if (progress !== null) {
       toaster.dismiss(progress)

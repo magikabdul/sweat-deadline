@@ -18,8 +18,9 @@ function ToastItem({ toast, onClose }: Readonly<{ toast: Shown; onClose: (id: nu
   }, [id, tone, sticky, onClose])
 
   return (
-    <li className={`toast toast--${tone}`} role={tone === 'bad' ? 'alert' : 'status'}>
-      <span>{toast.text}</span>
+    <li className={`toast toast--${tone}`}>
+      {/* a failure interrupts a screen reader, everything else waits its turn */}
+      {tone === 'bad' ? <span role="alert">{toast.text}</span> : <output>{toast.text}</output>}
       <button type="button" className="toast__close" aria-label="Zamknij powiadomienie" onClick={() => onClose(id)}>
         ×
       </button>

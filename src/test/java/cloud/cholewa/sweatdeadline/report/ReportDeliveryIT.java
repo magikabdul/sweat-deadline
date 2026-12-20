@@ -267,7 +267,7 @@ class ReportDeliveryIT extends IntegrationTest {
 
         reports.send(ReportKind.MORNING, ReportTrigger.SCHEDULED).block();
 
-        assertThat(GARMIN.requests(LAST_USED).size()).isGreaterThanOrEqualTo(3);
+        assertThat(GARMIN.requests(LAST_USED)).hasSizeGreaterThanOrEqualTo(3);
         assertThat(text(SMTP.getReceivedMessages()[0]))
             .contains("Dane z zegarka z 06:55")
             .doesNotContain("Zegarek nie wysłał");
@@ -280,7 +280,7 @@ class ReportDeliveryIT extends IntegrationTest {
         ReportDelivery delivery = reports.send(ReportKind.MORNING, ReportTrigger.SCHEDULED).block();
 
         assertThat(delivery.getStatus()).isEqualTo(DeliveryStatus.SENT);
-        assertThat(GARMIN.requests(LAST_USED).size()).isGreaterThan(5);
+        assertThat(GARMIN.requests(LAST_USED)).hasSizeGreaterThan(5);
         assertThat(text(SMTP.getReceivedMessages()[0]))
             .contains("Dane z zegarka z 10 gru, 16:00", "Zegarek nie wysłał nowych danych od 10 gru, 16:00");
     }

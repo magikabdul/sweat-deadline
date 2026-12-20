@@ -66,7 +66,7 @@ public class GarminBackoff {
     }
 
     /** What a finished synchronisation says about Garmin's patience. */
-    public void record(SyncRun run) {
+    public void recordOutcome(SyncRun run) {
         if (refused(run.getErrorCode())) {
             pause(syncs, "synchronisation", run.getErrorCode());
         } else if (run.getBadgeStatus() == SourceStatus.OK) {

@@ -101,7 +101,7 @@ public abstract class IntegrationTest {
         GARMIN.reset();
         // the pauses of the refresh are held in memory, shared by the tests of one application context
         backoff.checkSucceeded();
-        backoff.record(SyncRun.builder().badgeStatus(SourceStatus.OK).build());
+        backoff.recordOutcome(SyncRun.builder().badgeStatus(SourceStatus.OK).build());
         // no upload of the watch unless a test brings one
         GARMIN.respond(GarminSamples.LAST_USED, 200, GarminSamples.lastUsed(null));
         // no weekly step challenge unless a test brings one
