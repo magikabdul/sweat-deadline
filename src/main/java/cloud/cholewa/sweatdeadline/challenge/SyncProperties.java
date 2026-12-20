@@ -14,6 +14,10 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * @param onStartup          synchronise at start-up when the last successful run is older than {@code staleAfter}
  * @param minInterval        no synchronisation at start-up or on demand within this time after the previous one started
  * @param staleAfter         data older than this is reported as stale
+ * @param refreshCron        ticks of the automatic refresh: how often and in which hours the watch is checked
+ * @param fullInterval       a full synchronisation this long after the previous one, also without a new upload
+ * @param backoffInitial     first pause of the automatic refresh after a Garmin failure, doubled each time
+ * @param backoffMax         longest such pause
  */
 @ConfigurationProperties("sweat-deadline.sync")
 public record SyncProperties(
@@ -23,6 +27,10 @@ public record SyncProperties(
     @DefaultValue("0 15 3 * * *") String tokenRefreshCron,
     @DefaultValue("true") boolean onStartup,
     @DefaultValue("10m") Duration minInterval,
-    @DefaultValue("18h") Duration staleAfter
+    @DefaultValue("18h") Duration staleAfter,
+    @DefaultValue("30 */5 6-23 * * *") String refreshCron,
+    @DefaultValue("1h") Duration fullInterval,
+    @DefaultValue("15m") Duration backoffInitial,
+    @DefaultValue("4h") Duration backoffMax
 ) {
 }

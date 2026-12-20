@@ -255,19 +255,40 @@ Progress can be explained from activities, read with the same tokens:
 - `GET /usersummary-service/stats/steps/daily/{start}/{end}`: `calendarDate`, `totalSteps`,
   `totalDistance` (m), `stepGoal` per day; explains step challenges.
 
+### Last watch upload
+
+`GET /device-service/deviceservice/mylastused` tells when a device last uploaded to Garmin; the
+application reads the field `lastUsedDeviceUploadTime` (epoch milliseconds) and nothing else.
+
+- **Verified:** the path exists; the Garmin Connect web page requests it and gets 200. The community
+  library `python-garminconnect` 0.3.22 reads the same path.
+- **Not yet verified:** the field names and the format of the value. The application parses
+  defensively: a `null` value means "unknown", a missing field or another type fails the read with
+  `BAD_RESPONSE`. The names of the fields received are logged once after a start (never the
+  values), and the error of a missing field names them too.
+- A second 401 on this call does **not** mark the token chain `LOGIN_REQUIRED`: an optional read must
+  not stop the challenge reads.
+
 ### Request budget
 
-One synchronisation: `non-completed`, `virtualChallenge/inProgress`, the owner's profile and
-`challenge/active`, plus a token refresh about once a day - 4-5 requests, twice a day. Only when a challenge vanished from a joined list (it
-ended or was left, a few times a month): the pages of `completed` and one
-`badgeChallenge/{uuid}` per vanished badge challenge not found there. The spike used about 25
-requests in total.
+One synchronisation: the watch check, `non-completed`, `virtualChallenge/inProgress`, the owner's
+profile and `challenge/active`, plus a token refresh about once a day. Only when a challenge
+vanished from a joined list (it ended or was left, a few times a month): the pages of `completed`
+and one `badgeChallenge/{uuid}` per vanished badge challenge not found there.
+
+With the [automatic refresh](../domain/challenges.md#automatic-refresh): between 06:00 and 24:00 one
+watch check every 5 minutes (12 an hour), and a full synchronisation at least once an hour plus one
+after every new upload of the watch. An e-mail that waits for the watch checks every 5 minutes for
+at most 30 minutes. Every request is logged by name (`Request: ...`), so the rate can be counted.
+The spike used about 25 requests in total.
 
 ## Rules for the integration
 
 - Garmin can change or block these endpoints at any time; the integration must fail loudly
   (log, UI banner, e-mail note) instead of silently reporting zero progress.
-- Requests are kept to a minimum: one synchronisation a few times a day, no polling loops.
+- Requests are kept to a minimum: the only polling is one light request every 5 minutes in the
+  daytime, a full synchronisation runs only when it can bring something new (and hourly), and after a
+  403 or 429 the automatic requests pause for growing periods (owner's decision, December 2026).
 - The password never leaves the owner's computer except to Garmin. Only tokens reach the
   application, which stores them encrypted and refreshes them itself.
 - Never log tokens, the token endpoint's response body, or the challenge payloads at INFO level.
@@ -332,7 +353,9 @@ Package `garmin`: `GarminChallengeClient` (reads), `GarminAuthClient` (token end
   `LOGIN_REQUIRED` with a reason naming the key, but **not** stored as such, so restoring the right
   key recovers the chain; a different bootstrap file (a new login) replaces it.
 - **403, 429:** the synchronisation stops (no further request in that run, the virtual list is
-  skipped), the chain is **not** marked; the next scheduled run tries again. No retry loops.
+  skipped), the chain is **not** marked; the automatic refresh pauses
+  ([challenges.md](../domain/challenges.md#automatic-refresh)), the next scheduled run tries again.
+  No retry loops.
 - **Network errors, 5xx, timeouts (30 s), unreadable bodies:** that list fails; the run goes on
   with the other list.
 - **Never logged:** tokens, the token endpoint's response, challenge payloads. Exceptions carry

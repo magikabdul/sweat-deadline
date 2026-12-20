@@ -37,10 +37,11 @@ class ReportComposer {
     private static final Duration EVENING_FRESHNESS = Duration.ofHours(1);
 
     private final Clock clock;
+    private final ReportProperties properties;
 
     Report.Morning morning(LocalDate date, DayChanges yesterday, List<ChallengeView> current, SyncState sync) {
         boolean stale = notReadToday(date, sync);
-        return new Report.Morning(date, stale, warnings(stale, "dziś", sync),
+        return new Report.Morning(date, stale, warnings(ReportKind.MORNING, stale, "dziś", sync), watch(date, sync),
             changes(yesterday, joined(date, yesterday, current), titles(yesterday.ended().stream()
                 .filter(ReportComposer::notEarned).toList())),
             today(current));
@@ -49,7 +50,7 @@ class ReportComposer {
     /** What is not earned at the end of the evening is not missed yet: it is listed as at risk. */
     Report.Evening evening(LocalDate date, DayChanges today, List<ChallengeView> current, SyncState sync) {
         boolean stale = notReadRecently(sync);
-        return new Report.Evening(date, stale, warnings(stale, "teraz", sync),
+        return new Report.Evening(date, stale, warnings(ReportKind.EVENING, stale, "teraz", sync), watch(date, sync),
             changes(today, titles(today.joined()), List.of()),
             current.stream().filter(ReportComposer::atRisk).map(ReportComposer::risk).toList());
     }
@@ -65,13 +66,33 @@ class ReportComposer {
             || sync.lastSuccessfulRun().startedAt().isBefore(clock.instant().minus(EVENING_FRESHNESS));
     }
 
-    private List<String> warnings(boolean stale, String when, SyncState sync) {
+    private String watch(LocalDate date, SyncState sync) {
+        return sync.watchUploadedAt() == null ? null : "Dane z zegarka z " + uploadTime(date, sync.watchUploadedAt());
+    }
+
+    /** The time alone for the day of the e-mail, with the date for an earlier one. */
+    private String uploadTime(LocalDate date, Instant uploaded) {
+        return dayOf(uploaded).equals(date)
+            ? PolishFormat.time(uploaded, clock.getZone())
+            : PolishFormat.dateTime(uploaded, clock.getZone());
+    }
+
+    private boolean watchSilent(ReportKind kind, SyncState sync) {
+        return sync.watchUploadedAt() != null
+            && sync.watchUploadedAt().isBefore(clock.instant().minus(properties.watchMaxAge(kind)));
+    }
+
+    private List<String> warnings(ReportKind kind, boolean stale, String when, SyncState sync) {
         List<String> warnings = new ArrayList<>();
         if (sync.loginNeeded()) {
             warnings.add("Garmin wymaga ponownego logowania (tools/garmin-login). Do tego czasu dane się nie odświeżą.");
         }
         if (stale) {
             warnings.add(staleWarning(when, sync));
+        }
+        if (watchSilent(kind, sync)) {
+            warnings.add("Zegarek nie wysłał nowych danych od %s – liczby mogą być niepełne."
+                .formatted(PolishFormat.dateTime(sync.watchUploadedAt(), clock.getZone())));
         }
         if (!stale && sync.lastRun() != null && sync.lastRun().status() != SyncStatus.OK) {
             warnings.add("Ostatnia synchronizacja była niepełna – część wyzwań może mieć starsze dane.");

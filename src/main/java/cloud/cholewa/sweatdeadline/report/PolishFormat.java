@@ -20,6 +20,7 @@ final class PolishFormat {
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("d MMMM", POLISH);
     private static final DateTimeFormatter WEEKDAY_DAY = DateTimeFormatter.ofPattern("EEEE, d MMMM", POLISH);
     private static final DateTimeFormatter DATE_TIME = DateTimeFormatter.ofPattern("d MMM, HH:mm", POLISH);
+    private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm", POLISH);
     private static final BigDecimal THOUSAND = BigDecimal.valueOf(1000);
     private static final BigDecimal FRACTION_LIMIT = BigDecimal.TEN;
     private static final long SECONDS_IN_MINUTE = 60;
@@ -38,6 +39,10 @@ final class PolishFormat {
 
     static String dateTime(Instant instant, ZoneId zone) {
         return DATE_TIME.format(instant.atZone(zone));
+    }
+
+    static String time(Instant instant, ZoneId zone) {
+        return TIME.format(instant.atZone(zone));
     }
 
     /** A value in the challenge's base unit, with its unit, without a sign. */

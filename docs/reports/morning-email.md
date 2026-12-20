@@ -41,10 +41,27 @@ The state is visible at `GET /api/report` (the latest delivery of each kind) and
 database hold only the code and the exception types, never the mail server's message, which may
 contain addresses.
 
+### Waiting for the watch
+
+A **scheduled** e-mail that is due checks the watch's
+[last upload](../garmin/integration.md#last-watch-upload). Unless it is recent enough, the report
+waits up to 30 minutes (`watch-wait`), checking every 5 minutes (`watch-poll`), and then sends
+anyway with a warning that the watch has sent nothing new since that time.
+
+| E-mail | Recent enough (owner's decision) |
+|--------|----------------------------------|
+| morning | within 9 hours (`morning-watch-max-age`), i.e. since about 22:00 the evening before |
+| evening | within 2 hours (`evening-watch-max-age`) |
+
+When the upload time cannot be read there is no waiting. A manual send never waits. The day is
+claimed after the wait, so the once-a-day rule and the retries are unchanged. Each e-mail names the
+time of the watch's data ("Dane z zegarka z ...").
+
 ### Fresh data
 
 The morning synchronisation runs at 06:40. Before sending, the report synchronises again unless a
-synchronisation started within the last 10 minutes, and waits at most 2 minutes. Whatever happens,
+synchronisation started within the last 10 minutes and the watch has not uploaded since the last
+successful one, and waits at most 2 minutes. Whatever happens,
 the e-mail goes out. When Garmin was not read **on the day of the report**, the subject says
 "nieaktualne dane" and the e-mail starts with a warning naming the time of the last read
 (`stale: true` in the delivery). A needed Garmin login and a partial last run are warnings too.

@@ -17,10 +17,13 @@ public sealed interface Report {
     /** What the reader has to know before trusting or acting on the figures. */
     List<String> warnings();
 
+    /** Since when the figures hold what the watch measured; null when not known. */
+    String watch();
+
     ReportKind kind();
 
     /** Yesterday's progress and today's plan. */
-    record Morning(LocalDate date, boolean stale, List<String> warnings, Changes yesterday, Today today)
+    record Morning(LocalDate date, boolean stale, List<String> warnings, String watch, Changes yesterday, Today today)
         implements Report {
 
         @Override
@@ -34,7 +37,7 @@ public sealed interface Report {
      *
      * @param atRisk challenges ending today or tomorrow, or behind plan tomorrow if nothing more is done
      */
-    record Evening(LocalDate date, boolean stale, List<String> warnings, Changes today, List<Risk> atRisk)
+    record Evening(LocalDate date, boolean stale, List<String> warnings, String watch, Changes today, List<Risk> atRisk)
         implements Report {
 
         @Override

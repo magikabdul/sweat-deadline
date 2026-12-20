@@ -189,12 +189,12 @@ class ProgressCalculatorTest {
 
     @Test
     void readingsAfterTheEndOrForVirtualChallengesGetTheRightDay() {
-        assertThat(SyncService.progressDate(steps(), LocalDate.of(2027, 1, 1))).isEqualTo(DEC_31);
-        assertThat(SyncService.progressDate(steps(), LocalDate.of(2026, 12, 5))).isEqualTo(LocalDate.of(2026, 12, 5));
+        assertThat(SnapshotWriter.progressDate(steps(), LocalDate.of(2027, 1, 1))).isEqualTo(DEC_31);
+        assertThat(SnapshotWriter.progressDate(steps(), LocalDate.of(2026, 12, 5))).isEqualTo(LocalDate.of(2026, 12, 5));
         Challenge virtual = steps().toBuilder().startDate(null).endDate(null).state(ChallengeState.ENDED)
             .earnedAt(LocalDateTime.of(2026, 12, 20, 18, 0)).build();
-        assertThat(SyncService.progressDate(virtual, LocalDate.of(2026, 12, 22))).isEqualTo(LocalDate.of(2026, 12, 20));
-        assertThat(SyncService.progressDate(virtual.toBuilder().earnedAt(null).build(), LocalDate.of(2026, 12, 22)))
+        assertThat(SnapshotWriter.progressDate(virtual, LocalDate.of(2026, 12, 22))).isEqualTo(LocalDate.of(2026, 12, 20));
+        assertThat(SnapshotWriter.progressDate(virtual.toBuilder().earnedAt(null).build(), LocalDate.of(2026, 12, 22)))
             .isEqualTo(LocalDate.of(2026, 12, 22));
     }
 

@@ -11,7 +11,7 @@
 
 - Mock API: `npm run dev:mock` serves synthetic data on `/api` (Vite plugin `frontend/mock-server.ts`,
   data in `src/mock/fixtures.ts`), so the UI can be developed without the backend or a Garmin account.
-  `POST /api/sync` answers 202, 409 and 429 in turn.
+  `POST /api/sync` answers 202 (the run takes a few seconds), 409 and 429 in turn.
 
 ## Decisions of the owner (18 December 2026)
 
@@ -20,16 +20,31 @@
   badges (a progress ring around the sport's glyph). Logo: a drop in front of "sweat**deadline**" over
   a bar that is almost at the finish line.
 
+## Decisions of the owner (20 December 2026)
+
+- Compact challenge cards, at most four in a row (the owner works at 2560x1440).
+- "Today and yesterday" as tiles, at most three in a row.
+- Every action of the user answers with a toast in the bottom right corner; nothing covers or blurs
+  the page. Each toast has a bar at its bottom edge: it counts down to the close, or keeps running
+  while something is still going on.
+
+## Refreshing
+
+`useAsync` loads a view again when a new successful synchronisation appears (the page asks
+`GET /api/sync` every minute) and keeps what is shown while doing so. Toasts: `components/Toasts.tsx`
+(`useToast`); the manual synchronisation (`manualSync.ts`) follows the run it started and reports
+what changed or why it failed, 409 and 429 in plain words.
+
 ## Views
 
 Routing is hash based (`#/`, `#/miesiac/2026-11`, `#/dzis`, `#/wczoraj`, `#/wyzwanie/{id}`, `#/garmin`).
 
 | View | Data | Notes |
 |------|------|-------|
-| Challenges | `GET /api/challenges?month=` | month picker; groups by pace status; ring, progress bar with a marker for where one should be today, required pace per day |
-| Today and yesterday | `GET /api/days/{today\|yesterday}` | delta per challenge honest about `DeltaQuality` (below); earned, joined, ending; the day's synchronisations |
+| Challenges | `GET /api/challenges?month=`, `GET /api/sync` | month picker; summary tiles with the last synchronisation and the watch's data time; groups by pace status; ring, progress bar with a marker for where one should be today, required pace per day |
+| Today and yesterday | `GET /api/days/{today\|yesterday}` | a tile per challenge: delta honest about `DeltaQuality` (below) and the total of that day; earned, joined, ending; the day's last synchronisations, earlier ones folded |
 | History | `GET /api/challenges/{id}/history` | tiles, cumulative chart (SVG, no library), table of days with their data quality |
-| Garmin and synchronisation | `GET /api/sync`, `POST /api/sync` | connection, last and last successful run; the button handles 202, 409 and 429 with `Retry-After` |
+| Garmin and synchronisation | `GET /api/sync`, `POST /api/sync` | the button (disabled while a run goes), the watch's data time and a pause of the refresh, connection, last and last successful run |
 
 A banner over every view warns when `loginNeeded` or `stale`.
 

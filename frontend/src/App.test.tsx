@@ -2,7 +2,7 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/react
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vitest'
 import App from './App.tsx'
-import { syncState } from './mock/fixtures.ts'
+import { syncRun, syncState } from './mock/fixtures.ts'
 import { stubApi } from './mock/stubFetch.ts'
 
 afterEach(() => {
@@ -67,4 +67,41 @@ test('the banner follows a refresh made in the synchronisation view', async () =
   await user.click(await screen.findByRole('button', { name: 'Odśwież' }))
 
   await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+})
+
+test('an open page asks every minute and loads the views again after a new synchronisation', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  let runId = 12
+  const fetchMock = stubApi((path) =>
+    path === '/api/sync' ? Response.json(syncState({ lastSuccessfulRun: { ...syncRun, id: runId } })) : undefined,
+  )
+  const loads = () => fetchMock.mock.calls.filter(([path]) => path.startsWith('/api/challenges?')).length
+  render(<App />)
+  await screen.findByRole('link', { name: 'Miesiąc kroków' })
+  expect(loads()).toBe(1)
+
+  runId = 13
+  await vi.advanceTimersByTimeAsync(60_000)
+
+  await waitFor(() => expect(loads()).toBe(2))
+  // what was shown stays while it loads again
+  expect(screen.getByRole('link', { name: 'Miesiąc kroków' })).toBeDefined()
+  vi.useRealTimers()
+})
+
+test('the very first successful synchronisation loads the views again too', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  let synced = false
+  const fetchMock = stubApi((path) =>
+    path === '/api/sync' ? Response.json(syncState(synced ? {} : { lastSuccessfulRun: null })) : undefined,
+  )
+  const loads = () => fetchMock.mock.calls.filter(([path]) => path.startsWith('/api/challenges?')).length
+  render(<App />)
+  await screen.findByRole('link', { name: 'Miesiąc kroków' })
+
+  synced = true
+  await vi.advanceTimersByTimeAsync(60_000)
+
+  await waitFor(() => expect(loads()).toBe(2))
+  vi.useRealTimers()
 })

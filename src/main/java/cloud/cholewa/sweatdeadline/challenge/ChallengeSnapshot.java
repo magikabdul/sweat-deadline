@@ -14,7 +14,7 @@ import org.springframework.data.relational.core.mapping.Table;
  * Garmin's running total of one challenge at one synchronisation.
  */
 @Data
-@Builder
+@Builder(toBuilder = true)
 @NoArgsConstructor
 @AllArgsConstructor
 @Table("challenge_snapshot")

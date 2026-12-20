@@ -33,4 +33,8 @@ public class SyncRun {
     private String error;
     private Integer challenges;
     private Integer snapshots;
+    /** When the watch had last uploaded to Garmin, as known when the run started; null when not known. */
+    private Instant watchUploadedAt;
+    /** Challenges whose progress or earned flag differs from their previous reading. */
+    private Integer changed;
 }

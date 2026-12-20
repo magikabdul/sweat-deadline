@@ -13,6 +13,8 @@ export default defineConfig(({ mode }) => ({
   },
   test: {
     environment: 'jsdom',
+    // one test reads the stylesheet, to keep the card grid at four in a row
+    css: true,
     coverage: {
       include: ['src/**'],
       reporter: ['text', 'lcov'],

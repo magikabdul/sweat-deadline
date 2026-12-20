@@ -11,6 +11,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 import java.util.StringJoiner;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -40,6 +41,7 @@ public class ReportService {
     private final ReportMailer mailer;
     private final ReportProperties properties;
     private final Clock clock;
+    private final WatchWait watchWait;
 
     /** The latest delivery of that kind. */
     public Mono<ReportDelivery> last(ReportKind kind) {
@@ -50,10 +52,17 @@ public class ReportService {
      * Sends today's report of that kind. Completes with the delivery as recorded, sent or failed; the work goes on
      * even when the caller goes away.
      *
+     * <p>A scheduled report first waits for the watch; nothing is claimed while it waits.
+     *
      * @throws ReportRejectedException when today's report is not to be sent now
      */
     public Mono<ReportDelivery> send(ReportKind kind, ReportTrigger trigger) {
-        return Mono.defer(() -> detached(claimAndDeliver(kind, trigger, retryBefore(trigger))));
+        return Mono.defer(() -> detached(awaitWatch(kind, trigger)
+            .flatMap(upload -> claimAndDeliver(kind, trigger, retryBefore(trigger), upload))));
+    }
+
+    private Mono<Optional<Instant>> awaitWatch(ReportKind kind, ReportTrigger trigger) {
+        return trigger == ReportTrigger.SCHEDULED ? watchWait.await(kind) : Mono.just(Optional.empty());
     }
 
     /**
@@ -78,7 +87,7 @@ public class ReportService {
 
     private Mono<ReportDelivery> retry(ReportDelivery delivery) {
         return detached(claimAndDeliver(delivery.getKind(), ReportTrigger.RETRY,
-            clock.instant().minus(delayAfter(delivery))));
+            clock.instant().minus(delayAfter(delivery)), Optional.empty()));
     }
 
     private static Mono<ReportDelivery> detached(Mono<ReportDelivery> work) {
@@ -91,15 +100,16 @@ public class ReportService {
         return trigger == ReportTrigger.MANUAL ? now.minus(properties.retryInterval()) : now;
     }
 
-    private Mono<ReportDelivery> claimAndDeliver(ReportKind kind, ReportTrigger trigger, Instant retryBefore) {
+    private Mono<ReportDelivery> claimAndDeliver(ReportKind kind, ReportTrigger trigger, Instant retryBefore,
+                                                 Optional<Instant> upload) {
         LocalDate today = LocalDate.now(clock);
         return deliveries.claim(today, kind.name(), trigger.name(), clock.instant(), retryBefore)
-            .flatMap(claimed -> deliverOrReject(claimed, today, kind, trigger));
+            .flatMap(claimed -> deliverOrReject(claimed, today, kind, trigger, upload));
     }
 
     private Mono<ReportDelivery> deliverOrReject(long claimed, LocalDate date, ReportKind kind,
-                                                 ReportTrigger trigger) {
-        return claimed > 0 ? deliver(date, kind, trigger) : rejected(date, kind);
+                                                 ReportTrigger trigger, Optional<Instant> upload) {
+        return claimed > 0 ? deliver(date, kind, trigger, upload) : rejected(date, kind);
     }
 
     private Mono<ReportDelivery> rejected(LocalDate date, ReportKind kind) {
@@ -112,28 +122,37 @@ public class ReportService {
             : ReportRejectedException.alreadySent());
     }
 
-    private Mono<ReportDelivery> deliver(LocalDate date, ReportKind kind, ReportTrigger trigger) {
+    private Mono<ReportDelivery> deliver(LocalDate date, ReportKind kind, ReportTrigger trigger,
+                                         Optional<Instant> upload) {
         if (!mailer.configured()) {
             return failed(date, kind, ReportError.NOT_CONFIGURED, null);
         }
-        return synchronise(trigger)
+        return synchronise(trigger, upload)
             .then(Mono.defer(() -> compose(date, kind)))
             .flatMap(this::sendAndRecord)
             .onErrorResume(error -> failed(date, kind, ReportError.COMPOSE_FAILED, error));
     }
 
     /**
-     * Reads Garmin again unless it was just tried. Whatever goes wrong, the report is still sent and says how old
-     * its data is.
+     * Reads Garmin again unless it was just tried and the watch has not uploaded since. A synchronisation already
+     * running is waited for. Whatever goes wrong, the report is still sent and says how old its data is.
      */
-    private Mono<Void> synchronise(ReportTrigger trigger) {
+    private Mono<Void> synchronise(ReportTrigger trigger, Optional<Instant> upload) {
         SyncTrigger syncTrigger = trigger == ReportTrigger.MANUAL ? SyncTrigger.MANUAL : SyncTrigger.SCHEDULED;
         return queries.syncState()
-            .filter(this::notJustTried)
-            .flatMap(state -> sync.synchronise(syncTrigger))
+            .filter(state -> needsRead(state, upload))
+            .flatMap(state -> sync.synchroniseWhenIdle(syncTrigger))
             .timeout(properties.syncTimeout())
             .then()
             .onErrorResume(ReportService::sendAnyway);
+    }
+
+    private boolean needsRead(SyncState state, Optional<Instant> upload) {
+        return notJustTried(state) || upload.isPresent() && !readSince(state, upload.get());
+    }
+
+    private static boolean readSince(SyncState state, Instant upload) {
+        return state.lastSuccessfulRun() != null && upload.equals(state.lastSuccessfulRun().watchUploadedAt());
     }
 
     private boolean notJustTried(SyncState state) {

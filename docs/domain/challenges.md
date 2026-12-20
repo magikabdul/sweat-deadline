@@ -78,7 +78,9 @@ synchronisation.
 No snapshot is stored for a challenge that has not started yet (progress is 0 by definition).
 
 **sync_run** - one row per synchronisation attempt, failed ones included: `trigger`
-(`SCHEDULED`, `STARTUP`, `MANUAL`), `started_at`, `finished_at`, `status` (`RUNNING`, `OK`,
+(`SCHEDULED`, `STARTUP`, `MANUAL`, `AUTOMATIC`), `watch_uploaded_at` (the watch's last upload known
+when the run started) and `changed` (challenges whose progress or earned flag differs from the
+reading before; both since migration V5), `started_at`, `finished_at`, `status` (`RUNNING`, `OK`,
 `PARTIAL`, `FAILED`), `badge_status`, `virtual_status` and `ad_hoc_status` (`OK`, `FAILED`, `SKIPPED`;
 `ad_hoc_status` since migration V2),
 `error_code` (a `GarminFailure` such as `LOGIN_REQUIRED`, `FORBIDDEN`, `RATE_LIMITED`,
@@ -148,12 +150,44 @@ Cron in `sweat-deadline.zone` (Europe/Warsaw), configurable:
 |-----|---------|-----|
 | morning synchronisation | `0 40 6 * * *` (`SYNC_MORNING_CRON`) | finishes 20 minutes before the 07:00 report, so the report has fresh data and the final values of challenges that ended at midnight |
 | evening synchronisation | `0 45 23 * * *` (`SYNC_EVENING_CRON`) | closes the day: the last reading before midnight |
+| automatic refresh | `30 */5 6-23 * * *` (`SYNC_REFRESH_CRON`) | [below](#automatic-refresh) |
 | token keep-alive | `0 15 3 * * *` | refreshes the Garmin tokens when due, so the 30-day chain stays alive without synchronisations |
 | start-up synchronisation | at application start | only when the data is stale: the joined badge challenges were not read within `stale-after` (18 h) |
 
 `POST /api/sync` and the start-up run are refused within `min-interval` (10 minutes) of the
 previous run's start, which also keeps a crash-looping pod from hammering Garmin. Scheduling is off
 with `sweat-deadline.sync.scheduling-enabled=false` (tests).
+
+A scheduled synchronisation (and the one before an e-mail) that meets a running one waits for it and
+then runs, so the evening reading is not lost to an automatic run.
+
+### Automatic refresh
+
+Every tick (5 minutes, 06:00-24:00) makes one light request for the watch's
+[last upload](../garmin/integration.md#last-watch-upload). A full synchronisation (`AUTOMATIC`)
+follows when
+
+- the upload time differs from the one of the last run that read the badge challenges, or
+- the last run started `full-interval` (1 h) ago or earlier: some challenges change without the
+  watch. This also holds while the watch check fails or is paused.
+
+The `min-interval` of the manual button does not apply to these runs, but they count for it: within
+10 minutes after one the button answers 429.
+
+**Pauses** (held in memory, so a restart starts afresh): a failed watch check pauses the checks,
+for 15 minutes (`backoff-initial`), doubled after every further failure up to 4 hours
+(`backoff-max`). A synchronisation refused with 403 or 429, or one that could not read the badge
+challenges (else every tick would run it again), pauses the automatic synchronisations the same way, and a 429 on the check pauses both. The scheduled morning and evening runs, the e-mails and
+the button are not paused. `GET /api/sync` shows the end of a running pause (`backoffUntil`).
+
+**Snapshots** (decision): many runs a day do not change the delta rules, which use only the last
+reading of a day and of an earlier day. To keep the table small, while nothing changes a day holds
+only the **first and the latest** of the equal readings: a third one replaces the second (its
+`synced_at` and run move forward). Equal means the same progress, earned flag, day, `closes_day` and
+source. The first reading stays because it is the base of `PARTIAL`.
+
+`DayClosing` is unchanged: only a reading taken at or after the evening cron closes a day, and the
+automatic runs after 23:45 count like any other late run.
 
 Garmin itself is only as fresh as the owner's last watch sync: progress synchronised to Garmin
 after the evening run (e.g. steps of the evening uploaded the next morning) is counted on the

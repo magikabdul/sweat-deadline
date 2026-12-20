@@ -29,6 +29,7 @@ export const SOURCE_LABELS: Record<ChallengeView['source'], string> = {
 export const TRIGGER_LABELS: Record<SyncRunView['trigger'], string> = {
   SCHEDULED: 'zaplanowana',
   STARTUP: 'przy starcie',
+  AUTOMATIC: 'automatyczna',
   MANUAL: 'ręczna',
 }
 

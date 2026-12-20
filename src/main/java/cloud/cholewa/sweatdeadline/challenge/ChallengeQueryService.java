@@ -47,6 +47,7 @@ public class ChallengeQueryService {
     private final SyncService sync;
     private final GarminTokenService tokens;
     private final SyncProperties properties;
+    private final GarminBackoff backoff;
     private final Clock clock;
 
     public LocalDate today() {
@@ -105,15 +106,18 @@ public class ChallengeQueryService {
     public Mono<SyncState> syncState() {
         Mono<SyncRunView> last = runs.findFirstByOrderByStartedAtDesc().map(SyncRunView::of);
         Mono<SyncRunView> lastSuccessful = lastBadgeRead().map(SyncRunView::of);
-        return Mono.zip(tokens.connection(), optional(last), optional(lastSuccessful))
-            .map(t -> syncState(t.getT1(), t.getT2(), t.getT3()));
+        Mono<Instant> uploaded = runs.findFirstByWatchUploadedAtNotNullOrderByStartedAtDesc()
+            .map(SyncRun::getWatchUploadedAt);
+        return Mono.zip(tokens.connection(), optional(last), optional(lastSuccessful), optional(uploaded))
+            .map(t -> syncState(t.getT1(), t.getT2(), t.getT3(), t.getT4()));
     }
 
     private SyncState syncState(GarminConnection connection, Optional<SyncRunView> last,
-                                Optional<SyncRunView> lastSuccessful) {
+                                Optional<SyncRunView> lastSuccessful, Optional<Instant> uploaded) {
         SyncRunView success = lastSuccessful.orElse(null);
         boolean stale = success == null || isStale(success.startedAt());
-        return new SyncState(connection, connection.loginNeeded(), sync.isRunning(), last.orElse(null), success, stale);
+        return new SyncState(connection, connection.loginNeeded(), sync.isRunning(), last.orElse(null), success, stale,
+            uploaded.orElse(null), backoff.until().orElse(null));
     }
 
     /**

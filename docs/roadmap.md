@@ -19,8 +19,7 @@
    the cluster since 18 December; views and decisions in [frontend/overview.md](frontend/overview.md))_
 6. **Morning e-mail** at 07:00 ([reports/morning-email.md](reports/morning-email.md)); then release
    and deployment. This completes the MVP. _(done: 0.4.0 runs in the
-   cluster since 19 December and a test e-mail arrived; the first scheduled 07:00 send is still to be
-   seen)_
+   cluster since 19 December; the scheduled 07:00 send was seen on 20 December)_
 
 Each step ends with its own release and cluster deployment, see the definition of done in
 [deployment/ci-cd.md](deployment/ci-cd.md#definition-of-done).
@@ -31,6 +30,10 @@ To be discussed in detail once the MVP works:
 
 - Evening summary as an optional second e-mail, with automatic retries of a failed send. _(done: 0.5.0,
   [reports/evening-email.md](reports/evening-email.md); the first scheduled 21:00 send is still to be seen)_
+- Data fresh by itself: watch check and refresh on change, e-mails waiting for the watch; toasts and
+  denser views. _(0.6.0; see [domain/challenges.md](domain/challenges.md#automatic-refresh))_
+- Weekly step challenge: show the place in the ranking, since what counts is the podium and not the
+  step count (the owner's rule, 20 December 2026).
 - Login to the application; a precondition for any access from outside the home network.
 - Forecast of the finish date at the current pace, "at risk" flag.
 - Suggested workout that counts towards several challenges at once.

@@ -1,12 +1,12 @@
 import { api } from '../api/client.ts'
-import type { ChallengeView, PaceStatus } from '../api/types.ts'
+import type { ChallengeView, PaceStatus, SyncState } from '../api/types.ts'
 import { Async } from '../components/Async.tsx'
 import { PaceChip } from '../components/PaceChip.tsx'
 import { ProgressRing } from '../components/ProgressRing.tsx'
 import { ProgressBar } from '../components/ProgressBar.tsx'
 import { PACE_TONES, SOURCE_LABELS } from '../format/labels.ts'
 import { challengeName } from '../format/names.ts'
-import { formatDayShort, formatMonth, monthOf, shiftMonth, warsawToday } from '../format/time.ts'
+import { formatDayShort, formatMonth, formatSince, monthOf, shiftMonth, warsawToday } from '../format/time.ts'
 import { formatValue } from '../format/units.ts'
 import { links } from '../router.ts'
 import { useAsync } from '../useAsync.ts'
@@ -44,7 +44,7 @@ function ChallengeCard({ challenge }: Readonly<{ challenge: ChallengeView }>) {
   const name = challengeName(challenge)
   return (
     <li className="card">
-      <ProgressRing challenge={challenge} />
+      <ProgressRing challenge={challenge} size={48} />
       <div className="card__body">
         <div className="card__head">
           <a className="card__title" href={links.history(challenge.id)}>
@@ -81,7 +81,22 @@ const GROUPS: { title: string; statuses: PaceStatus[] }[] = [
   { title: 'Pozostałe', statuses: ['UPCOMING', 'NOT_APPLICABLE'] },
 ]
 
-function Overview({ challenges }: Readonly<{ challenges: ChallengeView[] }>) {
+function LastSync({ sync }: Readonly<{ sync: SyncState }>) {
+  const read = sync.lastSuccessfulRun
+  return (
+    <li className={`stat stat--${sync.stale ? 'warn' : 'muted'}`}>
+      <strong>{read ? formatSince(read.startedAt) : '—'}</strong>
+      <a href={links.sync}>Ostatnia synchronizacja</a>
+      <span className="muted stat__note">
+        {sync.watchUploadedAt ? `dane z zegarka z ${formatSince(sync.watchUploadedAt)}` : 'czas danych z zegarka nieznany'}
+      </span>
+    </li>
+  )
+}
+
+type OverviewProps = Readonly<{ challenges: ChallengeView[]; sync: SyncState | null }>
+
+function Overview({ challenges, sync }: OverviewProps) {
   return (
     <ul className="stats">
       {GROUPS.map((group) => {
@@ -93,14 +108,15 @@ function Overview({ challenges }: Readonly<{ challenges: ChallengeView[] }>) {
           </li>
         )
       })}
+      {sync && <LastSync sync={sync} />}
     </ul>
   )
 }
 
-function Groups({ challenges }: Readonly<{ challenges: ChallengeView[] }>) {
+function Groups({ challenges, sync }: OverviewProps) {
   return (
     <>
-      <Overview challenges={challenges} />
+      <Overview challenges={challenges} sync={sync} />
       {GROUPS.map((group) => {
         const members = challenges.filter((challenge) => group.statuses.includes(challenge.pace.status))
         return (
@@ -122,7 +138,9 @@ function Groups({ challenges }: Readonly<{ challenges: ChallengeView[] }>) {
   )
 }
 
-export function ChallengesView({ month }: Readonly<{ month: string | null }>) {
+type Props = Readonly<{ month: string | null; sync?: SyncState | null }>
+
+export function ChallengesView({ month, sync = null }: Props) {
   const selected = month ?? monthOf(warsawToday())
   const state = useAsync(() => api.challenges(selected), selected)
   return (
@@ -144,7 +162,7 @@ export function ChallengesView({ month }: Readonly<{ month: string | null }>) {
           challenges.length === 0 ? (
             <p className="muted">Brak wyzwań w tym miesiącu.</p>
           ) : (
-            <Groups challenges={challenges} />
+            <Groups challenges={challenges} sync={sync} />
           )
         }
       </Async>

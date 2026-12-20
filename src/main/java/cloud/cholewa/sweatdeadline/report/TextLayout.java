@@ -10,6 +10,9 @@ final class TextLayout extends ReportLayout {
     static String render(Report report, String appUrl) {
         TextLayout text = new TextLayout();
         text.line("SWEAT DEADLINE – " + PolishFormat.weekdayDay(report.date()));
+        if (report.watch() != null) {
+            text.line(report.watch());
+        }
         report.warnings().forEach(text::warning);
         text.body(report);
         if (appUrl != null && !appUrl.isBlank()) {

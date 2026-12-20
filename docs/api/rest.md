@@ -93,9 +93,11 @@ level and the latest evening one as `evening` (each left out before its first on
   "garmin": {"state": "READY", "reason": null, "accessExpiresAt": "...", "refreshExpiresAt": "...", "refreshedAt": "..."},
   "loginNeeded": false,
   "running": false,
+  "watchUploadedAt": "...",
+  "backoffUntil": null,
   "lastRun": {"id": 12, "trigger": "SCHEDULED", "startedAt": "...", "finishedAt": "...", "status": "OK",
               "badgeStatus": "OK", "virtualStatus": "OK", "adHocStatus": "OK", "errorCode": null, "error": null,
-              "challenges": 8, "snapshots": 7},
+              "challenges": 8, "snapshots": 7, "changed": 2, "watchUploadedAt": "..."},
   "lastSuccessfulRun": {"...": "SyncRunView, the latest run that read the badge challenges"},
   "stale": false
 }
@@ -103,6 +105,11 @@ level and the latest evening one as `evening` (each left out before its first on
 
 - `garmin.state`: `READY`, `NOT_CONFIGURED` (encryption key missing or invalid), `NO_TOKENS`,
   `LOGIN_REQUIRED`; `reason` says what to do in plain words.
+- `watchUploadedAt`: when the watch had last uploaded to Garmin, as of the latest run that knew
+  it; left out or null when unknown. `backoffUntil`: the automatic refresh is
+  [paused](../domain/challenges.md#automatic-refresh) until then.
+- `trigger`: `SCHEDULED`, `STARTUP`, `MANUAL` or `AUTOMATIC`; `changed`: challenges whose reading
+  differs from the one before.
 - `loginNeeded`: **"Garmin login needed again"** - the owner has to run tools/garmin-login and
   hand the tokens over (`NO_TOKENS` or `LOGIN_REQUIRED`).
 - `lastRun.errorCode`: why the last run failed, e.g. `FORBIDDEN` or `RATE_LIMITED` (Garmin

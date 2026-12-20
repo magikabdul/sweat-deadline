@@ -4,8 +4,10 @@ import cloud.cholewa.sweatdeadline.garmin.GarminChallengeClient;
 import cloud.cholewa.sweatdeadline.garmin.GarminException;
 import cloud.cholewa.sweatdeadline.garmin.GarminFailure;
 import cloud.cholewa.sweatdeadline.garmin.GarminProperties;
+import cloud.cholewa.sweatdeadline.challenge.SnapshotWriter.Written;
 import cloud.cholewa.sweatdeadline.garmin.model.GarminChallenge;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -28,6 +30,7 @@ import org.springframework.transaction.reactive.TransactionalOperator;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.core.publisher.Sinks;
+import reactor.util.retry.Retry;
 
 /**
  * One synchronisation: reads the joined challenges from Garmin, stores a snapshot of each running one, takes the
@@ -41,28 +44,32 @@ import reactor.core.publisher.Sinks;
 public class SyncService {
 
     private static final int ERROR_LENGTH = 500;
+    private static final int BUSY_ATTEMPTS = 60;
+    private static final Duration BUSY_WAIT = Duration.ofSeconds(2);
 
     private final GarminChallengeClient garmin;
     private final ChallengeRepository challenges;
-    private final ChallengeSnapshotRepository snapshots;
+    private final SnapshotWriter snapshots;
     private final SyncRunRepository runs;
     private final TransactionalOperator transaction;
     private final SyncProperties properties;
     private final int completedPageSize;
     private final int completedMaxPages;
-    private final DayClosing dayClosing;
+    private final WatchMonitor watch;
+    private final GarminBackoff backoff;
     private final Clock clock;
     private final AtomicBoolean running = new AtomicBoolean();
 
     public SyncService(
         GarminChallengeClient garmin,
         ChallengeRepository challenges,
-        ChallengeSnapshotRepository snapshots,
+        SnapshotWriter snapshots,
         SyncRunRepository runs,
         TransactionalOperator transaction,
         SyncProperties properties,
         GarminProperties garminProperties,
-        DayClosing dayClosing,
+        WatchMonitor watch,
+        GarminBackoff backoff,
         Clock clock
     ) {
         this.garmin = garmin;
@@ -73,7 +80,8 @@ public class SyncService {
         this.properties = properties;
         this.completedPageSize = garminProperties.completedPageSize();
         this.completedMaxPages = garminProperties.completedMaxPages();
-        this.dayClosing = dayClosing;
+        this.watch = watch;
+        this.backoff = backoff;
         this.clock = clock;
     }
 
@@ -87,7 +95,23 @@ public class SyncService {
      * @throws SyncRejectedException when another synchronisation is running
      */
     public Mono<SyncRun> synchronise(SyncTrigger trigger) {
-        return Mono.defer(() -> launch(trigger, true));
+        return synchronise(trigger, null);
+    }
+
+    /** As {@link #synchronise(SyncTrigger)} with the watch upload time already read; null reads it first. */
+    Mono<SyncRun> synchronise(SyncTrigger trigger, Instant uploaded) {
+        return Mono.defer(() -> launch(trigger, uploaded, true));
+    }
+
+    /** As {@link #synchronise(SyncTrigger)}, waiting for a running synchronisation to end first. */
+    public Mono<SyncRun> synchroniseWhenIdle(SyncTrigger trigger) {
+        return synchronise(trigger).retryWhen(whileBusy());
+    }
+
+    private static Retry whileBusy() {
+        return Retry.fixedDelay(BUSY_ATTEMPTS, BUSY_WAIT)
+            .filter(SyncRejectedException.class::isInstance)
+            .onRetryExhaustedThrow((spec, signal) -> signal.failure());
     }
 
     /**
@@ -99,7 +123,7 @@ public class SyncService {
             .map(this::notBefore)
             .filter(this::inFuture)
             .flatMap(SyncService::rejectTooSoon)
-            .switchIfEmpty(Mono.defer(() -> launch(trigger, false)));
+            .switchIfEmpty(Mono.defer(() -> launch(trigger, null, false)));
     }
 
     /**
@@ -107,7 +131,7 @@ public class SyncService {
      * {@code POST /api/sync}) neither stops it half-way nor leaves the "running" flag set. The flag is released
      * before the result is handed out.
      */
-    private Mono<SyncRun> launch(SyncTrigger trigger, boolean untilFinished) {
+    private Mono<SyncRun> launch(SyncTrigger trigger, Instant uploaded, boolean untilFinished) {
         if (!running.compareAndSet(false, true)) {
             return Mono.error(SyncRejectedException.inProgress());
         }
@@ -115,7 +139,7 @@ public class SyncService {
         Sinks.One<SyncRun> finished = Sinks.one();
         startRun(trigger)
             .doOnNext(started::tryEmitValue)
-            .flatMap(this::execute)
+            .flatMap(run -> execute(run, uploaded))
             .subscribe(run -> succeeded(finished, run), error -> failed(trigger, started, finished, error));
         return untilFinished ? finished.asMono() : started.asMono();
     }
@@ -170,7 +194,19 @@ public class SyncService {
         return runs.save(SyncRun.builder().trigger(trigger).startedAt(clock.instant()).status(SyncStatus.RUNNING).build());
     }
 
-    private Mono<SyncRun> execute(SyncRun run) {
+    private Mono<SyncRun> execute(SyncRun run, Instant uploaded) {
+        return Mono.justOrEmpty(uploaded)
+            .switchIfEmpty(watch.lastUpload())
+            .map(time -> withUpload(run, time))
+            .defaultIfEmpty(run)
+            .flatMap(this::readAll);
+    }
+
+    private static SyncRun withUpload(SyncRun run, Instant uploaded) {
+        return run.toBuilder().watchUploadedAt(uploaded).build();
+    }
+
+    private Mono<SyncRun> readAll(SyncRun run) {
         Instant now = clock.instant();
         LocalDate today = LocalDate.ofInstant(now, clock.getZone());
         return read(ChallengeSource.BADGE, garmin.joinedBadgeChallenges(), null)
@@ -255,7 +291,7 @@ public class SyncService {
 
     private Mono<SyncRun> store(Pass pass, Known known, Resolution resolution) {
         return transaction.transactional(write(pass, known, resolution))
-            .flatMap(counts -> finish(pass, resolution, counts));
+            .flatMap(written -> finish(pass, resolution, written));
     }
 
     private Mono<SyncRun> finish(Pass pass, Resolution resolution, Counts counts) {
@@ -263,7 +299,8 @@ public class SyncService {
         return finish(withSources(pass.run(), pass.reads())
             .status(complete ? SyncStatus.OK : SyncStatus.PARTIAL)
             .challenges(counts.challenges())
-            .snapshots(counts.snapshots()), firstFailure(pass.reads(), resolution.failure()));
+            .snapshots(counts.written().snapshots())
+            .changed(counts.written().changed()), firstFailure(pass.reads(), resolution.failure()));
     }
 
     private Mono<Map.Entry<ChallengeSource, Boolean>> firstImport(ChallengeSource source) {
@@ -393,7 +430,7 @@ public class SyncService {
     }
 
     private Mono<Counts> write(Pass pass, Known known, Resolution resolution) {
-        List<Mono<Integer>> steps = new ArrayList<>();
+        List<Mono<Written>> steps = new ArrayList<>();
         int listed = 0;
         for (SourceRead read : pass.succeeded()) {
             Map<String, GarminChallenge> unique = new LinkedHashMap<>();
@@ -409,13 +446,14 @@ public class SyncService {
             known.vanished().forEach(c -> steps.add(close(pass, c, resolution)));
         }
         int challengeCount = listed;
-        return Flux.concat(steps).reduce(0, Integer::sum).map(written -> new Counts(challengeCount, written));
+        return Flux.concat(steps).reduce(Written.NOTHING, Written::plus)
+            .map(written -> new Counts(challengeCount, written));
     }
 
     /**
      * Saves the challenge as listed and, unless it has not started yet, its snapshot. Returns snapshots written.
      */
-    private Mono<Integer> upsertListed(Pass pass, ChallengeSource source, GarminChallenge item, Challenge existing,
+    private Mono<Written> upsertListed(Pass pass, ChallengeSource source, GarminChallenge item, Challenge existing,
                                        boolean firstImport) {
         Challenge challenge = listed(pass.now(), source, item, existing, firstImport);
         if (existing == null && challenge.getUnit() == ChallengeUnit.UNKNOWN) {
@@ -453,18 +491,18 @@ public class SyncService {
         return Challenge.builder().source(source).garminUuid(item.uuid()).firstSeenAt(now).joinedSeenAt(joinedSeenAt);
     }
 
-    private Mono<Integer> saveSnapshot(Pass pass, Challenge saved, GarminChallenge item, SnapshotSource source,
+    private Mono<Written> saveSnapshot(Pass pass, Challenge saved, GarminChallenge item, SnapshotSource source,
                                        boolean wanted) {
         if (!wanted) {
-            return Mono.just(0);
+            return Mono.just(Written.NOTHING);
         }
-        return snapshots.save(snapshot(pass, saved, item, source)).thenReturn(1);
+        return snapshots.write(new SnapshotWriter.Reading(pass.run().getId(), pass.now(), pass.today(), saved, item, source));
     }
 
     /**
      * Applies what was found about a challenge gone from its joined list. Returns snapshots written.
      */
-    private Mono<Integer> close(Pass pass, Challenge challenge, Resolution resolution) {
+    private Mono<Written> close(Pass pass, Challenge challenge, Resolution resolution) {
         LocalDate today = pass.today();
         GarminChallenge completed = resolution.completed().get(challenge.getGarminUuid());
         Optional<GarminChallenge> detail = resolution.details().getOrDefault(challenge.getGarminUuid(), Optional.empty());
@@ -480,7 +518,7 @@ public class SyncService {
             if (!Boolean.FALSE.equals(item.userJoined())) {
                 log.warn("Challenge {} is missing from the joined list but Garmin still reports it joined and running; "
                     + "left unchanged", challenge.getGarminUuid());
-                return Mono.just(0);
+                return Mono.just(Written.NOTHING);
             }
         }
         boolean ended = (challenge.getEndDate() != null && challenge.getEndDate().isBefore(today)) || challenge.getEarnedAt() != null;
@@ -492,10 +530,10 @@ public class SyncService {
                 .closedAt(pass.now())
                 .finalSource(ended ? FinalSource.LAST_SNAPSHOT : null)
                 .build())
-            .thenReturn(0);
+            .thenReturn(Written.NOTHING);
     }
 
-    private Mono<Integer> closeWithFinal(Pass pass, Challenge challenge, GarminChallenge item, FinalSource finalSource,
+    private Mono<Written> closeWithFinal(Pass pass, Challenge challenge, GarminChallenge item, FinalSource finalSource,
                                          SnapshotSource snapshotSource) {
         LocalDateTime earnedAt = ChallengeMapper.dateTime(item.badgeEarnedDate());
         Challenge closed = challenge.toBuilder()
@@ -507,35 +545,6 @@ public class SyncService {
         boolean withSnapshot = item.badgeProgressValue() != null;
         return challenges.save(closed)
             .flatMap(saved -> saveSnapshot(pass, saved, item, snapshotSource, withSnapshot));
-    }
-
-    private ChallengeSnapshot snapshot(Pass pass, Challenge challenge, GarminChallenge item, SnapshotSource source) {
-        LocalDate progressDate = progressDate(challenge, pass.today());
-        return ChallengeSnapshot.builder()
-            .challengeId(challenge.getId())
-            .syncRunId(pass.run().getId())
-            .syncedAt(pass.now())
-            .progressDate(progressDate)
-            .closesDay(dayClosing.closes(pass.now(), progressDate))
-            .progress(item.badgeProgressValue())
-            .earned(item.badgeEarnedDate() != null)
-            .source(source)
-            .build();
-    }
-
-    /**
-     * The day a reading belongs to: today, but never after the challenge's end date (or, without dates, the day
-     * it was earned), so a final value read the next morning closes the challenge's last day.
-     */
-    static LocalDate progressDate(Challenge challenge, LocalDate today) {
-        if (challenge.getEndDate() != null) {
-            return challenge.getEndDate().isBefore(today) ? challenge.getEndDate() : today;
-        }
-        if (challenge.getState() == ChallengeState.ENDED && challenge.getEarnedAt() != null
-            && challenge.getEarnedAt().toLocalDate().isBefore(today)) {
-            return challenge.getEarnedAt().toLocalDate();
-        }
-        return today;
     }
 
     private static SyncRun.SyncRunBuilder withSources(SyncRun run, List<SourceRead> reads) {
@@ -563,12 +572,13 @@ public class SyncService {
 
     private Mono<SyncRun> finish(SyncRun.SyncRunBuilder builder) {
         return runs.save(builder.finishedAt(clock.instant()).build())
+            .doOnNext(backoff::recordOutcome)
             .doOnNext(SyncService::logFinished);
     }
 
     private static void logFinished(SyncRun run) {
         String counts = run.getChallenges() != null
-            ? ", %d challenges, %d snapshots".formatted(run.getChallenges(), run.getSnapshots())
+            ? ", %d challenges, %d snapshots, %d changed".formatted(run.getChallenges(), run.getSnapshots(), run.getChanged())
             : "";
         String error = run.getErrorCode() != null ? ", " + run.getErrorCode() + ": " + run.getError() : "";
         log.info("Synchronisation {} ({}) finished: {}{}{}", run.getId(), run.getTrigger(), run.getStatus(), counts, error);
@@ -618,6 +628,6 @@ public class SyncService {
                               GarminException failure) {
     }
 
-    private record Counts(int challenges, int snapshots) {
+    private record Counts(int challenges, Written written) {
     }
 }
