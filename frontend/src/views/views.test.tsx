@@ -2,7 +2,7 @@ import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vitest'
 import { monthOf, warsawToday } from '../format/time.ts'
-import { syncRun, syncState } from '../mock/fixtures.ts'
+import { dayChanges, syncRun, syncState } from '../mock/fixtures.ts'
 import { stubApi } from '../mock/stubFetch.ts'
 import { ChallengesView } from './ChallengesView.tsx'
 import { DayView } from './DayView.tsx'
@@ -90,6 +90,21 @@ test('a day shows exact numbers plainly and estimates or gaps as such', async ()
   const notClosed = screen.getByRole('link', { name: 'Spalanie kalorii' }).closest('li')!
   expect(notClosed.textContent).toContain('co najmniej')
   expect(screen.getByText('Zdobyte')).toBeDefined()
+})
+
+test('the ring of a past day shows that day, not today', async () => {
+  const day = dayChanges('yesterday', warsawToday())
+  const entry = day.challenges[0]
+  const today = { ...entry.challenge, earned: true, earnedAt: '2999-01-01T10:00:00', percent: 100 }
+  const then = { ...entry.progress, progress: (entry.challenge.goal ?? 0) / 4 }
+  stubApi((path) =>
+    path === '/api/days/yesterday' ? Response.json({ ...day, challenges: [{ challenge: today, progress: then }] }) : undefined,
+  )
+  render(<DayView day="yesterday" />)
+
+  const tile = (await screen.findByText(/^Razem /)).closest('li')!
+  const [filled, whole] = tile.querySelector('.ring__value')!.getAttribute('stroke-dasharray')!.split(' ').map(Number)
+  expect(filled / whole).toBeCloseTo(0.25)
 })
 
 test('today is marked as still running and failed synchronisations are flagged', async () => {

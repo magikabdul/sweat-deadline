@@ -88,3 +88,20 @@ test('an open page asks every minute and loads the views again after a new synch
   expect(screen.getByRole('link', { name: 'Miesiąc kroków' })).toBeDefined()
   vi.useRealTimers()
 })
+
+test('the very first successful synchronisation loads the views again too', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  let synced = false
+  const fetchMock = stubApi((path) =>
+    path === '/api/sync' ? Response.json(syncState(synced ? {} : { lastSuccessfulRun: null })) : undefined,
+  )
+  const loads = () => fetchMock.mock.calls.filter(([path]) => path.startsWith('/api/challenges?')).length
+  render(<App />)
+  await screen.findByRole('link', { name: 'Miesiąc kroków' })
+
+  synced = true
+  await vi.advanceTimersByTimeAsync(60_000)
+
+  await waitFor(() => expect(loads()).toBe(2))
+  vi.useRealTimers()
+})

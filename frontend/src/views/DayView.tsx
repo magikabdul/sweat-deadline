@@ -19,12 +19,21 @@ function totalText({ challenge, progress }: DayEntry): string | null {
   return goal === null ? `Razem ${done}` : `Razem ${done} z ${formatValue(goal, unit, unitId)}`
 }
 
-function Entry({ entry }: Readonly<{ entry: DayEntry }>) {
+/** The challenge as it stood on that day, for its ring: the view itself carries today's progress. */
+function asOf({ challenge, progress }: DayEntry, date: string): ChallengeView {
+  const { goal, earnedAt, pace } = challenge
+  const earned = earnedAt !== null && earnedAt.slice(0, 10) <= date
+  const percent = goal === null || progress.progress === null ? null : Math.min((progress.progress / goal) * 100, 100)
+  const doneSince = !earned && pace.status === 'DONE'
+  return { ...challenge, earned, percent, pace: { ...pace, status: doneSince ? 'ON_TRACK' : pace.status } }
+}
+
+function Entry({ entry, date }: Readonly<{ entry: DayEntry; date: string }>) {
   const delta = describeDelta(entry.progress, entry.challenge)
   const total = totalText(entry)
   return (
     <li className={`row row--${delta.exact ? 'exact' : 'estimate'}`}>
-      <ProgressRing challenge={entry.challenge} size={40} />
+      <ProgressRing challenge={asOf(entry, date)} size={40} />
       <div className="row__body">
         <a href={links.history(entry.challenge.id)}>{challengeName(entry.challenge)}</a>
         {total && <p className="muted row__note">{total}</p>}
@@ -107,10 +116,10 @@ function DayContent({ changes }: Readonly<{ changes: DayChanges }>) {
       ) : (
         <ul className="rows">
           {moved.map((entry) => (
-            <Entry key={entry.challenge.id} entry={entry} />
+            <Entry key={entry.challenge.id} entry={entry} date={changes.date} />
           ))}
           {gaps.map((entry) => (
-            <Entry key={entry.challenge.id} entry={entry} />
+            <Entry key={entry.challenge.id} entry={entry} date={changes.date} />
           ))}
         </ul>
       )}

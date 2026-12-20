@@ -52,7 +52,8 @@ function App() {
   const route = useRoute()
   const status = useAsync(() => api.status(), 'status')
   const sync = useAsync(() => api.syncState(), 'sync')
-  const version = useDataVersion(sync.data?.lastSuccessfulRun?.id)
+  // 0 stands for "no successful run yet", so that the very first one reloads the views too
+  const version = useDataVersion(sync.data ? (sync.data.lastSuccessfulRun?.id ?? 0) : undefined)
   const reloadSync = sync.reload
   useEffect(() => {
     const timer = setInterval(reloadSync, STATE_POLL_MS)
