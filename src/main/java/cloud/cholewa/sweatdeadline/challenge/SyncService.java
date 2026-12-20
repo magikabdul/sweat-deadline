@@ -197,9 +197,13 @@ public class SyncService {
     private Mono<SyncRun> execute(SyncRun run, Instant uploaded) {
         return Mono.justOrEmpty(uploaded)
             .switchIfEmpty(watch.lastUpload())
-            .map(time -> run.toBuilder().watchUploadedAt(time).build())
+            .map(time -> withUpload(run, time))
             .defaultIfEmpty(run)
             .flatMap(this::readAll);
+    }
+
+    private static SyncRun withUpload(SyncRun run, Instant uploaded) {
+        return run.toBuilder().watchUploadedAt(uploaded).build();
     }
 
     private Mono<SyncRun> readAll(SyncRun run) {

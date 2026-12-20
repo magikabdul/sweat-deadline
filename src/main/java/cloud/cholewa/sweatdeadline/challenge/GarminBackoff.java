@@ -16,7 +16,7 @@ import org.springframework.stereotype.Component;
 /**
  * Growing pauses of the automatic refresh: {@code backoff-initial}, doubled after every further failure up to
  * {@code backoff-max}. Two independent ones: the light watch check pauses after any failure of its own, the
- * synchronisations only when Garmin refuses them (HTTP 403 or 429). Held in memory: a restart starts afresh.
+ * synchronisations when Garmin refuses them (HTTP 403 or 429) or the badge challenges could not be read. Held in memory: a restart starts afresh.
  * The scheduled morning and evening synchronisations, the e-mails and the manual button are not paused.
  */
 @Slf4j
@@ -67,11 +67,12 @@ public class GarminBackoff {
 
     /** What a finished synchronisation says about Garmin's patience. */
     public void recordOutcome(SyncRun run) {
-        if (refused(run.getErrorCode())) {
-            pause(syncs, "synchronisation", run.getErrorCode());
-        } else if (run.getBadgeStatus() == SourceStatus.OK) {
+        if (run.getBadgeStatus() == SourceStatus.OK && !refused(run.getErrorCode())) {
             syncs.set(Pause.NONE);
+            return;
         }
+        // without the badge list the upload stays unseen, so every tick would run again
+        pause(syncs, "synchronisation", run.getErrorCode());
     }
 
     private static boolean refused(String errorCode) {

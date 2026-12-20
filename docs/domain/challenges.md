@@ -176,8 +176,8 @@ The `min-interval` of the manual button does not apply to these runs, but they c
 
 **Pauses** (held in memory, so a restart starts afresh): a failed watch check pauses the checks,
 for 15 minutes (`backoff-initial`), doubled after every further failure up to 4 hours
-(`backoff-max`). A synchronisation refused with 403 or 429 pauses the automatic synchronisations the
-same way, and a 429 on the check pauses both. The scheduled morning and evening runs, the e-mails and
+(`backoff-max`). A synchronisation refused with 403 or 429, or one that could not read the badge
+challenges (else every tick would run it again), pauses the automatic synchronisations the same way, and a 429 on the check pauses both. The scheduled morning and evening runs, the e-mails and
 the button are not paused. `GET /api/sync` shows the end of a running pause (`backoffUntil`).
 
 **Snapshots** (decision): many runs a day do not change the delta rules, which use only the last

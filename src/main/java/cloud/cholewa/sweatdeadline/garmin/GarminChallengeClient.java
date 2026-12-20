@@ -106,10 +106,14 @@ public class GarminChallengeClient {
     public Mono<Instant> lastWatchUpload() {
         String call = "Garmin last used device";
         return tokens.accessToken()
-            .flatMap(token -> exchange(call, GarminChallengeClient::lastUsedDeviceUri, FIELDS, token)
-                .onErrorResume(Unauthorized.class, first -> retryLight(call, token)))
+            .flatMap(token -> requestLight(call, token))
             .switchIfEmpty(Mono.error(() -> noBody(call)))
             .flatMap(this::uploadTime);
+    }
+
+    private Mono<Map<String, Object>> requestLight(String call, String token) {
+        return exchange(call, GarminChallengeClient::lastUsedDeviceUri, FIELDS, token)
+            .onErrorResume(Unauthorized.class, first -> retryLight(call, token));
     }
 
     private Mono<Map<String, Object>> retryLight(String call, String rejectedToken) {

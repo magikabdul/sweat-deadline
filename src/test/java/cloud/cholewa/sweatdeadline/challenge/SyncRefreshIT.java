@@ -142,6 +142,19 @@ class SyncRefreshIT extends IntegrationTest {
     }
 
     @Test
+    void doesNotRepeatAFailedReadEveryTick() {
+        GARMIN.respond(LAST_USED, 200, lastUsed(local(6, 30)));
+        GARMIN.respond(NON_COMPLETED, 500, "{}");
+
+        assertThat(tick()).isNotNull();
+        at(6, 45);
+        assertThat(tick()).isNull();
+
+        assertThat(GARMIN.requests(NON_COMPLETED)).hasSize(1);
+        assertThat(queries.syncState().block().backoffUntil()).isEqualTo(local(6, 55));
+    }
+
+    @Test
     void pausesTheSynchronisationsWhenARunIsRefused() {
         GARMIN.respond(NON_COMPLETED, 403, "{}");
         tick();
