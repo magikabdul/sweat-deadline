@@ -88,3 +88,6 @@ still works (it does not know the deliveries made since). The scheduled 07:00 se
 `V5` adds two columns to `sync_run`; health UP, the watch upload time read and the first automatic
 synchronisation seen. `0.6.1` (only open challenges in "Today and yesterday") follows it. A rollback to `0.5.0` needs one statement first, because it cannot read the
 new trigger: `UPDATE sync_run SET trigger = 'SCHEDULED' WHERE trigger = 'AUTOMATIC';`
+
+`0.7.0` (the weekly steps judged by the podium) follows: migration `V6` adds two columns to `challenge`;
+a rollback to `0.6.1` needs nothing.

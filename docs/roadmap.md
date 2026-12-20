@@ -33,7 +33,9 @@ To be discussed in detail once the MVP works:
 - Data fresh by itself: watch check and refresh on change, e-mails waiting for the watch; toasts and
   denser views. _(0.6.0; see [domain/challenges.md](domain/challenges.md#automatic-refresh))_
 - Weekly step challenge: show the place in the ranking, since what counts is the podium and not the
-  step count (the owner's rule, 20 December 2026).
+  step count (the owner's rule, 20 December 2026). _(done: 0.7.0, see
+  [domain/challenges.md](domain/challenges.md#weekly-step-challenge); Garmin's player field names are
+  checked after the deployment)_
 - Login to the application; a precondition for any access from outside the home network.
 - Forecast of the finish date at the current pace, "at risk" flag.
 - Suggested workout that counts towards several challenges at once.

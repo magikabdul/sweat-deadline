@@ -45,6 +45,19 @@ final class TextLayout extends ReportLayout {
         risks.forEach(this::risk);
     }
 
+    @Override
+    void ranking(List<Report.Ranking> ranking) {
+        if (!ranking.isEmpty()) {
+            section("RANKING KROKÓW");
+        }
+        ranking.forEach(this::rankingEntry);
+    }
+
+    private void rankingEntry(Report.Ranking entry) {
+        line("- %s: %s".formatted(entry.name(), entry.place()));
+        line("  " + entry.gap());
+    }
+
     private void risk(Report.Risk risk) {
         line("- %s: %s (%d%%)".formatted(risk.name(), risk.demand(), risk.percent()));
         line("  " + risk.detail());

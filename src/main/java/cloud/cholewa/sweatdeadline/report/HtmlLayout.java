@@ -77,6 +77,21 @@ final class HtmlLayout extends ReportLayout {
         risks.forEach(this::risk);
     }
 
+    @Override
+    void ranking(List<Report.Ranking> ranking) {
+        if (!ranking.isEmpty()) {
+            heading("Ranking kroków");
+        }
+        ranking.forEach(this::rankingEntry);
+    }
+
+    private void rankingEntry(Report.Ranking entry) {
+        add(BLOCK + CARD + "padding:12px;margin-bottom:8px;\">"
+            + BLOCK + "font-weight:600;\">" + entry.icon() + " " + escape(entry.name()) + END
+            + "<div>" + escape(entry.place()) + END
+            + MUTED_BLOCK + MUTED + ";\">" + escape(entry.gap()) + END + END);
+    }
+
     private void risk(Report.Risk risk) {
         add(BLOCK + CARD + "padding:12px;margin-bottom:8px;\">"
             + titleRow(risk.icon(), risk.name(), risk.demand())

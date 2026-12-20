@@ -12,6 +12,8 @@ import java.time.LocalDateTime;
  * @param progress     Garmin's running total at the latest reading; {@code null} before the first reading
  * @param progressAt   time of that reading
  * @param percent      progress as a percentage of the goal, capped at 100
+ * @param goal         {@code null} for the weekly step challenge: its step count is no goal (see {@code standing})
+ * @param standing     the owner's place in the weekly step ranking; {@code null} for every other challenge
  * @param joinedSeenAt when the application first saw it joined; {@code null} if it was joined before the first import
  */
 public record ChallengeView(
@@ -35,11 +37,13 @@ public record ChallengeView(
     LocalDateTime earnedAt,
     Instant joinedSeenAt,
     FinalSource finalSource,
-    Pace pace
+    Pace pace,
+    Standing standing
 ) {
 
     static ChallengeView of(Challenge challenge, ChallengeSnapshot latest, LocalDate today) {
         BigDecimal progress = latest != null ? latest.getProgress() : null;
+        BigDecimal goal = goal(challenge);
         return new ChallengeView(
             challenge.getId(),
             challenge.getSource(),
@@ -49,18 +53,23 @@ public record ChallengeView(
             challenge.getCategoryId(),
             challenge.getUnit(),
             challenge.getUnitId(),
-            challenge.getGoal(),
+            goal,
             challenge.getStartDate(),
             challenge.getEndDate(),
             challenge.getState(),
             ProgressCalculator.phase(challenge, today),
             progress,
             latest != null ? latest.getSyncedAt() : null,
-            ProgressCalculator.percent(challenge.getGoal(), progress),
+            ProgressCalculator.percent(goal, progress),
             challenge.getEarnedAt() != null,
             challenge.getEarnedAt(),
             challenge.getJoinedSeenAt(),
             challenge.getFinalSource(),
-            ProgressCalculator.pace(challenge, progress, today));
+            ProgressCalculator.pace(challenge, progress, today),
+            Standing.of(challenge, progress));
+    }
+
+    private static BigDecimal goal(Challenge challenge) {
+        return challenge.getSource() == ChallengeSource.AD_HOC ? null : challenge.getGoal();
     }
 }

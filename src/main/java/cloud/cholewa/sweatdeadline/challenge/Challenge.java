@@ -35,6 +35,10 @@ public class Challenge {
     private BigDecimal goal;
     private LocalDate startDate;
     private LocalDate endDate;
+    /** The owner's place at the latest read; only an ad-hoc challenge has one. */
+    private Integer ranking;
+    /** Steps of the player the owner's place is measured against ({@code GarminStanding.rivalSteps}). */
+    private BigDecimal rivalProgress;
     private ChallengeState state;
     private Instant firstSeenAt;
     /** {@code null} when the challenge was already joined at the first import (join date unknown). */

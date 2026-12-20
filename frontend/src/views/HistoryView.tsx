@@ -38,13 +38,25 @@ function Tile({ label, value }: Readonly<{ label: string; value: string }>) {
 function Tiles({ challenge }: Readonly<{ challenge: ChallengeView }>) {
   const { unit, unitId, pace, goal, progress } = challenge
   const show = (value: number | null) => (value === null ? '—' : formatValue(value, unit, unitId))
+  const daysLeft = pace.daysLeft === null ? '—' : String(pace.daysLeft)
+  const { standing } = challenge
+  if (standing) {
+    return (
+      <ul className="tiles">
+        <Tile label="Stan" value={show(progress)} />
+        <Tile label="Miejsce" value={`${standing.rank}.`} />
+        <Tile label={standing.onPodium ? 'Przewaga' : 'Do podium'} value={show(standing.gap)} />
+        <Tile label="Dni do końca" value={daysLeft} />
+      </ul>
+    )
+  }
   return (
     <ul className="tiles">
       <Tile label="Stan" value={show(progress)} />
       <Tile label="Cel" value={show(goal)} />
       <Tile label="Zostało" value={show(pace.remaining)} />
       <Tile label="Potrzeba dziennie" value={show(pace.requiredPerDay)} />
-      <Tile label="Dni do końca" value={pace.daysLeft === null ? '—' : String(pace.daysLeft)} />
+      <Tile label="Dni do końca" value={daysLeft} />
     </ul>
   )
 }
@@ -64,7 +76,7 @@ function Content({ history }: Readonly<{ history: ChallengeHistory }>) {
               ? `${formatDay(challenge.startDate)} – ${formatDay(challenge.endDate)}`
               : 'Wyzwanie bez dat'}
           </p>
-          <PaceChip status={challenge.pace.status} />
+          <PaceChip status={challenge.pace.status} standing={challenge.standing} />
         </div>
       </div>
       <Tiles challenge={challenge} />

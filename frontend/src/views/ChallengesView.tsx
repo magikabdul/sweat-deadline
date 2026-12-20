@@ -1,5 +1,5 @@
 import { api } from '../api/client.ts'
-import type { ChallengeView, PaceStatus, SyncState } from '../api/types.ts'
+import type { ChallengeView, PaceStatus, Standing, SyncState } from '../api/types.ts'
 import { Async } from '../components/Async.tsx'
 import { PaceChip } from '../components/PaceChip.tsx'
 import { ProgressRing } from '../components/ProgressRing.tsx'
@@ -7,7 +7,7 @@ import { ProgressBar } from '../components/ProgressBar.tsx'
 import { PACE_TONES, SOURCE_LABELS } from '../format/labels.ts'
 import { challengeName } from '../format/names.ts'
 import { formatDayShort, formatMonth, formatSince, monthOf, shiftMonth, warsawToday } from '../format/time.ts'
-import { formatValue } from '../format/units.ts'
+import { formatRankGap, formatValue, share } from '../format/units.ts'
 import { links } from '../router.ts'
 import { useAsync } from '../useAsync.ts'
 
@@ -39,8 +39,59 @@ function amountText(challenge: ChallengeView): string {
   return goal === null ? done : `${done} z ${formatValue(goal, unit, unitId)}`
 }
 
-function ChallengeCard({ challenge }: Readonly<{ challenge: ChallengeView }>) {
+function daysText(days: number): string {
+  return days === 1 ? 'ostatni dzień!' : `${days} dni`
+}
+
+/** Place, steps and the way to the podium; the week's step level is no goal, so there is no percentage of it. */
+function RankingBody({ challenge }: Readonly<{ challenge: ChallengeView & { standing: Standing } }>) {
+  const { standing, progress, unit, unitId, pace } = challenge
+  const days = pace.daysLeft === null ? '' : ` · ${daysText(pace.daysLeft)}`
+  return (
+    <>
+      <p className="card__amount">
+        {standing.rank}. miejsce · {formatValue(progress ?? 0, unit, unitId)}
+      </p>
+      {!standing.onPodium && standing.rivalSteps !== null && (
+        <>
+          <ProgressBar
+            percent={share(progress, standing.rivalSteps) * 100}
+            status={pace.status}
+            label={`Do podium: ${challengeName(challenge)}`}
+          />
+          <p className="card__meta muted">3. miejsce: {formatValue(standing.rivalSteps, unit, unitId)}</p>
+        </>
+      )}
+      <p className="card__hint">
+        {formatRankGap(standing, unit, unitId)}
+        {days}
+      </p>
+    </>
+  )
+}
+
+function PaceBody({ challenge }: Readonly<{ challenge: ChallengeView }>) {
   const remaining = remainingText(challenge)
+  return (
+    <>
+      <p className="card__amount">
+        {amountText(challenge)}
+        {challenge.percent !== null && <span className="muted"> · {Math.round(challenge.percent)}%</span>}
+      </p>
+      {challenge.kind === 'CUMULATIVE' && challenge.goal !== null && (
+        <ProgressBar
+          percent={challenge.percent ?? (challenge.earned ? 100 : null)}
+          status={challenge.pace.status}
+          expectedPercent={expectedPercent(challenge)}
+          label={`Postęp: ${challengeName(challenge)}`}
+        />
+      )}
+      {remaining && <p className="card__hint">{remaining}</p>}
+    </>
+  )
+}
+
+function ChallengeCard({ challenge }: Readonly<{ challenge: ChallengeView }>) {
   const name = challengeName(challenge)
   return (
     <li className="card">
@@ -50,21 +101,13 @@ function ChallengeCard({ challenge }: Readonly<{ challenge: ChallengeView }>) {
           <a className="card__title" href={links.history(challenge.id)}>
             {name}
           </a>
-          <PaceChip status={challenge.pace.status} />
+          <PaceChip status={challenge.pace.status} standing={challenge.standing} />
         </div>
-        <p className="card__amount">
-          {amountText(challenge)}
-          {challenge.percent !== null && <span className="muted"> · {Math.round(challenge.percent)}%</span>}
-        </p>
-        {challenge.kind === 'CUMULATIVE' && challenge.goal !== null && (
-          <ProgressBar
-            percent={challenge.percent ?? (challenge.earned ? 100 : null)}
-            status={challenge.pace.status}
-            expectedPercent={expectedPercent(challenge)}
-            label={`Postęp: ${name}`}
-          />
+        {challenge.standing ? (
+          <RankingBody challenge={{ ...challenge, standing: challenge.standing }} />
+        ) : (
+          <PaceBody challenge={challenge} />
         )}
-        {remaining && <p className="card__hint">{remaining}</p>}
         <p className="card__meta muted">
           {SOURCE_LABELS[challenge.source]} · {period(challenge)}
           {challenge.phase === 'LEFT' && ' · opuszczone'}

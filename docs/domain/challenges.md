@@ -57,6 +57,7 @@ synchronisation.
 | `state` | - | `ACTIVE` (in a joined list), `ENDED`, `LEFT` (see [Synchronisation](#synchronisation)) |
 | `first_seen_at`, `last_seen_at` | synchronisation time | |
 | `joined_seen_at` | synchronisation time | when it first appeared in a joined list; **null** when it was already there at the first import of its list, because the join date is then unknown |
+| `ranking`, `rival_progress` | ad-hoc `players[]` | weekly step challenge only, migration `V6` ([below](#weekly-step-challenge)) |
 | `earned_at` | `badgeEarnedDate` | `LocalDateTime`, Garmin's local time |
 | `closed_at`, `final_source` | - | when it was seen ended or left; where the final value came from: `COMPLETED`, `DETAIL`, `LAST_SNAPSHOT` |
 
@@ -97,14 +98,30 @@ for gone.
 ## Weekly step challenge
 
 The weekly ad-hoc "40K steps" challenge with friends is stored as a challenge with source `AD_HOC`: name
-`Weekly 40K steps`, goal = the level's step count (40 000), unit steps, `garmin_uuid` = Garmin's `challengeId`,
+`Weekly 40K steps`, goal = the level's step count (it differs between weeks, so it is read with every
+synchronisation), unit steps, `garmin_uuid` = Garmin's `challengeId`,
 progress = the owner's own `totalSteps`, start = the week's first day, end = its **last** day (Garmin's end is
 the instant after it). It is read after the other two lists ([garmin/integration.md](../garmin/integration.md#weekly-step-challenge));
 a failed read marks the run `PARTIAL` (`ad_hoc_status` `FAILED`) and changes nothing stored.
 
+**The podium counts, not the step count** (owner's rule, 20 December 2026). The monthly "Steps Podium"
+badge rewards finishing at least one week of the month in the **top 3** of that week's ranking, so reaching
+the level's step count finishes nothing. The level's step count stays in `challenge.goal` but is not shown as
+a goal: `ChallengeView` has no `goal` and no `percent` for `AD_HOC`, and a `standing` instead.
+
+- Stored per challenge, from the latest read: `ranking` (Garmin's `currentRanking`; when missing, the place
+  the totals give) and `rival_progress`, the third highest total among the **other** players. Nothing else
+  about other players is stored: no name, no id.
+- From below the podium the rival is the 3rd place and the gap is `rival - own` (at least 1); on the podium it
+  is the best total below it (the 4th place) and the gap is the lead `own - rival`. With fewer than three
+  other players there is no rival and no gap.
+- Status (`pace.status`, no other pace figures): `ON_TRACK` on the podium, `BEHIND` below it; after the week
+  `DONE` or `MISSED` the same way; `UPCOMING` before it, `NOT_APPLICABLE` while the place is not known.
+
 **Hidden once Steps Podium is earned** (owner's decision): while a challenge whose name contains
 "Steps Podium" runs on a day and has been earned by then, `AD_HOC` challenges are left out of the current
-list, the month list and that day's changes (so also of the morning e-mail). They stay stored; when Steps
+list, the month list and that day's changes (so also of the morning e-mail). The badge counts also
+once it has left the joined list. They stay stored; when Steps
 Podium ends they show again if still running. A weekly challenge that disappears from `challenge/active` is closed as
 `ENDED` with its last snapshot as the final value (`LAST_SNAPSHOT`) when its end date has passed, otherwise as
 `LEFT`; the ended list is never searched for it.
@@ -265,6 +282,8 @@ For a `CUMULATIVE` challenge with a goal and dates, on day T with the latest pro
   before T;
 - `paceRatio` = requiredPerDay / plannedPerDay: above 1 means catching up; current challenges are
   sorted by it (most at risk first);
+- the weekly step challenge has no pace; its status follows the owner's place
+  ([Weekly step challenge](#weekly-step-challenge));
 - status: `DONE` (earned or goal reached), `ON_TRACK` (P >= expectedByToday), `BEHIND`, `MISSED`
   (ended without the goal), `UPCOMING`, `NOT_APPLICABLE` (one-time challenges, virtual challenges
   without dates).

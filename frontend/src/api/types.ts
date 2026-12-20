@@ -34,6 +34,14 @@ export type Pace = {
   paceRatio: number | null
 }
 
+/** The owner's place in the weekly step ranking; `gap` is the lead on the podium, the missing steps below it. */
+export type Standing = {
+  rank: number
+  onPodium: boolean
+  rivalSteps: number | null
+  gap: number | null
+}
+
 export type ChallengeView = {
   id: number
   source: 'BADGE' | 'VIRTUAL' | 'AD_HOC'
@@ -56,6 +64,7 @@ export type ChallengeView = {
   joinedSeenAt: string | null
   finalSource: 'COMPLETED' | 'DETAIL' | 'LAST_SNAPSHOT' | null
   pace: Pace
+  standing: Standing | null
 }
 
 export type DayProgress = {

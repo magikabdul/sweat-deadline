@@ -33,7 +33,7 @@ records below.
 | `kind` | `CUMULATIVE`, `ONE_TIME` |
 | `categoryId` | Garmin's raw sport category, for an icon ([integration.md](../garmin/integration.md#badge-challenge-fields-verified)) |
 | `unit`, `unitId` | `DISTANCE_M`, `ELEVATION_M`, `SWIM_M`, `ACTIVITIES`, `DAYS`, `STEPS`, `SECONDS`, `LIKES`, `ACTIVE_CALORIES`, `COUNT`, `NONE`, `UNKNOWN`; raw id. Exclusive (Connect+) challenges are included; `ACTIVE_CALORIES` (Garmin id 9, kilocalories) and `COUNT` (id 10, a plain count) are the owner's decisions; miles and "challenges" (ids 6, 8) stay `UNKNOWN` with raw values |
-| `goal` | null without a measurable goal |
+| `goal` | null without a measurable goal, and for `AD_HOC` (its step count is no goal) |
 | `startDate`, `endDate` | null for virtual challenges |
 | `state` | `ACTIVE`, `ENDED`, `LEFT` |
 | `phase` | `UPCOMING`, `RUNNING`, `ENDED`, `LEFT` (from the dates) |
@@ -42,7 +42,8 @@ records below.
 | `earned`, `earnedAt` | `earnedAt` is Garmin's local date-time |
 | `joinedSeenAt` | when the application first saw it joined; null if it was joined before the first import |
 | `finalSource` | for ended challenges: `COMPLETED`, `DETAIL`, `LAST_SNAPSHOT` |
-| `pace` | `{status, daysLeft, remaining, requiredPerDay, plannedPerDay, expectedByToday, paceRatio}`; status `DONE`, `ON_TRACK`, `BEHIND`, `MISSED`, `UPCOMING`, `NOT_APPLICABLE` ([challenges.md](../domain/challenges.md#required-pace)) |
+| `pace` | `{status, daysLeft, remaining, requiredPerDay, plannedPerDay, expectedByToday, paceRatio}`; status `DONE`, `ON_TRACK`, `BEHIND`, `MISSED`, `UPCOMING`, `NOT_APPLICABLE` ([challenges.md](../domain/challenges.md#required-pace)); for `AD_HOC` only `status` and `daysLeft` |
+| `standing` | `AD_HOC` only, else null: `{rank, onPodium, rivalSteps, gap}`. `rivalSteps` is the 3rd place from below the podium, the 4th from on it; `gap` the missing steps or the lead. Both null without such a player ([challenges.md](../domain/challenges.md#weekly-step-challenge)) |
 
 ## DayProgress
 

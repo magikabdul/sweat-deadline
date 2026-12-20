@@ -1,6 +1,7 @@
 package cloud.cholewa.sweatdeadline.challenge;
 
 import cloud.cholewa.sweatdeadline.garmin.model.GarminChallenge;
+import cloud.cholewa.sweatdeadline.garmin.model.GarminStanding;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -34,7 +35,17 @@ final class ChallengeMapper {
             .unitId(source.badgeUnitId())
             .goal(goal(kind, source.badgeTargetValue()))
             .startDate(date(source.startDate()))
-            .endDate(date(source.endDate()));
+            .endDate(date(source.endDate()))
+            .ranking(ranking(source.standing()))
+            .rivalProgress(rivalProgress(source.standing()));
+    }
+
+    private static Integer ranking(GarminStanding standing) {
+        return standing == null ? null : standing.rank();
+    }
+
+    private static BigDecimal rivalProgress(GarminStanding standing) {
+        return standing == null ? null : standing.rivalSteps();
     }
 
     static ChallengeKind kind(List<Integer> typeIds, ChallengeUnit unit) {

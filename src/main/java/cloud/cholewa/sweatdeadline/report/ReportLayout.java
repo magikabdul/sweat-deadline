@@ -16,11 +16,13 @@ abstract class ReportLayout {
 
     private void morning(Report.Morning report) {
         today(report.today());
+        ranking(report.ranking());
         yesterday(report.yesterday());
     }
 
     private void evening(Report.Evening report) {
         doneToday(report.today());
+        ranking(report.ranking());
         risks(report.atRisk());
         watchSync();
     }
@@ -35,4 +37,7 @@ abstract class ReportLayout {
     abstract void risks(List<Report.Risk> risks);
 
     abstract void watchSync();
+
+    /** The weekly step ranking; nothing when there is no such challenge. */
+    abstract void ranking(List<Report.Ranking> ranking);
 }

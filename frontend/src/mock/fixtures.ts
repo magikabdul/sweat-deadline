@@ -32,6 +32,7 @@ type Spec = {
   earned?: boolean
   key?: string
   category?: number
+  standing?: ChallengeView['standing']
 }
 
 const SPECS: Spec[] = [
@@ -42,7 +43,7 @@ const SPECS: Spec[] = [
   { id: 5, name: 'Intense Month', key: 'challenge_weekly_intensity_2026_12', category: 15, unit: 'COUNT', unitId: 10, goal: 2, progress: 2, status: 'DONE', length: 31, earned: true },
   { id: 6, name: 'Active Month', key: 'challenge_total_activity_20_2026_12', category: 9, unit: 'ACTIVITIES', unitId: 3, goal: 20, progress: 18, status: 'ON_TRACK', length: 31 },
   { id: 7, name: 'Balanced HRV', key: 'challenge_hrv_balanced_2026_12', category: 15, unit: 'DAYS', unitId: 4, goal: 14, progress: 14, status: 'DONE', length: 31, earned: true },
-  { id: 8, name: 'Weekly 40K steps', key: 'adhoc_steps_40k', category: 4, unit: 'STEPS', unitId: 5, goal: 40_000, progress: 24_996, status: 'ON_TRACK', length: 7, source: 'AD_HOC' },
+  { id: 8, name: 'Weekly 40K steps', key: 'adhoc_steps_40k', category: 4, unit: 'STEPS', unitId: 5, goal: null, progress: 24_996, status: 'BEHIND', length: 7, source: 'AD_HOC', standing: { rank: 5, onPodium: false, rivalSteps: 28_408, gap: 3_412 } },
   { id: 9, name: 'Weekend Walking', key: 'challenge_walk_3mi_2026_12', category: 5, unit: 'NONE', unitId: 0, goal: null, progress: 0, status: 'NOT_APPLICABLE', length: 31, kind: 'ONE_TIME' },
   { id: 10, name: 'Appalachian Trail', key: 'virtual_hike_appalachian_trail', category: 12, unit: 'DISTANCE_M', unitId: 1, goal: 3_500_000, progress: 1_798_822, status: 'NOT_APPLICABLE', source: 'VIRTUAL' },
   { id: 11, name: 'Mile Challenge', key: 'challenge_total_run_50miles_2026_12', category: 1, unit: 'UNKNOWN', unitId: 6, goal: 10, progress: 3, status: 'ON_TRACK', length: 31 },
@@ -87,6 +88,7 @@ function challenge(spec: Spec, today: string): ChallengeView {
       expectedByToday: planned === null ? null : planned * Math.min(length - 1, 17),
       paceRatio: planned && required !== null ? required / planned : null,
     },
+    standing: spec.standing ?? null,
   }
 }
 
