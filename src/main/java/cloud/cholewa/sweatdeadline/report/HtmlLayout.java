@@ -7,7 +7,7 @@ import org.springframework.web.util.HtmlUtils;
  * The HTML body, in the look of the UI (frontend/src/styles.css). Mail clients ignore style sheets and most layout
  * CSS, so it is tables and inline styles.
  */
-final class HtmlLayout {
+final class HtmlLayout extends ReportLayout {
 
     private static final String TEXT = "#1c2530";
     private static final String MUTED = "#62707f";
@@ -50,25 +50,23 @@ final class HtmlLayout {
             + END);
     }
 
-    private void body(Report report) {
-        switch (report) {
-            case Report.Morning morning -> morning(morning);
-            case Report.Evening evening -> evening(evening);
-        }
+    @Override
+    void yesterday(Report.Changes day) {
+        changes("Wczoraj, ", day);
     }
 
-    private void morning(Report.Morning report) {
-        today(report.today());
-        changes("Wczoraj, ", report.yesterday());
+    @Override
+    void doneToday(Report.Changes day) {
+        changes("Dziś, ", day);
     }
 
-    private void evening(Report.Evening report) {
-        changes("Dziś, ", report.today());
-        risks(report.atRisk());
+    @Override
+    void watchSync() {
         muted(EveningNotes.WATCH_SYNC);
     }
 
-    private void risks(List<Report.Risk> risks) {
+    @Override
+    void risks(List<Report.Risk> risks) {
         heading("Zagrożone jutro");
         if (risks.isEmpty()) {
             add(BLOCK + CARD + "padding:12px;\">" + EveningNotes.NOTHING_AT_RISK + END);
@@ -96,7 +94,8 @@ final class HtmlLayout {
             + ";border-radius:10px;padding:10px 12px;margin-bottom:8px;\">⚠️ " + escape(warning) + END);
     }
 
-    private void today(Report.Today today) {
+    @Override
+    void today(Report.Today today) {
         heading("Plan na dziś");
         if (today.behind().isEmpty()) {
             add(BLOCK + CARD + "padding:12px;\">Nic do nadrobienia 💪" + END);

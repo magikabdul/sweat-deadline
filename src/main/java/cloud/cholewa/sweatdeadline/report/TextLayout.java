@@ -3,7 +3,7 @@ package cloud.cholewa.sweatdeadline.report;
 import java.util.List;
 
 /** The plain text body. */
-final class TextLayout {
+final class TextLayout extends ReportLayout {
 
     private final StringBuilder out = new StringBuilder();
 
@@ -18,25 +18,23 @@ final class TextLayout {
         return text.out.toString();
     }
 
-    private void body(Report report) {
-        switch (report) {
-            case Report.Morning morning -> morning(morning);
-            case Report.Evening evening -> evening(evening);
-        }
+    @Override
+    void yesterday(Report.Changes day) {
+        changes("WCZORAJ, ", day);
     }
 
-    private void morning(Report.Morning report) {
-        today(report.today());
-        changes("WCZORAJ, ", report.yesterday());
+    @Override
+    void doneToday(Report.Changes day) {
+        changes("DZIŚ, ", day);
     }
 
-    private void evening(Report.Evening report) {
-        changes("DZIŚ, ", report.today());
-        risks(report.atRisk());
+    @Override
+    void watchSync() {
         line("").line(EveningNotes.WATCH_SYNC);
     }
 
-    private void risks(List<Report.Risk> risks) {
+    @Override
+    void risks(List<Report.Risk> risks) {
         section("ZAGROŻONE JUTRO");
         if (risks.isEmpty()) {
             line(EveningNotes.NOTHING_AT_RISK);
@@ -53,7 +51,8 @@ final class TextLayout {
         line("").line("UWAGA: " + warning);
     }
 
-    private void today(Report.Today today) {
+    @Override
+    void today(Report.Today today) {
         section("PLAN NA DZIŚ");
         line(today.behind().isEmpty() ? "Nic do nadrobienia." : "Do nadrobienia:");
         today.behind().forEach(this::card);
