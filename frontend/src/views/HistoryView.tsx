@@ -6,6 +6,7 @@ import { ProgressRing } from '../components/ProgressRing.tsx'
 import { ProgressChart } from '../components/ProgressChart.tsx'
 import { challengeName } from '../format/names.ts'
 import { describeDelta, QUALITY_LABELS } from '../format/labels.ts'
+import { forecastLine, isLost } from '../format/forecast.ts'
 import { formatDay, formatDayShort } from '../format/time.ts'
 import { formatValue } from '../format/units.ts'
 import { links } from '../router.ts'
@@ -69,6 +70,7 @@ function Content({ history }: Readonly<{ history: ChallengeHistory }>) {
   const { challenge, days } = history
   const { unit, unitId } = challenge
   const newestFirst = [...days].reverse()
+  const forecast = forecastLine(challenge)
   return (
     <>
       <div className="hero">
@@ -80,7 +82,8 @@ function Content({ history }: Readonly<{ history: ChallengeHistory }>) {
               ? `${formatDay(challenge.startDate)} – ${formatDay(challenge.endDate)}`
               : 'Wyzwanie bez dat'}
           </p>
-          <PaceChip status={challenge.pace.status} standing={challenge.standing} />
+          <PaceChip status={challenge.pace.status} standing={challenge.standing} lost={isLost(challenge)} />
+          {forecast && <p className={`card__forecast card__forecast--${forecast.tone}`}>{forecast.text}</p>}
         </div>
       </div>
       <Tiles challenge={challenge} />

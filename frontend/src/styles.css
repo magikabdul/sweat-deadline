@@ -813,3 +813,21 @@ h3 {
     display: none;
   }
 }
+
+.card__forecast {
+  margin: 0.25rem 0 0;
+  font-size: 0.94em;
+}
+
+.card__forecast--bad {
+  color: var(--bad);
+  font-weight: 600;
+}
+
+.card__forecast--good {
+  color: var(--good);
+}
+
+.card__forecast--muted {
+  color: var(--muted);
+}

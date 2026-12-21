@@ -41,7 +41,9 @@ To be discussed in detail once the MVP works:
   [domain/challenges.md](domain/challenges.md#final-result); Garmin's answer for ended weeks is still to be
   verified on a real week)_
 - Login to the application; a precondition for any access from outside the home network.
-- Forecast of the finish date at the current pace, "at risk" flag.
+- Forecast of the finish date at the current pace, "at risk" flag. _(done: 0.9.0, see
+  [domain/challenges.md](domain/challenges.md#finish-forecast); the real challenges' forecasts are checked after the
+  deployment)_
 - Suggested workout that counts towards several challenges at once.
 - Reminder about new challenges not joined yet (needs reading `badgeChallenge/available`).
 - Streaks and a monthly summary.

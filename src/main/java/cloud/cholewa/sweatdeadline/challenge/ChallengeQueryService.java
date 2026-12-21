@@ -151,14 +151,19 @@ public class ChallengeQueryService {
         if (list.isEmpty()) {
             return Mono.just(List.of());
         }
-        return snapshots.findLatest(ids(list))
-            .collectMap(ChallengeSnapshot::getChallengeId)
-            .map(latest -> views(list, latest, today));
+        return snapshots.findUpTo(ids(list), today)
+            .collectList()
+            .map(ChallengeQueryService::byChallenge)
+            .map(readings -> views(list, readings, today));
     }
 
-    private static List<ChallengeView> views(List<Challenge> list, Map<Long, ChallengeSnapshot> latest,
+    private static List<ChallengeView> views(List<Challenge> list, Map<Long, List<ChallengeSnapshot>> readings,
                                              LocalDate today) {
-        return list.stream().map(c -> ChallengeView.of(c, latest.get(c.getId()), today)).toList();
+        return list.stream().map(c -> view(c, readings, today)).toList();
+    }
+
+    private static ChallengeView view(Challenge challenge, Map<Long, List<ChallengeSnapshot>> readings, LocalDate today) {
+        return ChallengeView.of(challenge, readings.getOrDefault(challenge.getId(), List.of()), today);
     }
 
     private Mono<ChallengeHistory> history(Challenge challenge, LocalDate today) {
@@ -167,8 +172,7 @@ public class ChallengeQueryService {
     }
 
     private static ChallengeHistory history(Challenge challenge, List<ChallengeSnapshot> list, LocalDate today) {
-        ChallengeSnapshot latest = list.isEmpty() ? null : list.getLast();
-        return new ChallengeHistory(ChallengeView.of(challenge, latest, today),
+        return new ChallengeHistory(ChallengeView.of(challenge, list, today),
             ProgressCalculator.history(challenge, list, today));
     }
 

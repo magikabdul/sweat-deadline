@@ -4,7 +4,8 @@ import { Async } from '../components/Async.tsx'
 import { PaceChip } from '../components/PaceChip.tsx'
 import { ProgressRing } from '../components/ProgressRing.tsx'
 import { ProgressBar } from '../components/ProgressBar.tsx'
-import { PACE_TONES, SOURCE_LABELS } from '../format/labels.ts'
+import { SOURCE_LABELS } from '../format/labels.ts'
+import { forecastLine, isLost } from '../format/forecast.ts'
 import { challengeName } from '../format/names.ts'
 import { formatDayShort, formatMonth, formatSince, monthOf, shiftMonth, warsawToday } from '../format/time.ts'
 import { formatRankGap, formatValue, share } from '../format/units.ts'
@@ -78,6 +79,7 @@ function RankingBody({ challenge }: Readonly<{ challenge: ChallengeView & { stan
 
 function PaceBody({ challenge }: Readonly<{ challenge: ChallengeView }>) {
   const remaining = remainingText(challenge)
+  const forecast = forecastLine(challenge)
   return (
     <>
       <p className="card__amount">
@@ -87,12 +89,13 @@ function PaceBody({ challenge }: Readonly<{ challenge: ChallengeView }>) {
       {challenge.kind === 'CUMULATIVE' && challenge.goal !== null && (
         <ProgressBar
           percent={challenge.percent ?? (challenge.earned ? 100 : null)}
-          status={challenge.pace.status}
+          status={isLost(challenge) ? 'NOT_APPLICABLE' : challenge.pace.status}
           expectedPercent={expectedPercent(challenge)}
           label={`Postęp: ${challengeName(challenge)}`}
         />
       )}
       {remaining && <p className="card__hint">{remaining}</p>}
+      {forecast && <p className={`card__forecast card__forecast--${forecast.tone}`}>{forecast.text}</p>}
     </>
   )
 }
@@ -107,7 +110,7 @@ function ChallengeCard({ challenge }: Readonly<{ challenge: ChallengeView }>) {
           <a className="card__title" href={links.history(challenge.id)}>
             {name}
           </a>
-          <PaceChip status={challenge.pace.status} standing={challenge.standing} />
+          <PaceChip status={challenge.pace.status} standing={challenge.standing} lost={isLost(challenge)} />
         </div>
         {challenge.standing ? (
           <RankingBody challenge={{ ...challenge, standing: challenge.standing }} />
@@ -123,11 +126,18 @@ function ChallengeCard({ challenge }: Readonly<{ challenge: ChallengeView }>) {
   )
 }
 
-const GROUPS: { title: string; statuses: PaceStatus[] }[] = [
-  { title: 'Do nadrobienia', statuses: ['BEHIND', 'MISSED'] },
-  { title: 'Na dobrej drodze', statuses: ['ON_TRACK'] },
-  { title: 'Zaliczone', statuses: ['DONE'] },
-  { title: 'Pozostałe', statuses: ['UPCOMING', 'NOT_APPLICABLE'] },
+type Group = { title: string; tone: string; contains: (challenge: ChallengeView) => boolean }
+
+const inStatuses = (...statuses: PaceStatus[]) => (challenge: ChallengeView) =>
+  !isLost(challenge) && statuses.includes(challenge.pace.status)
+
+/** A goal called unrealistic has its own group: there is nothing left to catch up on. */
+const GROUPS: Group[] = [
+  { title: 'Do nadrobienia', tone: 'warn', contains: inStatuses('BEHIND', 'MISSED') },
+  { title: 'Nierealne', tone: 'muted', contains: isLost },
+  { title: 'Na dobrej drodze', tone: 'good', contains: inStatuses('ON_TRACK') },
+  { title: 'Zaliczone', tone: 'good', contains: inStatuses('DONE') },
+  { title: 'Pozostałe', tone: 'muted', contains: inStatuses('UPCOMING', 'NOT_APPLICABLE') },
 ]
 
 function LastSync({ sync }: Readonly<{ sync: SyncState }>) {
@@ -149,9 +159,9 @@ function Overview({ challenges, sync }: OverviewProps) {
   return (
     <ul className="stats">
       {GROUPS.map((group) => {
-        const count = challenges.filter((challenge) => group.statuses.includes(challenge.pace.status)).length
+        const count = challenges.filter(group.contains).length
         return (
-          <li key={group.title} className={`stat stat--${PACE_TONES[group.statuses[0]]}`}>
+          <li key={group.title} className={`stat stat--${group.tone}`}>
             <strong>{count}</strong>
             <span>{group.title}</span>
           </li>
@@ -167,7 +177,7 @@ function Groups({ challenges, sync }: OverviewProps) {
     <>
       <Overview challenges={challenges} sync={sync} />
       {GROUPS.map((group) => {
-        const members = challenges.filter((challenge) => group.statuses.includes(challenge.pace.status))
+        const members = challenges.filter(group.contains)
         return (
           members.length > 0 && (
             <section key={group.title} aria-label={group.title}>

@@ -18,10 +18,4 @@ public interface ChallengeSnapshotRepository extends ReactiveCrudRepository<Chal
         WHERE challenge_id IN (:challengeIds) AND progress_date <= :date
         ORDER BY challenge_id, synced_at""")
     Flux<ChallengeSnapshot> findUpTo(Collection<Long> challengeIds, LocalDate date);
-
-    @Query("""
-        SELECT DISTINCT ON (challenge_id) * FROM challenge_snapshot
-        WHERE challenge_id IN (:challengeIds)
-        ORDER BY challenge_id, synced_at DESC""")
-    Flux<ChallengeSnapshot> findLatest(Collection<Long> challengeIds);
 }

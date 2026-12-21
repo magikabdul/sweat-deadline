@@ -1,4 +1,5 @@
 import type { ChallengeView } from '../api/types.ts'
+import { isLost } from '../format/forecast.ts'
 import { PACE_TONES } from '../format/labels.ts'
 import { challengeIcon } from '../format/names.ts'
 import { share } from '../format/units.ts'
@@ -26,7 +27,7 @@ function fraction(challenge: ChallengeView): number {
 export function ProgressRing({ challenge, size = 76 }: Readonly<Props>) {
   const done = fraction(challenge)
   return (
-    <div className={`ring ring--${PACE_TONES[challenge.pace.status]}`} style={{ width: size, height: size }}>
+    <div className={`ring ring--${isLost(challenge) ? 'muted' : PACE_TONES[challenge.pace.status]}`} style={{ width: size, height: size }}>
       <svg viewBox="0 0 100 100" aria-hidden="true">
         <circle className="ring__track" cx="50" cy="50" r={RADIUS} />
         <circle

@@ -28,6 +28,17 @@
   the page. Each toast has a bar at its bottom edge: it counts down to the close, or keeps running
   while something is still going on.
 
+## Finish forecast (0.9.0)
+
+Cards and the history header show one line under the progress, from `forecast` (`format/forecast.ts`):
+"Prognoza: cel 29 gru, 2 dni przed końcem" (green), "Zagrożone: przy obecnym tempie cel dopiero 5 sty,
+5 dni po terminie", and "Zagrożone: brak postępu w ostatnich dniach" (red, bold), "Nierealne: potrzeba … dziennie, a tyle nie padało
+przez wystarczająco wiele dni — cel praktycznie nie do zrobienia" and "Za mało danych na prognozę" (grey). Jumpy units add
+"(orientacyjnie)". Challenges without a forecast show no line. A challenge whose forecast is `UNREALISTIC` is not "to catch up":
+its chip says "Nierealne" (grey, ring and bar grey too) and it sits in its own group "Nierealne" between
+"Do nadrobienia" and "Na dobrej drodze". The rules are in
+[../domain/challenges.md](../domain/challenges.md#finish-forecast).
+
 ## Refreshing
 
 The page keeps itself up to date (owner's request, 20 December 2026). While the tab is visible it loads its

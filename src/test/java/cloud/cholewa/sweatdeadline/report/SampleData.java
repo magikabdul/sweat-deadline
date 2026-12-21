@@ -9,6 +9,7 @@ import cloud.cholewa.sweatdeadline.challenge.ChallengeView;
 import cloud.cholewa.sweatdeadline.challenge.DayChanges;
 import cloud.cholewa.sweatdeadline.challenge.DayProgress;
 import cloud.cholewa.sweatdeadline.challenge.DeltaQuality;
+import cloud.cholewa.sweatdeadline.challenge.Forecast;
 import cloud.cholewa.sweatdeadline.challenge.Pace;
 import cloud.cholewa.sweatdeadline.challenge.PaceStatus;
 import cloud.cholewa.sweatdeadline.challenge.Standing;
@@ -66,7 +67,7 @@ final class SampleData {
         return new ChallengeView(9, ChallengeSource.AD_HOC, "Weekly 50K steps", "adhoc_steps_50k",
             ChallengeKind.CUMULATIVE, 4, ChallengeUnit.STEPS, 5, null, TODAY.minusDays(4), TODAY.plusDays(2),
             ChallengeState.ACTIVE, ChallengePhase.RUNNING, new BigDecimal("24996"), at(TODAY, 6, 40), null, false, null,
-            null, null, new Pace(PaceStatus.BEHIND, 3L, null, null, null, null, null), standing);
+            null, null, new Pace(PaceStatus.BEHIND, 3L, null, null, null, null, null), standing, null);
     }
 
     /** The week that ended yesterday. */
@@ -74,7 +75,7 @@ final class SampleData {
         return new ChallengeView(10, ChallengeSource.AD_HOC, "Weekly 40K steps", "adhoc_steps_40k",
             ChallengeKind.CUMULATIVE, 4, ChallengeUnit.STEPS, 5, null, TODAY.minusDays(7), TODAY.minusDays(1),
             ChallengeState.ENDED, ChallengePhase.ENDED, new BigDecimal("24996"), at(TODAY, 6, 40), null, false, null,
-            null, null, new Pace(PaceStatus.MISSED, 0L, null, null, null, null, null), standing);
+            null, null, new Pace(PaceStatus.MISSED, 0L, null, null, null, null, null), standing, null);
     }
 
     static List<ChallengeView> current() {
@@ -176,7 +177,15 @@ final class SampleData {
         return new ChallengeView(view.id(), view.source(), view.name(), view.badgeKey(), view.kind(), view.categoryId(),
             view.unit(), view.unitId(), view.goal(), view.startDate(), view.endDate(), view.state(),
             ChallengePhase.UPCOMING, view.progress(), view.progressAt(), view.percent(), view.earned(), view.earnedAt(),
-            view.joinedSeenAt(), view.finalSource(), view.pace(), view.standing());
+            view.joinedSeenAt(), view.finalSource(), view.pace(), view.standing(), view.forecast());
+    }
+
+    /** The same challenge with a finish forecast. */
+    static ChallengeView withForecast(ChallengeView view, Forecast forecast) {
+        return new ChallengeView(view.id(), view.source(), view.name(), view.badgeKey(), view.kind(), view.categoryId(),
+            view.unit(), view.unitId(), view.goal(), view.startDate(), view.endDate(), view.state(), view.phase(),
+            view.progress(), view.progressAt(), view.percent(), view.earned(), view.earnedAt(), view.joinedSeenAt(),
+            view.finalSource(), view.pace(), view.standing(), forecast);
     }
 
     private static ChallengeView view(long id, String name, String key, int category, ChallengeUnit unit, String goal,
@@ -190,7 +199,7 @@ final class SampleData {
             ChallengePhase.RUNNING, value, at(TODAY, 6, 40),
             value.multiply(BigDecimal.valueOf(100)).divide(target, 1, RoundingMode.HALF_UP),
             status == PaceStatus.DONE, status == PaceStatus.DONE ? LocalDateTime.of(2026, 12, 17, 18, 0) : null,
-            null, null, pace, null);
+            null, null, pace, null, null);
     }
 
     static Instant at(LocalDate date, int hour, int minute) {

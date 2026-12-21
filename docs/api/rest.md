@@ -43,6 +43,7 @@ records below.
 | `joinedSeenAt` | when the application first saw it joined; null if it was joined before the first import |
 | `finalSource` | for ended challenges: `COMPLETED`, `DETAIL`, `LAST_SNAPSHOT` |
 | `pace` | `{status, daysLeft, remaining, requiredPerDay, plannedPerDay, expectedByToday, paceRatio}`; status `DONE`, `ON_TRACK`, `BEHIND`, `MISSED`, `UPCOMING`, `NOT_APPLICABLE` ([challenges.md](../domain/challenges.md#required-pace)); for `AD_HOC` only `status` and `daysLeft` |
+| `forecast` | `{status, atRisk, finishDate, daysLate, recentPerDay, dataDays, approximate}` or null when the challenge is not forecast; status `ON_TIME`, `LATE`, `UNREALISTIC`, `NO_PROGRESS`, `TOO_FEW_DAYS`; `finishDate` and `daysLate` (positive after the end) null without a usable pace ([challenges.md](../domain/challenges.md#finish-forecast)) |
 | `standing` | `AD_HOC` only, else null: `{rank, onPodium, rivalSteps, gap, finalAt}`. `finalAt`: when the place of an ended week was recorded as final, null while it is not ([challenges.md](../domain/challenges.md#final-result)). `rivalSteps` is the 3rd place from below the podium, the 4th from on it; `gap` the missing steps or the lead. Both null without such a player ([challenges.md](../domain/challenges.md#weekly-step-challenge)) |
 
 ## DayProgress

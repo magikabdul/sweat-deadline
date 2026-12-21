@@ -6,6 +6,8 @@ import cloud.cholewa.sweatdeadline.challenge.ChallengeSource;
 import cloud.cholewa.sweatdeadline.challenge.ChallengeView;
 import cloud.cholewa.sweatdeadline.challenge.DayChanges;
 import cloud.cholewa.sweatdeadline.challenge.DayProgress;
+import cloud.cholewa.sweatdeadline.challenge.Forecast;
+import cloud.cholewa.sweatdeadline.challenge.ForecastStatus;
 import cloud.cholewa.sweatdeadline.challenge.Pace;
 import cloud.cholewa.sweatdeadline.challenge.PaceStatus;
 import cloud.cholewa.sweatdeadline.challenge.Standing;
@@ -284,9 +286,13 @@ class ReportComposer {
     }
 
     private static Report.Today today(List<ChallengeView> current) {
-        List<Report.Card> behind = withStatus(current, PaceStatus.BEHIND).map(ReportComposer::card).toList();
-        List<Report.Row> onTrack = withStatus(current, PaceStatus.ON_TRACK).map(ReportComposer::row).toList();
-        return new Report.Today(behind, onTrack,
+        List<Report.Card> behind = withStatus(current, PaceStatus.BEHIND).filter(ReportComposer::notLost)
+            .map(ReportComposer::card).toList();
+        List<Report.Row> onTrack = withStatus(current, PaceStatus.ON_TRACK).filter(ReportComposer::notLost)
+            .map(ReportComposer::row).toList();
+        List<Report.Row> lost = Stream.concat(withStatus(current, PaceStatus.BEHIND), withStatus(current, PaceStatus.ON_TRACK))
+            .filter(ReportComposer::lost).map(ReportComposer::row).toList();
+        return new Report.Today(behind, onTrack, lost,
             (int) current.stream().filter(ReportComposer::upcoming).count(),
             (int) withStatus(current, PaceStatus.NOT_APPLICABLE).count());
     }
@@ -294,7 +300,20 @@ class ReportComposer {
     /** Running and not finished, ending today or tomorrow, or behind plan tomorrow without more progress. */
     private static boolean atRisk(ChallengeView view) {
         boolean open = startedWith(view, PaceStatus.BEHIND) || startedWith(view, PaceStatus.ON_TRACK);
-        return open && (view.pace().daysLeft() <= 2 || behindTomorrow(view));
+        return open && !lost(view) && (view.pace().daysLeft() <= 2 || behindTomorrow(view) || flagged(view));
+    }
+
+    /** A goal called unrealistic is not at risk: nothing is left to save, so it is no reason to hurry. */
+    private static boolean notLost(ChallengeView view) {
+        return !lost(view);
+    }
+
+    private static boolean lost(ChallengeView view) {
+        return view.forecast() != null && view.forecast().status() == ForecastStatus.UNREALISTIC;
+    }
+
+    private static boolean flagged(ChallengeView view) {
+        return view.forecast() != null && view.forecast().atRisk();
     }
 
     private static boolean behindTomorrow(ChallengeView view) {
@@ -305,7 +324,36 @@ class ReportComposer {
     private static Report.Risk risk(ChallengeView view) {
         return new Report.Risk(ChallengeTitles.icon(view), ChallengeTitles.title(view), percent(view.percent()),
             demand(view),
-            "Do celu: %s · %s".formatted(PolishFormat.amount(view.pace().remaining(), view.unit()), lastDay(view)));
+            "Do celu: %s · %s".formatted(PolishFormat.amount(view.pace().remaining(), view.unit()), lastDay(view)),
+            forecast(view));
+    }
+
+    /** The finish forecast in words; nothing when there is none or too few days to make one. */
+    private static Report.Forecast forecast(ChallengeView view) {
+        Forecast forecast = view.forecast();
+        if (forecast == null) {
+            return null;
+        }
+        return switch (forecast.status()) {
+            case ON_TIME -> note("Prognoza: cel %s, %s".formatted(PolishFormat.day(forecast.finishDate()), margin(forecast)),
+                forecast, false);
+            case LATE -> note("Zagrożone: przy obecnym tempie cel dopiero %s, %s po terminie"
+                .formatted(PolishFormat.day(forecast.finishDate()), PolishFormat.days(forecast.daysLate())), forecast, true);
+            case UNREALISTIC -> note("Nierealne: potrzeba %s dziennie, a tyle nie padało przez wystarczająco wiele dni"
+                .formatted(PolishFormat.amount(view.pace().requiredPerDay(), view.unit())), forecast, false);
+            case NO_PROGRESS -> note("Zagrożone: brak postępu w ostatnich dniach", forecast, true);
+            case TOO_FEW_DAYS -> null;
+        };
+    }
+
+    private static Report.Forecast note(String text, Forecast forecast, boolean warn) {
+        return new Report.Forecast(forecast.approximate() ? text + " (orientacyjnie)" : text, warn);
+    }
+
+    private static String margin(Forecast forecast) {
+        return forecast.daysLate() == 0
+            ? "w ostatnim dniu"
+            : "%s przed końcem".formatted(PolishFormat.days(-forecast.daysLate()));
     }
 
     /** What is left once today is over, spread over the days after today. */
@@ -353,7 +401,7 @@ class ReportComposer {
             percentOf(pace.expectedByToday(), view.goal()),
             "%s z %s".formatted(PolishFormat.amount(progress(view), view.unit()), PolishFormat.amount(view.goal(), view.unit())),
             PolishFormat.amount(pace.requiredPerDay(), view.unit()),
-            remaining);
+            remaining, forecast(view));
     }
 
     private static String deadline(ChallengeView view) {
@@ -364,7 +412,7 @@ class ReportComposer {
 
     private static Report.Row row(ChallengeView view) {
         return new Report.Row(ChallengeTitles.icon(view), ChallengeTitles.title(view), percent(view.percent()),
-            PolishFormat.amount(view.pace().requiredPerDay(), view.unit()));
+            PolishFormat.amount(view.pace().requiredPerDay(), view.unit()), forecast(view));
     }
 
     private static int percent(BigDecimal percent) {

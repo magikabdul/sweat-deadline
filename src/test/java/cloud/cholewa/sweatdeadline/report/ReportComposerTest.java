@@ -6,6 +6,8 @@ import static org.assertj.core.api.Assertions.tuple;
 import cloud.cholewa.sweatdeadline.challenge.ChallengeView;
 import cloud.cholewa.sweatdeadline.challenge.DayChanges;
 import cloud.cholewa.sweatdeadline.challenge.DeltaQuality;
+import cloud.cholewa.sweatdeadline.challenge.Forecast;
+import cloud.cholewa.sweatdeadline.challenge.ForecastStatus;
 import cloud.cholewa.sweatdeadline.challenge.Standing;
 import cloud.cholewa.sweatdeadline.challenge.SyncStatus;
 import java.math.BigDecimal;
@@ -139,6 +141,10 @@ class ReportComposerTest {
             new Standing(5, false, new BigDecimal("28408"), new BigDecimal("3412"), null)))).toList();
     }
 
+    private static List<ChallengeView> withForecasts(List<ChallengeView> views) {
+        return views.stream().map(ReportComposerTest::forecasted).toList();
+    }
+
     private static String spaced(String text) {
         return text.replace('\u00a0', ' ');
     }
@@ -182,7 +188,7 @@ class ReportComposerTest {
     /** Also leaves the sample the owner reviews in target/report-sample. */
     @Test
     void rendersBothBodies() throws Exception {
-        Report.Morning report = composer.morning(SampleData.TODAY, SampleData.yesterday(), withWeekly(),
+        Report.Morning report = composer.morning(SampleData.TODAY, SampleData.yesterday(), withForecasts(withWeekly()),
             SampleData.fresh(), List.of());
         ReportRenderer renderer = new ReportRenderer(SampleData.properties());
 
@@ -243,7 +249,7 @@ class ReportComposerTest {
     /** Also leaves the sample the owner reviews in target/report-sample. */
     @Test
     void rendersTheEveningBodies() throws Exception {
-        Report report = evening().evening(SampleData.TODAY, SampleData.today(), withWeekly(),
+        Report report = evening().evening(SampleData.TODAY, SampleData.today(), withForecasts(withWeekly()),
             SampleData.readAt(20, 59), List.of());
 
         ReportMessage message = new ReportRenderer(SampleData.properties()).render(report);
@@ -266,6 +272,82 @@ class ReportComposerTest {
         assertThat(message.subject()).endsWith("nic nie jest zagrożone");
         assertThat(message.text()).contains("Nic nie jest zagrożone");
         assertThat(message.html()).contains("Nic nie jest zagrożone");
+    }
+
+    @Test
+    void sayInTheMorningWhenTheGoalIsReachedAndWhatIsAtRisk() {
+        List<ChallengeView> current = SampleData.current().stream().map(ReportComposerTest::forecasted).toList();
+
+        Report.Morning report = composer.morning(SampleData.TODAY, SampleData.yesterday(), current, SampleData.fresh(),
+            List.of());
+
+        Report.Card run = report.today().behind().getFirst();
+        assertThat(run.forecast().warn()).isTrue();
+        assertThat(run.forecast().text())
+            .isEqualTo("Zagrożone: przy obecnym tempie cel dopiero 5 stycznia, 5 dni po terminie");
+        Report.Row steps = report.today().onTrack().getFirst();
+        assertThat(steps.forecast().warn()).isFalse();
+        assertThat(steps.forecast().text()).isEqualTo("Prognoza: cel 29 grudnia, 2 dni przed końcem");
+        assertThat(report.today().onTrack().getLast().forecast()).isNull();
+        ReportMessage message = new ReportRenderer(SampleData.properties()).render(report);
+        assertThat(message.text()).contains("Zagrożone: przy obecnym tempie cel dopiero 5 stycznia");
+        assertThat(message.html()).contains("Prognoza: cel 29 grudnia, 2 dni przed końcem");
+    }
+
+    @Test
+    void aForecastFlagPutsAChallengeOnTheEveningRiskList() {
+        List<ChallengeView> current = SampleData.current().stream().map(ReportComposerTest::lateSteps).toList();
+
+        Report.Evening report = evening().evening(SampleData.TODAY, SampleData.today(), current,
+            SampleData.readAt(20, 59), List.of());
+
+        assertThat(report.atRisk()).extracting(Report.Risk::name)
+            .containsExactly("Bieg na 50 mil", "Spalanie kalorii", "Aktywny miesiąc", "Miesiąc kroków");
+        assertThat(report.atRisk().getLast().forecast().text()).contains("po terminie");
+    }
+
+    /** The run is late, the steps are on time, the walk has too few days. */
+    private static ChallengeView lateSteps(ChallengeView view) {
+        return view.name().equals("Step Month")
+            ? SampleData.withForecast(view, new Forecast(ForecastStatus.LATE, true, SampleData.TODAY.plusDays(20), 7L,
+            new BigDecimal("900"), 7, false))
+            : view;
+    }
+
+    @Test
+    void anUnrealisticGoalIsNamedSoAndIsNotOnTheEveningRiskList() {
+        List<ChallengeView> current = SampleData.current().stream().map(ReportComposerTest::unrealisticRun).toList();
+
+        Report.Evening evening = evening().evening(SampleData.TODAY, SampleData.today(), current,
+            SampleData.readAt(20, 59), List.of());
+        Report.Morning morning = composer.morning(SampleData.TODAY, SampleData.yesterday(), current,
+            SampleData.fresh(), List.of());
+
+        assertThat(evening.atRisk()).extracting(Report.Risk::name).doesNotContain("Bieg na 50 mil");
+        Report.Forecast note = morning.today().lost().getFirst().forecast();
+        assertThat(note.warn()).isFalse();
+        assertThat(note.text()).startsWith("Nierealne: potrzeba");
+        assertThat(morning.today().behind()).extracting(Report.Card::name).doesNotContain("Bieg na 50 mil");
+        assertThat(morning.today().lost()).extracting(Report.Row::name).containsExactly("Bieg na 50 mil");
+    }
+
+    private static ChallengeView unrealisticRun(ChallengeView view) {
+        return view.name().equals("Run 50 Miles")
+            ? SampleData.withForecast(view, new Forecast(ForecastStatus.UNREALISTIC, false, null, null,
+            new BigDecimal("900"), 7, false))
+            : view;
+    }
+
+    private static ChallengeView forecasted(ChallengeView view) {
+        return switch (view.name()) {
+            case "Run 50 Miles" -> SampleData.withForecast(view, new Forecast(ForecastStatus.LATE, true,
+                SampleData.TODAY.plusDays(18), 5L, new BigDecimal("1000"), 7, false));
+            case "Walk 15 Hours" -> SampleData.withForecast(view, new Forecast(ForecastStatus.TOO_FEW_DAYS, false,
+                null, null, null, 1, false));
+            case "Step Month" -> SampleData.withForecast(view, new Forecast(ForecastStatus.ON_TIME, false,
+                SampleData.TODAY.plusDays(11), -2L, new BigDecimal("9000"), 7, false));
+            default -> view;
+        };
     }
 
     private static ReportComposer evening() {
