@@ -21,7 +21,8 @@ class GarminFailureTest {
 
     @Test
     void aStoredNameIsParsedBackAndForeignCodesAreNot() {
-        assertThat(Arrays.stream(GarminFailure.values()).map(GarminFailure::name).map(GarminFailure::parse))
+        assertThat(Arrays.stream(GarminFailure.values()).map(GarminFailure::name).map(GarminFailure::parse).toList())
+            .isNotEmpty()
             .allSatisfy(parsed -> assertThat(parsed).isPresent());
         assertThat(GarminFailure.parse("INTERNAL")).isEmpty();
         assertThat(GarminFailure.parse(null)).isEmpty();
