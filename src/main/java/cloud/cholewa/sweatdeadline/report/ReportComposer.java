@@ -70,9 +70,14 @@ class ReportComposer {
     private static String offerDetail(AvailableView view) {
         String goal = view.goal() == null ? "" : "Cel: %s · ".formatted(PolishFormat.amount(view.goal(), view.unit()));
         return goal + switch (view.phase()) {
-            case UPCOMING -> "od %s do %s".formatted(PolishFormat.day(view.startDate()), PolishFormat.day(view.endDate()));
+            case UPCOMING -> starts(view);
             default -> until(view);
         };
+    }
+
+    private static String starts(AvailableView view) {
+        String from = "od " + PolishFormat.day(view.startDate());
+        return view.endDate() == null ? from : "%s do %s".formatted(from, PolishFormat.day(view.endDate()));
     }
 
     private static String until(AvailableView view) {

@@ -123,6 +123,21 @@ class AvailableChallengeIT extends IntegrationTest {
     }
 
     @Test
+    void aSynchronisationThatReadTheRowBeforeItWasHiddenDoesNotBringItBack() {
+        synchronise();
+        long id = idOf(RUNNING);
+        AvailableChallenge stale = rows.findById(id).block();
+
+        service.hide(id).block();
+        rows.save(stale.toBuilder().lastSeenAt(CLOCK.instant()).build()).block();
+
+        assertThat(rows.findById(id).block().getHiddenAt()).isNotNull();
+        service.restore(id).block();
+        rows.save(rows.findById(id).block().toBuilder().hiddenAt(CLOCK.instant()).build()).block();
+        assertThat(rows.findById(id).block().getHiddenAt()).isNull();
+    }
+
+    @Test
     void aChallengeThatDisappearsFromGarminsListIsNoLongerShownButAHiddenOneStaysHidden() {
         synchronise();
         service.hide(idOf(UPCOMING)).block();

@@ -22,6 +22,7 @@ final class HtmlLayout extends ReportLayout {
     private static final String BLOCK = "<div style=\"";
     private static final String MUTED_BLOCK = BLOCK + "color:";
     private static final String END = "</div>";
+    private static final String DIV = "<div>";
     private static final String SPACED_CARD = BLOCK + CARD + "padding:12px;margin-bottom:8px;\">";
 
     private final StringBuilder out = new StringBuilder();
@@ -108,14 +109,14 @@ final class HtmlLayout extends ReportLayout {
     private void offerEntry(Report.Offer offer, String noteColor) {
         add(SPACED_CARD
             + BLOCK + "font-weight:600;\">" + offer.icon() + " " + escape(offer.name()) + END
-            + "<div>" + escape(offer.detail()) + END
+            + DIV + escape(offer.detail()) + END
             + BLOCK + "margin-top:4px;color:" + noteColor + ";\">" + escape(offer.note()) + END + END);
     }
 
     private void rankingEntry(Report.Ranking entry) {
         add(SPACED_CARD
             + BLOCK + "font-weight:600;\">" + entry.icon() + " " + escape(entry.name()) + END
-            + "<div>" + escape(entry.place()) + END
+            + DIV + escape(entry.place()) + END
             + MUTED_BLOCK + MUTED + ";\">" + escape(entry.gap()) + END + END);
     }
 
@@ -165,7 +166,7 @@ final class HtmlLayout extends ReportLayout {
         add(SPACED_CARD
             + titleRow(card.icon(), card.name(), "dziś " + card.requiredToday())
             + bar(card.percent())
-            + "<div>" + escape(card.progress()) + " · " + card.percent() + "% <span style=\"color:" + MUTED + ";\">(plan: "
+            + DIV + escape(card.progress()) + " · " + card.percent() + "% <span style=\"color:" + MUTED + ";\">(plan: "
             + card.expectedPercent() + "%)</span>" + END
             + MUTED_BLOCK + MUTED + ";\">" + escape(card.remaining()) + END
             + forecast(card.forecast()) + END);

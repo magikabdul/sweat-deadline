@@ -12,13 +12,11 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -351,7 +349,7 @@ public class SyncService {
     }
 
     private Mono<SyncRun> apply(Pass pass, Map<ChallengeSource, Boolean> firstImport, Map<String, Challenge> known) {
-        List<Challenge> vanished = vanished(pass.succeeded(), known.values());
+        List<Challenge> vanished = vanished(pass.succeeded(), known);
         return resolveVanished(vanished)
             .flatMap(resolution -> store(pass, new Known(known, firstImport, vanished), resolution));
     }
@@ -383,14 +381,14 @@ public class SyncService {
         return all.stream().collect(Collectors.toMap(SyncService::key, Function.identity()));
     }
 
-    private static List<Challenge> vanished(List<SourceRead> succeeded, Collection<Challenge> known) {
+    private static List<Challenge> vanished(List<SourceRead> succeeded, Map<String, Challenge> known) {
         Set<String> listed = new HashSet<>();
         Set<ChallengeSource> readSources = new HashSet<>();
         for (SourceRead read : succeeded) {
             readSources.add(read.source());
             read.items().forEach(item -> listed.add(key(read.source(), item.uuid())));
         }
-        return known.stream()
+        return known.values().stream()
             .filter(SyncService::active)
             .filter(c -> readSources.contains(c.getSource()))
             .filter(c -> !listed.contains(key(c)))
@@ -669,8 +667,12 @@ public class SyncService {
         return builder;
     }
 
+    private static boolean present(GarminException failure) {
+        return failure != null;
+    }
+
     private static GarminException firstFailure(List<SourceRead> reads, GarminException resolutionFailure) {
-        return reads.stream().map(SourceRead::failure).filter(Objects::nonNull).findFirst().orElse(resolutionFailure);
+        return reads.stream().map(SourceRead::failure).filter(SyncService::present).findFirst().orElse(resolutionFailure);
     }
 
     private Mono<SyncRun> finish(SyncRun.SyncRunBuilder builder, GarminException failure) {

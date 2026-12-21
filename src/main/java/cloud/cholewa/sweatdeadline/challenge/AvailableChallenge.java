@@ -8,6 +8,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import org.springframework.data.annotation.Id;
+import org.springframework.data.annotation.ReadOnlyProperty;
 import org.springframework.data.relational.core.mapping.Table;
 
 /**
@@ -36,6 +37,10 @@ public class AvailableChallenge {
     private boolean listed;
     private Instant firstSeenAt;
     private Instant lastSeenAt;
-    /** When the owner chose "not interested"; {@code null} while it is not hidden. */
+    /**
+     * When the owner chose "not interested"; {@code null} while it is not hidden. Read-only for {@code save}: only
+     * {@link AvailableChallengeRepository#setHiddenAt} writes it, so a synchronisation never overwrites a decision.
+     */
+    @ReadOnlyProperty
     private Instant hiddenAt;
 }

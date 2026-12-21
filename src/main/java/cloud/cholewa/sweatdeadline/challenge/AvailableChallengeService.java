@@ -69,14 +69,10 @@ public class AvailableChallengeService {
 
     private Mono<AvailableView> change(long id, Instant hiddenAt) {
         LocalDate today = LocalDate.now(clock);
-        return available.findById(id)
-            .map(row -> withHiddenAt(row, hiddenAt))
-            .flatMap(available::save)
+        return available.setHiddenAt(id, hiddenAt)
+            .filter(updated -> updated > 0)
+            .flatMap(updated -> available.findById(id))
             .map(row -> view(row, today));
-    }
-
-    private static AvailableChallenge withHiddenAt(AvailableChallenge row, Instant hiddenAt) {
-        return row.toBuilder().hiddenAt(hiddenAt).build();
     }
 
     private Mono<Set<String>> joinedKeys() {

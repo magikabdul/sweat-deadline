@@ -3,6 +3,9 @@ package cloud.cholewa.sweatdeadline.report;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
+import cloud.cholewa.sweatdeadline.challenge.AvailableView;
+import cloud.cholewa.sweatdeadline.challenge.ChallengePhase;
+import cloud.cholewa.sweatdeadline.challenge.ChallengeUnit;
 import cloud.cholewa.sweatdeadline.challenge.ChallengeView;
 import cloud.cholewa.sweatdeadline.challenge.DayChanges;
 import cloud.cholewa.sweatdeadline.challenge.SyncState;
@@ -51,6 +54,19 @@ class ReportComposerTest {
         ReportMessage message = new ReportRenderer(SampleData.properties()).render(report);
         assertThat(message.text()).contains("WYZWANIA, DO KTÓRYCH NIE DOŁĄCZYŁEŚ", "Już trwają", "Startują wkrótce");
         assertThat(message.html()).contains("Wyzwania, do których nie dołączyłeś", "Nie interesuje mnie");
+    }
+
+    @Test
+    void anUpcomingChallengeWithoutAnEndDateStillMakesAnOffer() {
+        AvailableView open = new AvailableView(3, "Step Month", "challenge_total_step_300k_2027_01", 4,
+            ChallengeUnit.STEPS, 5, null, LocalDate.of(2027, 1, 1), null, ChallengePhase.UPCOMING, 14L, null, null,
+            null, null, null, null);
+
+        Report.Morning report = composer.morning(SampleData.TODAY, SampleData.yesterday(), SampleData.current(),
+            SampleData.fresh(), List.of(), List.of(open));
+
+        assertThat(report.offers().upcoming()).singleElement()
+            .satisfies(offer -> assertThat(offer.detail()).isEqualTo("od 1 stycznia"));
     }
 
     @Test
