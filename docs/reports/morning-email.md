@@ -64,7 +64,9 @@ synchronisation started within the last 10 minutes and the watch has not uploade
 successful one, and waits at most 2 minutes. Whatever happens,
 the e-mail goes out. When Garmin was not read **on the day of the report**, the subject says
 "nieaktualne dane" and the e-mail starts with a warning naming the time of the last read
-(`stale: true` in the delivery). A needed Garmin login and a partial last run are warnings too.
+(`stale: true` in the delivery). A Garmin source that stopped working ([Garmin health](../domain/challenges.md#garmin-health):
+a needed login, a refusal or a changed answer, with the time of its last good read) is a warning too, worded as in
+the application's banner, and then the "partial last run" warning is left out as redundant.
 
 ## Content
 

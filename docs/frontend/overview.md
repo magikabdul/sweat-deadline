@@ -64,7 +64,12 @@ Routing is hash based (`#/`, `#/miesiac/2026-11`, `#/dzis`, `#/wczoraj`, `#/wyzw
 | History | `GET /api/challenges/{id}/history` | tiles, cumulative chart (SVG, no library), table of days with their data quality |
 | Garmin and synchronisation | `GET /api/sync`, `POST /api/sync` | the button (disabled while a run goes), the watch's data time and a pause of the refresh, connection, last and last successful run |
 
-A banner over every view warns when `loginNeeded` or `stale`.
+A banner over every view warns about every entry of `problems` (one banner each, [Garmin
+health](../domain/challenges.md#garmin-health)), and about `stale` when there is none. Red when the owner must act
+(`LOGIN`: log in again; `CHANGED`: Garmin's answer changed, the code needs a fix), yellow when Garmin only refuses
+for now (`REFUSED`). It names what does not work and the last good read, links to the synchronisation view (which
+repeats the problems) and disappears by itself once the source reads well; it cannot be dismissed (owner's decision:
+the point is a lasting signal). `npm run dev:mock` shows each situation with `MOCK_PROBLEM=login|refused|changed|many`.
 
 ## Honesty about data quality
 

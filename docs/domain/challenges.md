@@ -84,7 +84,8 @@ No snapshot is stored for a challenge that has not started yet (progress is 0 by
 when the run started) and `changed` (challenges whose progress or earned flag differs from the
 reading before; both since migration V5), `started_at`, `finished_at`, `status` (`RUNNING`, `OK`,
 `PARTIAL`, `FAILED`), `badge_status`, `virtual_status` and `ad_hoc_status` (`OK`, `FAILED`, `SKIPPED`;
-`ad_hoc_status` since migration V2),
+`ad_hoc_status` since migration V2), `badge_error_code`, `virtual_error_code` and `ad_hoc_error_code` (the
+`GarminFailure` of that list when it failed, null otherwise; since migration V8, see [Garmin health](#garmin-health)),
 `error_code` (a `GarminFailure` such as `LOGIN_REQUIRED`, `FORBIDDEN`, `RATE_LIMITED`,
 `UNAVAILABLE`, `BAD_RESPONSE`, `NO_TOKENS`, `NOT_CONFIGURED`, or `INTERNAL`, `INTERRUPTED`),
 `error` (short text, never a token or a payload), `challenges`, `snapshots`. A run left `RUNNING`
@@ -186,6 +187,41 @@ just the virtual list does not make the data fresh.
 
 A synchronisation runs on its own subscription: a caller that goes away (a client disconnecting
 during `POST /api/sync`) neither stops it half-way nor blocks later runs.
+
+### Garmin health
+
+The application reads an unofficial API that may change without notice, so a lasting failure has to be
+visible. `GarminHealth` computes it from `sync_run` (nothing else is stored) and `GET /api/sync` shows it as
+`problems`, the UI as a banner and the e-mails as warnings.
+
+- **When**: a source (`BADGE`, `VIRTUAL`, `AD_HOC`) has a problem when its **two latest attempts both failed**; a
+  `SKIPPED` read is no attempt. One failure in between is a blip and shows nothing. It disappears by itself with
+  the first good read of that source. A needed login is the exception: it shows at once, for the whole access
+  (source null), and replaces the per-source problems.
+- **Which kind**, from the stored failure of that source (the run's `error_code` for runs older than V8, and
+  `UNAVAILABLE` when neither is known); `GarminFailure.problem()`:
+
+  | Kind | Failures | The owner has to |
+  |------|----------|------------------|
+  | `LOGIN` | `NOT_CONFIGURED`, `NO_TOKENS`, `LOGIN_REQUIRED` | run tools/garmin-login again |
+  | `REFUSED` | `FORBIDDEN`, `RATE_LIMITED`, `UNAVAILABLE` | nothing, wait; the refresh keeps trying (and is [paused](#automatic-refresh)) |
+  | `CHANGED` | `BAD_RESPONSE`, `NOT_FOUND` | have the code fixed: Garmin's answer cannot be read |
+
+- **Since when**: `lastGoodRead`, the start of the latest run that read that source (null: never).
+- **What counts as a changed answer**: whatever raises `BAD_RESPONSE` while a list is read, such as a body that
+  is not a list, a missing profile id or an unreadable response. Not counted (open): the answer for ended
+  weeks (`challenge/previous`, the final ranking), which is only logged because the running week is still stored.
+- **Not counted**: the light watch check is not recorded in `sync_run`. When it fails (Garmin changed or
+  removed `mylastused`) the checks pause, but the full synchronisation still runs every `full-interval` without
+  it, so the data stays fresh; only the watch's upload time is unknown (no "watch silent" warning, the e-mails
+  wait for the watch only up to `watch-wait`). A run that ends as `INTERNAL` leaves the source statuses empty, so an
+  error of the application itself is never reported as Garmin's. A failure before any list is read (token refresh)
+  fails every list (`UNAVAILABLE`, or `BAD_RESPONSE` for an unreadable answer), it is not skipped. A body that cannot
+  be decoded is `BAD_RESPONSE` for all three sources.
+- **Spacing of the two attempts**: not guaranteed by the pause (held in memory, so a restart starts afresh). Manual
+  and start-up runs are at least `min-interval` (10 minutes) apart and automatic ones an hour unless the watch
+  uploaded, but the scheduled and e-mail runs are not limited, so two quick runs (even two manual ones 10 minutes
+  apart) can raise the warning. That is accepted: it clears itself with the next good read.
 
 ### Schedule
 

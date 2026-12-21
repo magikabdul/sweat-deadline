@@ -33,11 +33,40 @@ test('the sidebar shows the version and opens the four views', async () => {
 
 test('a banner warns when a new Garmin login is needed', async () => {
   stubApi((path) =>
-    path === '/api/sync' ? Response.json(syncState({ loginNeeded: true, garmin: { ...syncState().garmin, state: 'LOGIN_REQUIRED' } })) : undefined,
+    path === '/api/sync' ? Response.json(syncState({
+          loginNeeded: true,
+          garmin: { ...syncState().garmin, state: 'LOGIN_REQUIRED' },
+          problems: [{ source: null, problem: 'LOGIN', code: null, lastGoodRead: '2026-12-17T20:40:00Z' }],
+        })) : undefined,
   )
   render(<App />)
 
-  expect((await screen.findByRole('alert')).textContent).toContain('Wymagane ponowne logowanie do Garmina')
+  expect((await screen.findByRole('alert')).textContent).toContain('Garmin wymaga ponownego logowania')
+})
+
+test('a banner tells apart a refusal and a changed answer, and names the last good read', async () => {
+  stubApi((path) =>
+    path === '/api/sync'
+      ? Response.json(
+          syncState({
+            problems: [
+              { source: 'VIRTUAL', problem: 'REFUSED', code: 'FORBIDDEN', lastGoodRead: '2026-12-17T20:40:00Z' },
+              { source: 'AD_HOC', problem: 'CHANGED', code: 'BAD_RESPONSE', lastGoodRead: null },
+            ],
+          }),
+        )
+      : undefined,
+  )
+  render(<App />)
+
+  const alerts = await screen.findAllByRole('alert')
+  expect(alerts).toHaveLength(2)
+  expect(alerts[0].textContent).toContain('nie odpowiada na zapytania o wyzwania wirtualne')
+  expect(alerts[0].textContent).toContain('ostatni dobry odczyt')
+  expect(alerts[0].className).toContain('banner--warn')
+  expect(alerts[1].textContent).toContain('zmienił odpowiedź dla: tygodniowe wyzwanie krokowe')
+  expect(alerts[1].textContent).toContain('poprawka kodu')
+  expect(alerts[1].className).toContain('banner--bad')
 })
 
 test('a banner warns when the data is stale', async () => {

@@ -17,7 +17,8 @@ holds only what differs.
 
 The e-mail is about today, so the morning synchronisation is not enough: the data is stale
 ("nieaktualne dane" in the subject, a warning naming the time of the last read) when the last
-successful read started more than **one hour** before. Only what the watch has already sent to
+successful read started more than **one hour** before. The warnings about Garmin sources that stopped working
+([Garmin health](../domain/challenges.md#garmin-health)) are the same as in the morning e-mail. Only what the watch has already sent to
 Garmin counts; the e-mail says so.
 
 ## Content

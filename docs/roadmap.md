@@ -44,8 +44,15 @@ To be discussed in detail once the MVP works:
 - Forecast of the finish date at the current pace, "at risk" flag. _(done: 0.9.0, see
   [domain/challenges.md](domain/challenges.md#finish-forecast); the real challenges' forecasts are checked after the
   deployment)_
+- Warning when the Garmin access stops working: a banner and an e-mail warning that name the source and the last
+  good read, and tell a login, a refusal and a changed answer apart (owner's request, 21 December 2026).
+  _(done: 0.10.0, see [domain/challenges.md](domain/challenges.md#garmin-health); open: a changed answer for the
+  ended weeks is not detected)_
 - Suggested workout that counts towards several challenges at once.
-- Reminder about new challenges not joined yet (needs reading `badgeChallenge/available`).
+- Reminder about badge challenges not joined yet, read from `badgeChallenge/available` only (no virtual trails and
+  no weekly step challenge), repeated daily, in the morning e-mail only, with a "not interested" action that hides a
+  challenge for good (owner's decision, 21 December 2026; next after the Garmin warning).
+- Spike on Garmin's badges, the "hidden" challenges such as a sleep streak, which the owner wants to come back to.
 - Streaks and a monthly summary.
 - Discord alert when a challenge is at risk. The owner's `notification-service` accepts messages
   only over the smart-home RabbitMQ, so this needs broker credentials or a separate webhook.

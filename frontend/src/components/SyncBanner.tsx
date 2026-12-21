@@ -1,16 +1,21 @@
 import type { SyncState } from '../api/types.ts'
+import { problemText, problemTone } from '../format/problems.ts'
 import { links } from '../router.ts'
 
-/** A banner over every view when the data cannot be trusted to be fresh. */
+/** A banner over every view when the data cannot be trusted to be fresh: one per Garmin source that stopped working. */
 export function SyncBanner({ data }: Readonly<{ data: SyncState | null }>) {
   if (!data) {
     return null
   }
-  if (data.loginNeeded) {
+  if (data.problems.length > 0) {
     return (
-      <div className="banner banner--bad" role="alert">
-        Wymagane ponowne logowanie do Garmina — dane przestały się odświeżać. <a href={links.sync}>Szczegóły</a>
-      </div>
+      <>
+        {data.problems.map((problem) => (
+          <div key={problem.source ?? 'ALL'} className={`banner banner--${problemTone(problem)}`} role="alert">
+            {problemText(problem)} <a href={links.sync}>Szczegóły</a>
+          </div>
+        ))}
+      </>
     )
   }
   if (data.stale) {

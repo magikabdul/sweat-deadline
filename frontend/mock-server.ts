@@ -1,10 +1,22 @@
 import type { Plugin } from 'vite'
 import { warsawToday } from './src/format/time.ts'
+import type { SourceProblem } from './src/api/types.ts'
 import { challenges, dayChanges, history, syncRun, syncState } from './src/mock/fixtures.ts'
 
 const SYNC_ANSWERS = [202, 409, 429] as const
 const SYNC_DURATION_MS = 5_000
 const MINUTE_MS = 60_000
+
+const LAST_GOOD_READ = new Date(Date.now() - 30 * 60 * MINUTE_MS).toISOString()
+const MOCK_PROBLEMS: Record<string, SourceProblem[]> = {
+  login: [{ source: null, problem: 'LOGIN', code: null, lastGoodRead: LAST_GOOD_READ }],
+  refused: [{ source: 'VIRTUAL', problem: 'REFUSED', code: 'FORBIDDEN', lastGoodRead: LAST_GOOD_READ }],
+  changed: [{ source: 'BADGE', problem: 'CHANGED', code: 'BAD_RESPONSE', lastGoodRead: LAST_GOOD_READ }],
+  many: [
+    { source: 'VIRTUAL', problem: 'REFUSED', code: 'FORBIDDEN', lastGoodRead: LAST_GOOD_READ },
+    { source: 'AD_HOC', problem: 'CHANGED', code: 'BAD_RESPONSE', lastGoodRead: null },
+  ],
+}
 
 /** Dev-only API: `npm run dev:mock` serves synthetic data on /api, so the UI can be built without the backend. */
 export function mockApi(): Plugin {
@@ -23,6 +35,7 @@ export function mockApi(): Plugin {
       status: running ? ('RUNNING' as const) : ('OK' as const),
     }
     return syncState({
+      problems: MOCK_PROBLEMS[process.env.MOCK_PROBLEM ?? ''] ?? [],
       running,
       lastRun: run,
       lastSuccessfulRun: running ? syncRun : run,
