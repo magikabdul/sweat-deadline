@@ -101,7 +101,8 @@ level and the latest evening one as `evening` (each left out before its first on
               "badgeStatus": "OK", "virtualStatus": "OK", "adHocStatus": "OK", "errorCode": null, "error": null,
               "challenges": 8, "snapshots": 7, "changed": 2, "watchUploadedAt": "..."},
   "lastSuccessfulRun": {"...": "SyncRunView, the latest run that read the badge challenges"},
-  "stale": false
+  "stale": false,
+  "problems": []
 }
 ```
 
@@ -119,6 +120,11 @@ level and the latest evening one as `evening` (each left out before its first on
 - `lastSuccessfulRun`: the latest run that read the joined badge challenges (a run that read only
   the virtual list does not count).
 - `stale`: the badge challenges were not read within 18 hours.
+- `problems`: the Garmin sources that stopped working, empty while everything reads well
+  ([Garmin health](../domain/challenges.md#garmin-health)). Each entry:
+  `{"source": "VIRTUAL", "problem": "REFUSED", "code": "FORBIDDEN", "lastGoodRead": "..."}`; `source` is `BADGE`,
+  `VIRTUAL`, `AD_HOC`, or null for a login needed for the whole access (then `code` is null too); `problem` is
+  `LOGIN`, `REFUSED` or `CHANGED`; `lastGoodRead` is null when the source was never read.
 
 Actuator (port 8081): `/actuator/health`, `/actuator/health/liveness`,
 `/actuator/health/readiness`, `/actuator/info`, `/actuator/prometheus` (Micrometer Prometheus registry).

@@ -1,5 +1,8 @@
 package cloud.cholewa.sweatdeadline.garmin;
 
+import java.util.Arrays;
+import java.util.Optional;
+
 /**
  * Why Garmin could not be read. The values are stored in {@code sync_run.error_code} and shown by the API.
  */
@@ -33,5 +36,19 @@ public enum GarminFailure {
      */
     public boolean stopsSynchronisation() {
         return stopsSynchronisation;
+    }
+
+    /** What this failure means for the owner (the health warning). */
+    public GarminProblem problem() {
+        return switch (this) {
+            case NOT_CONFIGURED, NO_TOKENS, LOGIN_REQUIRED -> GarminProblem.LOGIN;
+            case FORBIDDEN, RATE_LIMITED, UNAVAILABLE -> GarminProblem.REFUSED;
+            case NOT_FOUND, BAD_RESPONSE -> GarminProblem.CHANGED;
+        };
+    }
+
+    /** The failure stored under {@code name}; empty for null and for codes that are not Garmin's (INTERNAL). */
+    public static Optional<GarminFailure> parse(String name) {
+        return Arrays.stream(values()).filter(failure -> failure.name().equals(name)).findFirst();
     }
 }

@@ -598,9 +598,9 @@ public class SyncService {
         SyncRun.SyncRunBuilder builder = run.toBuilder();
         for (SourceRead read : reads) {
             switch (read.source()) {
-                case BADGE -> builder.badgeStatus(read.status());
-                case VIRTUAL -> builder.virtualStatus(read.status());
-                case AD_HOC -> builder.adHocStatus(read.status());
+                case BADGE -> builder.badgeStatus(read.status()).badgeErrorCode(read.errorCode());
+                case VIRTUAL -> builder.virtualStatus(read.status()).virtualErrorCode(read.errorCode());
+                case AD_HOC -> builder.adHocStatus(read.status()).adHocErrorCode(read.errorCode());
             }
         }
         return builder;
@@ -651,6 +651,10 @@ public class SyncService {
 
         boolean succeeded() {
             return status == SourceStatus.OK;
+        }
+
+        String errorCode() {
+            return failure == null ? null : failure.getFailure().name();
         }
     }
 

@@ -142,6 +142,7 @@ export function syncState(overrides: Partial<SyncState> = {}): SyncState {
     lastRun: RUN_OK,
     lastSuccessfulRun: RUN_OK,
     stale: false,
+    problems: [],
     watchUploadedAt: '2026-12-18T05:14:00Z',
     backoffUntil: null,
     ...overrides,

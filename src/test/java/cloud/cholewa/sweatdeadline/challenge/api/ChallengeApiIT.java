@@ -133,6 +133,7 @@ class ChallengeApiIT extends IntegrationTest {
             .expectBody()
             .jsonPath("$.garmin.state").isEqualTo("READY")
             .jsonPath("$.loginNeeded").isEqualTo(false)
+            .jsonPath("$.problems.length()").isEqualTo(0)
             .jsonPath("$.running").isEqualTo(false)
             .jsonPath("$.stale").isEqualTo(false)
             .jsonPath("$.lastRun.status").isEqualTo("OK")

@@ -128,6 +128,13 @@ export type DayChanges = {
 
 export type ChallengeHistory = { challenge: ChallengeView; days: DayProgress[] }
 
+export type SourceProblem = {
+  source: 'BADGE' | 'VIRTUAL' | 'AD_HOC' | null
+  problem: 'LOGIN' | 'REFUSED' | 'CHANGED'
+  code: string | null
+  lastGoodRead: string | null
+}
+
 export type SyncState = {
   garmin: {
     state: 'READY' | 'NOT_CONFIGURED' | 'NO_TOKENS' | 'LOGIN_REQUIRED'
@@ -141,6 +148,7 @@ export type SyncState = {
   lastRun: SyncRunView | null
   lastSuccessfulRun: SyncRunView | null
   stale: boolean
+  problems: SourceProblem[]
   watchUploadedAt: string | null
   backoffUntil: string | null
 }

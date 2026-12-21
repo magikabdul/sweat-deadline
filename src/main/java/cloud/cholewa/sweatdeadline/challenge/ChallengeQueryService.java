@@ -19,6 +19,7 @@ import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Mono;
+import reactor.util.function.Tuple4;
 
 /**
  * Read side for the UI and the e-mail report: current challenges, one day's changes, one challenge's history and
@@ -48,6 +49,7 @@ public class ChallengeQueryService {
     private final GarminTokenService tokens;
     private final SyncProperties properties;
     private final GarminBackoff backoff;
+    private final GarminHealth health;
     private final Clock clock;
 
     public LocalDate today() {
@@ -120,15 +122,23 @@ public class ChallengeQueryService {
         Mono<Instant> uploaded = runs.findFirstByWatchUploadedAtNotNullOrderByStartedAtDesc()
             .map(SyncRun::getWatchUploadedAt);
         return Mono.zip(tokens.connection(), optional(last), optional(lastSuccessful), optional(uploaded))
-            .map(t -> syncState(t.getT1(), t.getT2(), t.getT3(), t.getT4()));
+            .flatMap(this::withProblems);
     }
 
-    private SyncState syncState(GarminConnection connection, Optional<SyncRunView> last,
-                                Optional<SyncRunView> lastSuccessful, Optional<Instant> uploaded) {
-        SyncRunView success = lastSuccessful.orElse(null);
+    private Mono<SyncState> withProblems(Tuple4<GarminConnection, Optional<SyncRunView>, Optional<SyncRunView>,
+        Optional<Instant>> read) {
+        GarminConnection connection = read.getT1();
+        Instant lastRead = read.getT3().map(SyncRunView::startedAt).orElse(null);
+        return health.problems(connection.loginNeeded(), lastRead)
+            .map(problems -> syncState(read, problems));
+    }
+
+    private SyncState syncState(Tuple4<GarminConnection, Optional<SyncRunView>, Optional<SyncRunView>,
+        Optional<Instant>> read, List<SourceProblem> problems) {
+        SyncRunView success = read.getT3().orElse(null);
         boolean stale = success == null || isStale(success.startedAt());
-        return new SyncState(connection, connection.loginNeeded(), sync.isRunning(), last.orElse(null), success, stale,
-            uploaded.orElse(null), backoff.until().orElse(null));
+        return new SyncState(read.getT1(), read.getT1().loginNeeded(), sync.isRunning(), read.getT2().orElse(null),
+            success, stale, problems, read.getT4().orElse(null), backoff.until().orElse(null));
     }
 
     /**

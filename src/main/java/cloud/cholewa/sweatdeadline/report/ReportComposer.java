@@ -166,9 +166,7 @@ class ReportComposer {
 
     private List<String> warnings(ReportKind kind, boolean stale, String when, SyncState sync) {
         List<String> warnings = new ArrayList<>();
-        if (sync.loginNeeded()) {
-            warnings.add("Garmin wymaga ponownego logowania (tools/garmin-login). Do tego czasu dane się nie odświeżą.");
-        }
+        warnings.addAll(HealthWarnings.of(sync.problems(), at -> PolishFormat.dateTime(at, clock.getZone())));
         if (stale) {
             warnings.add(staleWarning(when, sync));
         }
@@ -176,7 +174,7 @@ class ReportComposer {
             warnings.add("Zegarek nie wysłał nowych danych od %s – liczby mogą być niepełne."
                 .formatted(PolishFormat.dateTime(sync.watchUploadedAt(), clock.getZone())));
         }
-        if (!stale && sync.lastRun() != null && sync.lastRun().status() != SyncStatus.OK) {
+        if (!stale && sync.problems().isEmpty() && sync.lastRun() != null && sync.lastRun().status() != SyncStatus.OK) {
             warnings.add("Ostatnia synchronizacja była niepełna – część wyzwań może mieć starsze dane.");
         }
         return warnings;
