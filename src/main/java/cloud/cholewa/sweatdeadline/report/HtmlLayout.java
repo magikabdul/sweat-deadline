@@ -97,7 +97,17 @@ final class HtmlLayout extends ReportLayout {
         add(SPACED_CARD
             + titleRow(risk.icon(), risk.name(), risk.demand())
             + bar(risk.percent())
-            + MUTED_BLOCK + MUTED + ";\">" + risk.percent() + "% · " + escape(risk.detail()) + END + END);
+            + MUTED_BLOCK + MUTED + ";\">" + risk.percent() + "% · " + escape(risk.detail()) + END
+            + forecast(risk.forecast()) + END);
+    }
+
+    private static String forecast(Report.Forecast forecast) {
+        if (forecast == null) {
+            return "";
+        }
+        String color = forecast.warn() ? WARN : MUTED;
+        String weight = forecast.warn() ? "font-weight:600;" : "";
+        return BLOCK + "margin-top:4px;color:" + color + ";" + weight + "\">" + escape(forecast.text()) + END;
     }
 
     private static String titleRow(String icon, String name, String demand) {
@@ -120,7 +130,8 @@ final class HtmlLayout extends ReportLayout {
             add(BLOCK + CARD + "padding:12px;\">Nic do nadrobienia 💪" + END);
         }
         today.behind().forEach(this::card);
-        onTrack(today.onTrack());
+        rows(today.onTrack(), GOOD, "Zgodnie z planem – dziś potrzeba");
+        rows(today.lost(), MUTED, "Nierealne, nie do nadrobienia – dziś potrzeba");
         muted("Bez tempa: %d · jeszcze nie ruszyły: %d".formatted(today.withoutPace(), today.upcoming()));
     }
 
@@ -130,7 +141,8 @@ final class HtmlLayout extends ReportLayout {
             + bar(card.percent())
             + "<div>" + escape(card.progress()) + " · " + card.percent() + "% <span style=\"color:" + MUTED + ";\">(plan: "
             + card.expectedPercent() + "%)</span>" + END
-            + MUTED_BLOCK + MUTED + ";\">" + escape(card.remaining()) + END + END);
+            + MUTED_BLOCK + MUTED + ";\">" + escape(card.remaining()) + END
+            + forecast(card.forecast()) + END);
     }
 
     private static String bar(int percent) {
@@ -141,20 +153,20 @@ final class HtmlLayout extends ReportLayout {
         return TABLE + " style=\"margin:8px 0;\"><tr>" + filled + empty + "</tr></table>";
     }
 
-    private void onTrack(List<Report.Row> rows) {
+    private void rows(List<Report.Row> rows, String color, String title) {
         if (rows.isEmpty()) {
             return;
         }
         add(BLOCK + CARD + "padding:4px 12px;margin-top:8px;\">" + TABLE + ">"
-            + "<tr><td colspan=\"2\" style=\"padding:6px 0;color:" + GOOD
-            + ";font-weight:600;\">Zgodnie z planem – dziś potrzeba</td></tr>");
+            + "<tr><td colspan=\"2\" style=\"padding:6px 0;color:" + color
+            + ";font-weight:600;\">" + title + "</td></tr>");
         rows.forEach(this::onTrackRow);
         add("</table>" + END);
     }
 
     private void onTrackRow(Report.Row row) {
         tableRow(row.icon() + " " + escape(row.name()) + " <span style=\"color:" + MUTED + ";\">" + row.percent()
-            + "%</span>", escape(row.requiredToday()));
+            + "%</span>" + forecast(row.forecast()), escape(row.requiredToday()));
     }
 
     private void changes(String title, Report.Changes day) {

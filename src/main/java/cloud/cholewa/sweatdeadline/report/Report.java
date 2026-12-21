@@ -35,7 +35,8 @@ public sealed interface Report {
     /**
      * What was done today and what is at risk tomorrow.
      *
-     * @param atRisk challenges ending today or tomorrow, or behind plan tomorrow if nothing more is done
+     * @param atRisk challenges ending today or tomorrow, behind plan tomorrow if nothing more is done, or flagged by
+     *               the finish forecast
      */
     record Evening(LocalDate date, boolean stale, List<String> warnings, String watch, Changes today, List<Risk> atRisk,
                    List<Ranking> ranking) implements Report {
@@ -72,10 +73,11 @@ public sealed interface Report {
     /**
      * @param behind      challenges to catch up, most at risk first
      * @param onTrack     the others that are running with a pace
+     * @param lost        challenges whose goal is practically out of reach (forecast "unrealistic"): nothing to catch up
      * @param upcoming    number of challenges not started yet
      * @param withoutPace number of running challenges that have no measurable pace
      */
-    record Today(List<Card> behind, List<Row> onTrack, int upcoming, int withoutPace) {
+    record Today(List<Card> behind, List<Row> onTrack, List<Row> lost, int upcoming, int withoutPace) {
     }
 
     /** One challenge's change that day; {@code note} qualifies a figure that is not exactly that day's. */
@@ -92,12 +94,20 @@ public sealed interface Report {
         int expectedPercent,
         String progress,
         String requiredToday,
-        String remaining
+        String remaining,
+        Forecast forecast
     ) {
     }
 
     /** A challenge in the short list. */
-    record Row(String icon, String name, int percent, String requiredToday) {
+    record Row(String icon, String name, int percent, String requiredToday, Forecast forecast) {
+    }
+
+    /**
+     * The finish forecast in words; {@code warn} marks a challenge flagged as at risk. Absent ({@code null}) when the
+     * challenge has no forecast or too few days to make one.
+     */
+    record Forecast(String text, boolean warn) {
     }
 
     /** The weekly step challenge: {@code place} is the owner's place and steps, {@code gap} the way to the podium. */
@@ -107,6 +117,6 @@ public sealed interface Report {
     /**
      * A challenge at risk. {@code demand} is what it asks for next, {@code detail} what is left and until when.
      */
-    record Risk(String icon, String name, int percent, String demand, String detail) {
+    record Risk(String icon, String name, int percent, String demand, String detail, Forecast forecast) {
     }
 }

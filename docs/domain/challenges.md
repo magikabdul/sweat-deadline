@@ -309,12 +309,49 @@ For a `CUMULATIVE` challenge with a goal and dates, on day T with the latest pro
 - `plannedPerDay` = goal / all days of the challenge; `expectedByToday` = plannedPerDay x days
   before T;
 - `paceRatio` = requiredPerDay / plannedPerDay: above 1 means catching up; current challenges are
-  sorted by it (most at risk first);
+  sorted by it (most at risk first); the [finish forecast](#finish-forecast) comes on top of this;
 - the weekly step challenge has no pace; its status follows the owner's place
   ([Weekly step challenge](#weekly-step-challenge));
 - status: `DONE` (earned or goal reached), `ON_TRACK` (P >= expectedByToday), `BEHIND`, `MISSED`
   (ended without the goal), `UPCOMING`, `NOT_APPLICABLE` (one-time challenges, virtual challenges
   without dates).
+
+## Finish forecast
+
+Version 0.9.0 (owner's decisions of 21 December 2026). For a running challenge the application says when the
+goal is reached if the recent pace holds, and flags the challenge as **at risk** when that is after the end. It
+uses only the daily history already stored (`ForecastCalculator`, the `forecast` field of `ChallengeView`);
+it adds no Garmin request. The flag sits **beside** the pace status: `BEHIND` means behind an even pace today,
+the flag means the goal will not be reached in time at the recent pace; neither replaces the other.
+
+**Which challenges.** Only `CUMULATIVE` challenges of the `BADGE` source with a goal and both dates whose pace
+status is `ON_TRACK` or `BEHIND` (so running and not finished). Left out (`forecast` is null): the weekly step
+challenge (a ranking), virtual challenges without an end date, one-time challenges, finished, upcoming and ended
+challenges, and the units `DAYS`, `COUNT` and `NONE`, where a linear pace says nothing. `ACTIVITIES` and
+`LIKES` count in jumps: they are forecast but marked `approximate` ("orientacyjnie").
+
+**Recent pace.** The mean per day over the last **7 days before today** (today is still open). A whole day
+(`COMPLETE`, `FROM_START`) counts as one day; a closed delta that spans earlier days (`SPANS_DAYS`) counts as the
+days it spans, cut to the window together with the same share of its amount, so `dataDays` is at most 7; days with no data, not closed, partial and baseline days do not count. A day without progress
+that has data counts as zero.
+
+**Status** (`forecast.status`; `atRisk` is true for `LATE` and `NO_PROGRESS`, the ones that can still be saved):
+
+| Status | When |
+|--------|------|
+| `TOO_FEW_DAYS` | fewer than **3** measured days in the window: no date, no flag |
+| `UNREALISTIC` | the pace still needed (`requiredPerDay`) is more than the owner has shown they can repeat: on the *k* best whole days of the challenge so far the owner made less in total than *k* days at that pace, where *k* is the days left, at most 7, at most the whole days known (a total, not the *k*-th best day, so rest days do not count against a challenge done on a non-daily rhythm). Such a goal is practically lost (owner's rule: no 18 km a day or 15 000 steps for two weeks in winter). It is named "nierealne" and is **not** flagged at risk and not on the evening list: only what can still be saved is a reason to hurry |
+| `NO_PROGRESS` | the recent pace is 0: no date |
+| `LATE` | finish date after the end date |
+| `ON_TIME` | finish date on or before the end date |
+
+Finish date: day 1 is today, and the remaining amount counted is the one **at the start of today** (the remaining now plus today's progress so far), so `today + (ceil(remaining at the start of today / recent pace) - 1)`; a goal that needs exactly today and tomorrow ends tomorrow; `daysLate` is its distance to the end
+date (positive after it, zero or negative in time). The unrealistic check comes first, so a goal nobody can
+reach is called that and not merely late (21 December 2026, after the first preview). The numbers (7, 3, 7) are constants in `ForecastCalculator`.
+
+**Known cost:** the forecast needs the whole snapshot history of every listed challenge, so each
+`/api/challenges` call (the page polls it every minute) loads all of it. At today's size (about two rows per
+challenge and day) this is cheap; virtual challenges run for months, so it is to be watched.
 
 ## Not stored for the MVP
 

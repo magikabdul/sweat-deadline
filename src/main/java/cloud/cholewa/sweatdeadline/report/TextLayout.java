@@ -61,6 +61,13 @@ final class TextLayout extends ReportLayout {
     private void risk(Report.Risk risk) {
         line("- %s: %s (%d%%)".formatted(risk.name(), risk.demand(), risk.percent()));
         line("  " + risk.detail());
+        forecast(risk.forecast());
+    }
+
+    private void forecast(Report.Forecast forecast) {
+        if (forecast != null) {
+            line("  " + forecast.text());
+        }
     }
 
     private void warning(String warning) {
@@ -76,6 +83,10 @@ final class TextLayout extends ReportLayout {
             line("").line("Zgodnie z planem (dziś potrzeba):");
         }
         today.onTrack().forEach(this::row);
+        if (!today.lost().isEmpty()) {
+            line("").line("Nierealne, nie do nadrobienia (dziś potrzeba):");
+        }
+        today.lost().forEach(this::row);
         line("").line("Bez tempa: %d · jeszcze nie ruszyły: %d".formatted(today.withoutPace(), today.upcoming()));
     }
 
@@ -83,10 +94,12 @@ final class TextLayout extends ReportLayout {
         line("- %s: dziś %s".formatted(card.name(), card.requiredToday()));
         line("  %s (%d%%, plan %d%%). %s".formatted(card.progress(), card.percent(), card.expectedPercent(),
             card.remaining()));
+        forecast(card.forecast());
     }
 
     private void row(Report.Row row) {
         line("- %s: %s (%d%%)".formatted(row.name(), row.requiredToday(), row.percent()));
+        forecast(row.forecast());
     }
 
     private void changes(String title, Report.Changes day) {

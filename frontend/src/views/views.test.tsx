@@ -44,7 +44,7 @@ test('challenges are listed with readable units and a pace chip', async () => {
 
   const running = screen.getByRole('link', { name: 'Bieganie – etap 4' }).closest('li')!
   expect(within(running).getByText(/52,7 km z 300 km/)).toBeDefined()
-  expect(within(running).getByText(/dziennie/)).toBeDefined()
+  expect(within(running).getByText(/Zostało .* dziennie/)).toBeDefined()
 
   const oneTime = screen.getByRole('link', { name: 'Spacer weekendowy' }).closest('li')!
   expect(within(oneTime).getByText(/jednorazowe/)).toBeDefined()
@@ -248,6 +248,7 @@ function syncChallenge() {
     unitId: 5,
     progress: null,
     pace: { status: 'UPCOMING' },
+    forecast: null,
   }
 }
 
@@ -431,7 +432,7 @@ test('the challenges show a tile with the last synchronisation and the watch upl
   const tile = (await screen.findByRole('link', { name: 'Ostatnia synchronizacja' })).closest('li')!
   expect(tile.textContent).toContain('18 gru, 06:40')
   expect(tile.textContent).toContain('dane z zegarka z 18 gru, 06:14')
-  expect(tile.parentElement!.children).toHaveLength(5)
+  expect(tile.parentElement!.children).toHaveLength(6)
 })
 
 test('the tile is honest before the first synchronisation', async () => {
@@ -453,4 +454,31 @@ test('the button is disabled while a synchronisation runs', async () => {
 
   const button = await screen.findByRole('button', { name: 'Synchronizacja trwa…' })
   expect((button as HTMLButtonElement).disabled).toBe(true)
+})
+
+test('cards say when the goal is reached, flag the challenges at risk and call lost goals unrealistic', async () => {
+  stubApi()
+  render(<ChallengesView month="2026-12" />)
+
+  const steps = (await screen.findByRole('link', { name: 'Miesiąc kroków' })).closest('li')!
+  expect(within(steps).getByText(/Nierealne: potrzeba .* dziennie, a tyle nie padało/)).toBeDefined()
+
+  const running = screen.getByRole('link', { name: 'Bieganie – etap 4' }).closest('li')!
+  expect(within(running).getByText(/Nierealne: potrzeba .* dziennie, a tyle nie padało/)).toBeDefined()
+
+  expect(within(running).getByText('Nierealne', { selector: '.chip' })).toBeDefined()
+  expect(within(running).queryByText('Do nadrobienia')).toBeNull()
+  expect(within(screen.getByRole('region', { name: 'Nierealne' })).getByRole('link', { name: 'Bieganie – etap 4' })).toBeDefined()
+
+  const walk = screen.getByRole('link', { name: 'Czas na spacer' }).closest('li')!
+  expect(within(walk).getByText(/Zagrożone: przy obecnym tempie cel dopiero .*, 4 dni po terminie/)).toBeDefined()
+
+  const calories = screen.getByRole('link', { name: 'Spalanie kalorii' }).closest('li')!
+  expect(within(calories).getByText(/Prognoza: cel .*, 3 dni przed końcem/)).toBeDefined()
+
+  const active = screen.getByRole('link', { name: 'Aktywny miesiąc' }).closest('li')!
+  expect(within(active).getByText(/w ostatnim dniu \(orientacyjnie\)/)).toBeDefined()
+
+  const mile = screen.getByRole('link', { name: 'Bieg na 50 mil' }).closest('li')!
+  expect(within(mile).getByText('Za mało danych na prognozę')).toBeDefined()
 })

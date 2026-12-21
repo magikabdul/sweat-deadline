@@ -24,6 +24,20 @@ export type DeltaQuality =
   | 'BASELINE'
   | 'NO_DATA'
 
+export type ForecastStatus = 'ON_TIME' | 'LATE' | 'UNREALISTIC' | 'NO_PROGRESS' | 'TOO_FEW_DAYS'
+
+/** When the goal is reached at the recent pace; `daysLate` is positive after the end date, zero or negative in time. */
+export type Forecast = {
+  status: ForecastStatus
+  atRisk: boolean
+  finishDate: string | null
+  daysLate: number | null
+  recentPerDay: number | null
+  dataDays: number
+  /** The unit counts in jumps (activities, likes), so the date is only a rough guide. */
+  approximate: boolean
+}
+
 export type Pace = {
   status: PaceStatus
   daysLeft: number | null
@@ -67,6 +81,8 @@ export type ChallengeView = {
   finalSource: 'COMPLETED' | 'DETAIL' | 'LAST_SNAPSHOT' | null
   pace: Pace
   standing: Standing | null
+  /** Null when the challenge is not forecast: finished, not running, no goal or dates, weekly ranking. */
+  forecast: Forecast | null
 }
 
 export type DayProgress = {

@@ -33,20 +33,34 @@ type Spec = {
   key?: string
   category?: number
   standing?: ChallengeView['standing']
+  forecast?: (today: string) => ChallengeView['forecast']
+}
+
+function forecast(status: NonNullable<ChallengeView['forecast']>['status'], endOffset: number | null, perDay: number | null, approximate = false) {
+  return (today: string): ChallengeView['forecast'] => ({
+    status,
+    atRisk: status === 'LATE' || status === 'NO_PROGRESS',
+    // the mock challenges end 13 days from today; endOffset is the finish relative to that end
+    finishDate: endOffset === null ? null : addDays(today, 13 + endOffset),
+    daysLate: endOffset,
+    recentPerDay: perDay,
+    dataDays: status === 'TOO_FEW_DAYS' ? 1 : 7,
+    approximate,
+  })
 }
 
 const SPECS: Spec[] = [
-  { id: 1, name: 'Running - Stage 4', key: 'challenge_total_run_300km_2026_10', category: 1, unit: 'DISTANCE_M', unitId: 1, goal: 300_000, progress: 52_683.66, status: 'BEHIND', length: 31 },
-  { id: 2, name: 'Step Month', key: 'challenge_total_step_300k_2026_12', category: 4, unit: 'STEPS', unitId: 5, goal: 300_000, progress: 81_697, status: 'BEHIND', length: 31 },
-  { id: 3, name: 'Time to Walk', key: 'challenge_total_walk_15_hours_2026_12', category: 5, unit: 'SECONDS', unitId: 7, goal: 54_000, progress: 9_167.75, status: 'BEHIND', length: 31 },
-  { id: 4, name: 'Calorie Burn', key: 'challenge_total_8000_calories_2026_12', category: 15, unit: 'ACTIVE_CALORIES', unitId: 9, goal: 8_000, progress: 5_419, status: 'ON_TRACK', length: 31 },
+  { id: 1, name: 'Running - Stage 4', key: 'challenge_total_run_300km_2026_10', category: 1, unit: 'DISTANCE_M', unitId: 1, goal: 300_000, progress: 52_683.66, status: 'BEHIND', length: 31, forecast: forecast('UNREALISTIC', null, 900) },
+  { id: 2, name: 'Step Month', key: 'challenge_total_step_300k_2026_12', category: 4, unit: 'STEPS', unitId: 5, goal: 300_000, progress: 81_697, status: 'BEHIND', length: 31, forecast: forecast('UNREALISTIC', null, 3_100) },
+  { id: 3, name: 'Time to Walk', key: 'challenge_total_walk_15_hours_2026_12', category: 5, unit: 'SECONDS', unitId: 7, goal: 54_000, progress: 9_167.75, status: 'BEHIND', length: 31, forecast: forecast('LATE', 4, 2_400) },
+  { id: 4, name: 'Calorie Burn', key: 'challenge_total_8000_calories_2026_12', category: 15, unit: 'ACTIVE_CALORIES', unitId: 9, goal: 8_000, progress: 5_419, status: 'ON_TRACK', length: 31, forecast: forecast('ON_TIME', -3, 420) },
   { id: 5, name: 'Intense Month', key: 'challenge_weekly_intensity_2026_12', category: 15, unit: 'COUNT', unitId: 10, goal: 2, progress: 2, status: 'DONE', length: 31, earned: true },
-  { id: 6, name: 'Active Month', key: 'challenge_total_activity_20_2026_12', category: 9, unit: 'ACTIVITIES', unitId: 3, goal: 20, progress: 18, status: 'ON_TRACK', length: 31 },
+  { id: 6, name: 'Active Month', key: 'challenge_total_activity_20_2026_12', category: 9, unit: 'ACTIVITIES', unitId: 3, goal: 20, progress: 18, status: 'ON_TRACK', length: 31, forecast: forecast('ON_TIME', 0, 1, true) },
   { id: 7, name: 'Balanced HRV', key: 'challenge_hrv_balanced_2026_12', category: 15, unit: 'DAYS', unitId: 4, goal: 14, progress: 14, status: 'DONE', length: 31, earned: true },
   { id: 8, name: 'Weekly 40K steps', key: 'adhoc_steps_40k', category: 4, unit: 'STEPS', unitId: 5, goal: null, progress: 24_996, status: 'BEHIND', length: 7, source: 'AD_HOC', standing: { rank: 5, onPodium: false, rivalSteps: 28_408, gap: 3_412, finalAt: null } },
   { id: 9, name: 'Weekend Walking', key: 'challenge_walk_3mi_2026_12', category: 5, unit: 'NONE', unitId: 0, goal: null, progress: 0, status: 'NOT_APPLICABLE', length: 31, kind: 'ONE_TIME' },
   { id: 10, name: 'Appalachian Trail', key: 'virtual_hike_appalachian_trail', category: 12, unit: 'DISTANCE_M', unitId: 1, goal: 3_500_000, progress: 1_798_822, status: 'NOT_APPLICABLE', source: 'VIRTUAL' },
-  { id: 11, name: 'Mile Challenge', key: 'challenge_total_run_50miles_2026_12', category: 1, unit: 'UNKNOWN', unitId: 6, goal: 10, progress: 3, status: 'ON_TRACK', length: 31 },
+  { id: 11, name: 'Mile Challenge', key: 'challenge_total_run_50miles_2026_12', category: 1, unit: 'UNKNOWN', unitId: 6, goal: 10, progress: 3, status: 'ON_TRACK', length: 31, forecast: forecast('TOO_FEW_DAYS', null, null) },
 ]
 
 function challenge(spec: Spec, today: string): ChallengeView {
@@ -89,6 +103,7 @@ function challenge(spec: Spec, today: string): ChallengeView {
       paceRatio: planned && required !== null ? required / planned : null,
     },
     standing: spec.standing ?? null,
+    forecast: spec.forecast?.(today) ?? null,
   }
 }
 

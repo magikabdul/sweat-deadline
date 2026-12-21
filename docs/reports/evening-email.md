@@ -33,9 +33,11 @@ Steps Podium is earned.
    ("Zaliczone"), earlier ones are not mentioned. Then newly joined challenges.
    Nothing is called missed: the day is not over.
 3. **Step ranking**, as in the [morning e-mail](morning-email.md#content).
-4. **At risk tomorrow**: running, unfinished challenges with a pace that end today or tomorrow, or
+4. **At risk tomorrow**: running, unfinished challenges with a pace that end today or tomorrow,
    that will be behind plan tomorrow if nothing more is done (progress below the planned amount by
-   the start of tomorrow). Each with what it asks for from tomorrow (the last day: today), what is
+   the start of tomorrow), **or that the [finish forecast](../domain/challenges.md#finish-forecast) flags**
+   (late or no progress; a goal called unrealistic is never on the list, whatever else would put it there; owner's decision of 21 December 2026). Each shows its
+   forecast line too. Each with what it asks for from tomorrow (the last day: today), what is
    left and until when.
 
 The subject says how many are at risk.
