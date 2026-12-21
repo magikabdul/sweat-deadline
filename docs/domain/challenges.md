@@ -28,8 +28,8 @@ challenges are missing ([garmin/integration.md](../garmin/integration.md#exclusi
 
 Ad-hoc challenges of `adhocchallenge-service` (created by hand by the owner or friends, a ranking without a
 goal) are out of scope by the owner's decision and are not read; the one exception is the weekly step
-challenge below. Available (not joined) challenges are not read
-either in step 3.
+challenge below. Badge challenges the owner has not joined are read since 0.11.0, only to remind about them
+([Available challenges](#available-challenges)); they are no challenges of the owner and are not tracked.
 
 The join date is not exposed (`joinDateLocal` is always `null`): "joined" is detected as a
 challenge that appears in a joined list and was absent before.
@@ -84,8 +84,10 @@ No snapshot is stored for a challenge that has not started yet (progress is 0 by
 when the run started) and `changed` (challenges whose progress or earned flag differs from the
 reading before; both since migration V5), `started_at`, `finished_at`, `status` (`RUNNING`, `OK`,
 `PARTIAL`, `FAILED`), `badge_status`, `virtual_status` and `ad_hoc_status` (`OK`, `FAILED`, `SKIPPED`;
-`ad_hoc_status` since migration V2), `badge_error_code`, `virtual_error_code` and `ad_hoc_error_code` (the
-`GarminFailure` of that list when it failed, null otherwise; since migration V8, see [Garmin health](#garmin-health)),
+`ad_hoc_status` since migration V2), `available_status` (the list of challenges not joined, migration V9: null
+when it was not due, [below](#available-challenges)), `badge_error_code`, `virtual_error_code`, `ad_hoc_error_code` and
+`available_error_code` (the `GarminFailure` of that list when it failed, null otherwise; since migrations V8 and V9, see
+[Garmin health](#garmin-health)),
 `error_code` (a `GarminFailure` such as `LOGIN_REQUIRED`, `FORBIDDEN`, `RATE_LIMITED`,
 `UNAVAILABLE`, `BAD_RESPONSE`, `NO_TOKENS`, `NOT_CONFIGURED`, or `INTERNAL`, `INTERRUPTED`),
 `error` (short text, never a token or a payload), `challenges`, `snapshots`. A run left `RUNNING`
@@ -194,7 +196,7 @@ The application reads an unofficial API that may change without notice, so a las
 visible. `GarminHealth` computes it from `sync_run` (nothing else is stored) and `GET /api/sync` shows it as
 `problems`, the UI as a banner and the e-mails as warnings.
 
-- **When**: a source (`BADGE`, `VIRTUAL`, `AD_HOC`) has a problem when its **two latest attempts both failed**; a
+- **When**: a source (`BADGE`, `VIRTUAL`, `AD_HOC`, `AVAILABLE`; `GarminSource`) has a problem when its **two latest attempts both failed**; a
   `SKIPPED` read is no attempt. One failure in between is a blip and shows nothing. It disappears by itself with
   the first good read of that source. A needed login is the exception: it shows at once, for the whole access
   (source null), and replaces the per-source problems.
@@ -217,7 +219,9 @@ visible. `GarminHealth` computes it from `sync_run` (nothing else is stored) and
   wait for the watch only up to `watch-wait`). A run that ends as `INTERNAL` leaves the source statuses empty, so an
   error of the application itself is never reported as Garmin's. A failure before any list is read (token refresh)
   fails every list (`UNAVAILABLE`, or `BAD_RESPONSE` for an unreadable answer), it is not skipped. A body that cannot
-  be decoded is `BAD_RESPONSE` for all three sources.
+  be decoded is `BAD_RESPONSE` for the list it came from. The list of challenges not joined is the fourth source: its
+  failure never changes the run's status (`OK` stays `OK`: the joined challenges are complete without it) and never
+  touches a stored challenge.
 - **Spacing of the two attempts**: not guaranteed by the pause (held in memory, so a restart starts afresh). Manual
   and start-up runs are at least `min-interval` (10 minutes) apart and automatic ones an hour unless the watch
   uploaded, but the scheduled and e-mail runs are not limited, so two quick runs (even two manual ones 10 minutes
@@ -389,10 +393,42 @@ reach is called that and not merely late (21 December 2026, after the first prev
 `/api/challenges` call (the page polls it every minute) loads all of it. At today's size (about two rows per
 challenge and day) this is cheap; virtual challenges run for months, so it is to be watched.
 
+## Available challenges
+
+Version 0.11.0 (owner's decisions of 21 December 2026): a reminder about the Garmin **badge** challenges the owner
+has not joined. Only `badgeChallenge/available?includeExclusive=true` is read ([garmin/integration.md](../garmin/integration.md#challenge-endpoints-verified)):
+no virtual trails, no weekly step challenge. The application only reads; joining stays with the owner in Garmin
+Connect and nothing is ever written to the Garmin account.
+
+- **Reading.** After the three joined lists, in the same synchronisation, at most **every 6 hours**
+  (`sweat-deadline.sync.available-interval`, counted from the latest run with `available_status` `OK`). A run that was
+  not due leaves `available_status` null; one that stops after a refusal records `SKIPPED`. The result is stored
+  in the same transaction as the other lists.
+- **Table `available_challenge`** (migration V9), apart from `challenge`: such a challenge has no progress and is not
+  tracked. One row per Garmin uuid: name, badge key, category, unit, goal, dates (as in `challenge`),
+  `listed` (offered by the latest **successful** read), `first_seen_at`, `last_seen_at` and `hidden_at`.
+- **Reminders** are the rows that are `listed`, not hidden, not ended (`end_date` before today) and with no
+  `challenge` row of source `BADGE` for the same uuid. Hence:
+  - **joined:** the challenge appears in `non-completed`, becomes a row of `challenge` as always and drops out of the
+    reminders (also while Garmin still lists it as available); no duplicate is ever made;
+  - **ended or gone from Garmin's list:** `listed` becomes false, the row stays;
+  - **failed or unreadable read:** nothing changes, the list stays as it was; the joined challenges are never touched,
+    because the two tables are independent.
+- **"Not interested"** sets `hidden_at`. A hidden challenge is never listed again, in the application or in the e-mail,
+  whatever the following synchronisations read. The owner sees the hidden ones ("Ukryte") and can **restore** one.
+- **Views** (`AvailableView`): a running challenge has `daysRunning`, `daysLeft`, `requiredPerDay` (`goal / daysLeft`
+  if joined today) and `plannedPerDay` (`goal / all days`), so the cost of waiting is visible; an upcoming one has
+  `daysToStart`. They are ordered running first, then by start date.
+- **Garmin health:** the fourth source `AVAILABLE`, warned about after two failed reads in a row like the others
+  ([above](#garmin-health)). The e-mails word it as "nowe wyzwania do dołączenia".
+- **E-mail:** the morning one only ([reports/morning-email.md](../reports/morning-email.md#content)).
+- **Not verified:** whether `available` returns the exclusive (Connect+) challenges with `includeExclusive=true` and
+  whether it lists challenges before they start; the first read in the cluster shows it and the owner compares the
+  list with Garmin Connect.
+
 ## Not stored for the MVP
 
-Available challenges (a future "new challenges you have not joined" needs one more list and
-probably a table), activities (read on demand to explain a day's progress; the activity list may
+Activities (read on demand to explain a day's progress; the activity list may
 contain duplicates of one workout recorded by two sources).
 
 ## Status

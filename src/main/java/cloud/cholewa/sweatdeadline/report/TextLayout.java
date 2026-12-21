@@ -53,6 +53,29 @@ final class TextLayout extends ReportLayout {
         ranking.forEach(this::rankingEntry);
     }
 
+    @Override
+    void offers(Report.Offers offers) {
+        if (offers.isEmpty()) {
+            return;
+        }
+        section("WYZWANIA, DO KTÓRYCH NIE DOŁĄCZYŁEŚ");
+        offerGroup("Już trwają – każdy dzień zwłoki podnosi potrzebne tempo:", offers.running());
+        offerGroup("Startują wkrótce:", offers.upcoming());
+        line("").line("Dołączasz w Garmin Connect. Niechciane wyzwanie ukryjesz w aplikacji: Nowe wyzwania, Nie interesuje mnie.");
+    }
+
+    private void offerGroup(String title, List<Report.Offer> offers) {
+        if (!offers.isEmpty()) {
+            line(title);
+        }
+        offers.forEach(this::offerEntry);
+    }
+
+    private void offerEntry(Report.Offer offer) {
+        line("- %s: %s".formatted(offer.name(), offer.detail()));
+        line("  " + offer.note());
+    }
+
     private void rankingEntry(Report.Ranking entry) {
         line("- %s: %s".formatted(entry.name(), entry.place()));
         line("  " + entry.gap());

@@ -10,6 +10,7 @@ import java.util.Base64;
 public final class GarminSamples {
 
     public static final String NON_COMPLETED = "/badgechallenge-service/badgeChallenge/non-completed";
+    public static final String AVAILABLE = "/badgechallenge-service/badgeChallenge/available";
     public static final String COMPLETED = "/badgechallenge-service/badgeChallenge/completed";
     public static final String BADGE = "/badgechallenge-service/badgeChallenge/";
     public static final String VIRTUAL = "/badgechallenge-service/virtualChallenge/inProgress";
@@ -111,6 +112,17 @@ public final class GarminSamples {
              "badgeTargetValue": %s, "badgeProgressValue": %s, "badgeEarnedDate": %s, "badgeTypeIds": %s,
              "badgePoints": 2, "userJoined": true, "joinDateLocal": null, "joinable": true, "premium": false}"""
             .formatted(uuid, name, key, category, quote(start), quote(end), unit, target, progress, quote(earned), types);
+    }
+
+    /** A running challenge the owner has not joined: no progress, {@code userJoined: false}. */
+    public static String available(String uuid, String name, String key, String start, String end, int unit,
+                                   String target) {
+        return """
+            {"uuid": "%s", "badgeChallengeName": "%s", "badgeKey": "%s", "challengeCategoryId": 4,
+             "badgeChallengeStatusId": 2, "startDate": %s, "endDate": %s, "badgeUnitId": %d,
+             "badgeTargetValue": %s, "badgeProgressValue": null, "badgeEarnedDate": null, "badgeTypeIds": [4],
+             "badgePoints": 2, "userJoined": false, "joinDateLocal": null, "joinable": true, "premium": true}"""
+            .formatted(uuid, name, key, quote(start), quote(end), unit, target);
     }
 
     public static String list(String... items) {

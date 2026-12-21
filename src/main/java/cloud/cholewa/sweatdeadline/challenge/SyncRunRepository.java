@@ -18,6 +18,11 @@ public interface SyncRunRepository extends ReactiveCrudRepository<SyncRun, Long>
     /** The latest run that read the weekly step challenge. */
     Mono<SyncRun> findFirstByAdHocStatusOrderByStartedAtDesc(SourceStatus status);
 
+    /** The latest run that read the badge challenges not joined. */
+    Mono<SyncRun> findFirstByAvailableStatusOrderByStartedAtDesc(SourceStatus status);
+
+    Flux<SyncRun> findFirst2ByAvailableStatusNotOrderByStartedAtDesc(SourceStatus status);
+
     /** The two latest runs that attempted the badge list (not skipped), newest first. */
     Flux<SyncRun> findFirst2ByBadgeStatusNotOrderByStartedAtDesc(SourceStatus status);
 

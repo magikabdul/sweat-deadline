@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.tuple;
 
 import cloud.cholewa.sweatdeadline.challenge.ChallengeView;
 import cloud.cholewa.sweatdeadline.challenge.DayChanges;
+import cloud.cholewa.sweatdeadline.challenge.SyncState;
 import cloud.cholewa.sweatdeadline.challenge.DeltaQuality;
 import cloud.cholewa.sweatdeadline.challenge.Forecast;
 import cloud.cholewa.sweatdeadline.challenge.ForecastStatus;
@@ -12,6 +13,7 @@ import cloud.cholewa.sweatdeadline.challenge.Standing;
 import cloud.cholewa.sweatdeadline.challenge.SyncStatus;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneId;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -25,9 +27,46 @@ class ReportComposerTest {
 
     private final ReportComposer composer = new ReportComposer(SampleData.CLOCK, SampleData.properties());
 
+    private Report.Morning morning(LocalDate date, DayChanges yesterday, List<ChallengeView> current, SyncState sync,
+                                   List<ChallengeView> endedWeeks) {
+        return composer.morning(date, yesterday, current, sync, endedWeeks, List.of());
+    }
+
+    @Test
+    void remindsAboutChallengesNotJoinedWithTheRunningOnesFirstAndWhatWaitingCosts() {
+        Report.Morning report = composer.morning(SampleData.TODAY, SampleData.yesterday(), SampleData.current(),
+            SampleData.fresh(), List.of(), SampleData.available());
+
+        assertThat(report.offers().running()).singleElement().satisfies(offer -> {
+            assertThat(offer.name()).isEqualTo("Bieganie – etap 4");
+            assertThat(offer.detail().replace('\u00a0', ' ')).isEqualTo("Cel: 300 km · do 31 grudnia, zostało 14 dni");
+            assertThat(offer.note().replace('\u00a0', ' ')).isEqualTo(
+                "Trwa od 17 dni. Dołączając dziś potrzebujesz 21,4 km dziennie zamiast 9,7 km na starcie.");
+        });
+        assertThat(report.offers().upcoming()).singleElement().satisfies(offer -> {
+            assertThat(offer.name()).isEqualTo("Miesiąc kroków");
+            assertThat(offer.detail().replace('\u00a0', ' ')).isEqualTo("Cel: 300 000 kroków · od 1 stycznia do 31 stycznia");
+            assertThat(offer.note()).isEqualTo("Start za 14 dni.");
+        });
+        ReportMessage message = new ReportRenderer(SampleData.properties()).render(report);
+        assertThat(message.text()).contains("WYZWANIA, DO KTÓRYCH NIE DOŁĄCZYŁEŚ", "Już trwają", "Startują wkrótce");
+        assertThat(message.html()).contains("Wyzwania, do których nie dołączyłeś", "Nie interesuje mnie");
+    }
+
+    @Test
+    void saysNothingAboutChallengesNotJoinedWhenThereAreNone() {
+        Report.Morning report = morning(SampleData.TODAY, SampleData.yesterday(), SampleData.current(),
+            SampleData.fresh(), List.of());
+
+        ReportMessage message = new ReportRenderer(SampleData.properties()).render(report);
+
+        assertThat(message.text()).doesNotContain("NIE DOŁĄCZYŁEŚ");
+        assertThat(message.html()).doesNotContain("nie dołączyłeś");
+    }
+
     @Test
     void sortsYesterdayByHowGoodTheFigureIs() {
-        Report.Changes yesterday = composer.morning(SampleData.TODAY, SampleData.yesterday(), SampleData.current(),
+        Report.Changes yesterday = morning(SampleData.TODAY, SampleData.yesterday(), SampleData.current(),
             SampleData.fresh(), List.of()).yesterday();
 
         assertThat(yesterday.progressed()).extracting(Report.Line::name, Report.Line::note)
@@ -51,7 +90,7 @@ class ReportComposerTest {
 
     @Test
     void plansTodayWithTheChallengesToCatchUpFirst() {
-        Report.Morning report = composer.morning(SampleData.TODAY, SampleData.yesterday(), SampleData.current(),
+        Report.Morning report = morning(SampleData.TODAY, SampleData.yesterday(), SampleData.current(),
             SampleData.fresh(), List.of());
 
         assertThat(report.stale()).isFalse();
@@ -70,7 +109,7 @@ class ReportComposerTest {
         List<ChallengeView> current = List.of(SampleData.weekly(
             new Standing(5, false, new BigDecimal("28408"), new BigDecimal("3412"), null)));
 
-        Report.Morning morning = composer.morning(SampleData.TODAY, SampleData.day(), current, SampleData.fresh(), List.of());
+        Report.Morning morning = morning(SampleData.TODAY, SampleData.day(), current, SampleData.fresh(), List.of());
         Report.Evening evening = composer.evening(SampleData.TODAY, SampleData.day(), current, SampleData.fresh(), List.of());
 
         assertThat(morning.today().behind()).isEmpty();
@@ -87,7 +126,7 @@ class ReportComposerTest {
 
     @Test
     void onThePodiumTheWeeklyStepsShowTheLead() {
-        Report.Morning report = composer.morning(SampleData.TODAY, SampleData.day(), List.of(SampleData.weekly(
+        Report.Morning report = morning(SampleData.TODAY, SampleData.day(), List.of(SampleData.weekly(
             new Standing(2, true, new BigDecimal("23756"), new BigDecimal("1240"), null))), SampleData.fresh(), List.of());
 
         assertThat(report.ranking()).extracting(entry -> spaced(entry.gap()))
@@ -100,7 +139,7 @@ class ReportComposerTest {
             List.of(SampleData.weekly(new Standing(5, false, new BigDecimal("28408"), new BigDecimal("3412"), null))),
             List.of());
 
-        Report.Morning report = composer.morning(SampleData.TODAY, ended, List.of(), SampleData.fresh(), List.of());
+        Report.Morning report = morning(SampleData.TODAY, ended, List.of(), SampleData.fresh(), List.of());
 
         assertThat(report.yesterday().missed()).isEmpty();
     }
@@ -110,7 +149,7 @@ class ReportComposerTest {
         List<ChallengeView> ended = List.of(SampleData.endedWeek(
             new Standing(5, false, new BigDecimal("28408"), new BigDecimal("3412"), null)));
 
-        Report.Morning report = composer.morning(SampleData.TODAY, SampleData.day(), List.of(), SampleData.fresh(), ended);
+        Report.Morning report = morning(SampleData.TODAY, SampleData.day(), List.of(), SampleData.fresh(), ended);
 
         assertThat(report.ranking()).singleElement().satisfies(entry -> assertThat(spaced(entry.gap())).isEqualTo(
             "Poza podium, do podium zabrakło 3 412 kroków · tydzień do 17 grudnia, "
@@ -124,7 +163,7 @@ class ReportComposerTest {
         List<ChallengeView> ended = List.of(SampleData.endedWeek(
             new Standing(2, true, new BigDecimal("23756"), new BigDecimal("1240"), yesterdayAfternoon)));
 
-        Report.Morning morning = composer.morning(SampleData.TODAY, SampleData.day(), List.of(), SampleData.fresh(), ended);
+        Report.Morning morning = morning(SampleData.TODAY, SampleData.day(), List.of(), SampleData.fresh(), ended);
         Report.Evening evening = composer.evening(SampleData.TODAY, SampleData.day(), List.of(), SampleData.fresh(), ended);
 
         assertThat(morning.ranking()).singleElement().satisfies(entry -> {
@@ -155,7 +194,7 @@ class ReportComposerTest {
             SampleData.entry(SampleData.CARDIO, DeltaQuality.COMPLETE, "600"),
             SampleData.entry(SampleData.CARDIO, DeltaQuality.NO_DATA, null));
 
-        Report.Changes yesterday = composer.morning(SampleData.TODAY, finished, List.of(), SampleData.fresh(), List.of())
+        Report.Changes yesterday = morning(SampleData.TODAY, finished, List.of(), SampleData.fresh(), List.of())
             .yesterday();
 
         assertThat(yesterday.progressed()).isEmpty();
@@ -165,7 +204,7 @@ class ReportComposerTest {
 
     @Test
     void warnsWhenGarminWasNotReadToday() {
-        Report.Morning report = composer.morning(SampleData.TODAY, SampleData.yesterday(), SampleData.current(),
+        Report.Morning report = morning(SampleData.TODAY, SampleData.yesterday(), SampleData.current(),
             SampleData.staleAndLoggedOut(), List.of());
 
         assertThat(report.stale()).isTrue();
@@ -179,9 +218,9 @@ class ReportComposerTest {
         DayChanges nothing = new DayChanges(SampleData.TODAY.minusDays(1), List.of(), List.of(), List.of(), List.of(),
             List.of());
 
-        assertThat(composer.morning(SampleData.TODAY, nothing, List.of(), SampleData.read(SyncStatus.PARTIAL), List.of()).warnings())
+        assertThat(morning(SampleData.TODAY, nothing, List.of(), SampleData.read(SyncStatus.PARTIAL), List.of()).warnings())
             .singleElement().asString().contains("niepełna");
-        assertThat(composer.morning(SampleData.TODAY, nothing, List.of(), SampleData.neverRead(), List.of()).warnings())
+        assertThat(morning(SampleData.TODAY, nothing, List.of(), SampleData.neverRead(), List.of()).warnings())
             .singleElement().asString().contains("żadnych danych");
     }
 
@@ -189,7 +228,7 @@ class ReportComposerTest {
     @Test
     void rendersBothBodies() throws Exception {
         Report.Morning report = composer.morning(SampleData.TODAY, SampleData.yesterday(), withForecasts(withWeekly()),
-            SampleData.fresh(), List.of());
+            SampleData.fresh(), List.of(), SampleData.available());
         ReportRenderer renderer = new ReportRenderer(SampleData.properties());
 
         ReportMessage message = renderer.render(report);
@@ -278,7 +317,7 @@ class ReportComposerTest {
     void sayInTheMorningWhenTheGoalIsReachedAndWhatIsAtRisk() {
         List<ChallengeView> current = SampleData.current().stream().map(ReportComposerTest::forecasted).toList();
 
-        Report.Morning report = composer.morning(SampleData.TODAY, SampleData.yesterday(), current, SampleData.fresh(),
+        Report.Morning report = morning(SampleData.TODAY, SampleData.yesterday(), current, SampleData.fresh(),
             List.of());
 
         Report.Card run = report.today().behind().getFirst();
@@ -320,7 +359,7 @@ class ReportComposerTest {
 
         Report.Evening evening = evening().evening(SampleData.TODAY, SampleData.today(), current,
             SampleData.readAt(20, 59), List.of());
-        Report.Morning morning = composer.morning(SampleData.TODAY, SampleData.yesterday(), current,
+        Report.Morning morning = morning(SampleData.TODAY, SampleData.yesterday(), current,
             SampleData.fresh(), List.of());
 
         assertThat(evening.atRisk()).extracting(Report.Risk::name)
@@ -358,7 +397,7 @@ class ReportComposerTest {
 
     @Test
     void escapesNamesAndShowsStaleDataInTheSubject() {
-        Report.Morning report = composer.morning(SampleData.TODAY,
+        Report.Morning report = morning(SampleData.TODAY,
             SampleData.day(SampleData.entry(SampleData.unknown("<b>Own & new</b>"), DeltaQuality.COMPLETE, "1")),
             List.of(), SampleData.neverRead(), List.of());
 

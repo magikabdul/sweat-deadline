@@ -86,6 +86,32 @@ final class HtmlLayout extends ReportLayout {
         ranking.forEach(this::rankingEntry);
     }
 
+    @Override
+    void offers(Report.Offers offers) {
+        if (offers.isEmpty()) {
+            return;
+        }
+        heading("Wyzwania, do których nie dołączyłeś");
+        subheading("Już trwają – każdy dzień zwłoki podnosi potrzebne tempo", offers.running());
+        offers.running().forEach(offer -> offerEntry(offer, WARN));
+        subheading("Startują wkrótce", offers.upcoming());
+        offers.upcoming().forEach(offer -> offerEntry(offer, MUTED));
+        add(MUTED_BLOCK + MUTED + ";\">Dołączasz w Garmin Connect. Niechciane wyzwanie ukryjesz w aplikacji: Nowe wyzwania, Nie interesuje mnie." + END);
+    }
+
+    private void subheading(String text, List<Report.Offer> offers) {
+        if (!offers.isEmpty()) {
+            add(MUTED_BLOCK + MUTED + ";font-weight:600;margin-top:6px;\">" + escape(text) + END);
+        }
+    }
+
+    private void offerEntry(Report.Offer offer, String noteColor) {
+        add(SPACED_CARD
+            + BLOCK + "font-weight:600;\">" + offer.icon() + " " + escape(offer.name()) + END
+            + "<div>" + escape(offer.detail()) + END
+            + BLOCK + "margin-top:4px;color:" + noteColor + ";\">" + escape(offer.note()) + END + END);
+    }
+
     private void rankingEntry(Report.Ranking entry) {
         add(SPACED_CARD
             + BLOCK + "font-weight:600;\">" + entry.icon() + " " + escape(entry.name()) + END

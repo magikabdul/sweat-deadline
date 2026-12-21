@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 export type Route =
   | { name: 'challenges'; month: string | null }
   | { name: 'day'; day: 'today' | 'yesterday' }
+  | { name: 'available' }
   | { name: 'history'; id: number }
   | { name: 'sync' }
 
@@ -22,6 +23,8 @@ export function parseRoute(hash: string): Route {
       return { name: 'day', day: 'yesterday' }
     case path === '/dzis':
       return { name: 'day', day: 'today' }
+    case path === '/nowe':
+      return { name: 'available' }
     case path === '/garmin':
       return { name: 'sync' }
     default:
@@ -32,6 +35,7 @@ export function parseRoute(hash: string): Route {
 export const links = {
   challenges: (month?: string) => (month ? `#/miesiac/${month}` : '#/'),
   day: (day: 'today' | 'yesterday') => (day === 'today' ? '#/dzis' : '#/wczoraj'),
+  available: '#/nowe',
   history: (id: number) => `#/wyzwanie/${id}`,
   sync: '#/garmin',
 }

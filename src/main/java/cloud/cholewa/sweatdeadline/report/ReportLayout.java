@@ -17,6 +17,7 @@ abstract class ReportLayout {
     private void morning(Report.Morning report) {
         today(report.today());
         ranking(report.ranking());
+        offers(report.offers());
         yesterday(report.yesterday());
     }
 
@@ -37,6 +38,9 @@ abstract class ReportLayout {
     abstract void risks(List<Report.Risk> risks);
 
     abstract void watchSync();
+
+    /** Challenges not joined yet; nothing when there are none. */
+    abstract void offers(Report.Offers offers);
 
     /** The weekly step ranking; nothing when there is no such challenge. */
     abstract void ranking(List<Report.Ranking> ranking);

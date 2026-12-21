@@ -111,7 +111,7 @@ virtual challenges and 0-based for ad-hoc ones.
 |----------|---------|
 | `/badgechallenge-service/badgeChallenge/non-completed?start=1&limit=100&includeExclusive=true` | **joined** Garmin challenges that have not ended: running and upcoming, earned or not. Without `includeExclusive=true` the exclusive (Garmin Connect+) challenges are missing, see [Exclusive challenges](#exclusive-challenges) |
 | `/badgechallenge-service/badgeChallenge/completed?start=1&limit=20&includeExclusive=true` | joined challenges that **ended** (earned or not), oldest first; paging beyond the first page not verified ([challenges.md](../domain/challenges.md#paging-of-the-completed-list)) |
-| `/badgechallenge-service/badgeChallenge/available?start=1&limit=100` | running challenges the owner **has not joined** (`userJoined: false`) |
+| `/badgechallenge-service/badgeChallenge/available?start=1&limit=100&includeExclusive=true` | running challenges the owner **has not joined** (`userJoined: false`); read by the application ([reminder](../domain/challenges.md#available-challenges)). The page asks for it with `includeExclusive=true` like for the joined lists, so the application sends it; **not yet verified** that the exclusive (Connect+) ones are then listed, and whether challenges that have not started yet are listed at all (the first read after the 0.11.0 release shows it) |
 | `/badgechallenge-service/badgeChallenge/{uuid}` | one challenge, same fields as the lists |
 | `/badgechallenge-service/virtualChallenge/inProgress?start=1&limit=100` | joined virtual (expedition) challenges, no dates |
 | `/badgechallenge-service/virtualChallenge/available?start=1&limit=100` | virtual challenges not joined |
@@ -288,7 +288,10 @@ application reads the field `lastUsedDeviceUploadTime` (epoch milliseconds) and 
 ### Request budget
 
 One synchronisation: the watch check, `non-completed`, `virtualChallenge/inProgress`, the owner's
-profile and `challenge/active`, plus a token refresh about once a day. While an ended week waits for its final
+profile and `challenge/active`, plus a token refresh about once a day. In addition `badgeChallenge/available`, **at most
+once every 6 hours** (`sweat-deadline.sync.available-interval`; counted from the start of the latest run that read it,
+so about 3-4 requests a day, the 06:40 synchronisation before the morning e-mail among them) and never after a refusal
+(403, 429, login) that skipped the other lists. The log says `Garmin lists N badge challenges not joined` (a count only). While an ended week waits for its final
 result and `challenge/active` no longer lists it, each synchronisation adds one `challenge/previous`: normally
 from Monday midnight until about 13:00 (about a dozen requests a week), and for at most 3 days if no result
 comes. Only when a challenge

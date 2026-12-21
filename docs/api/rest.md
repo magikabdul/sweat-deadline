@@ -13,6 +13,9 @@ challenge's `unit` (metres, seconds, steps, counts); the UI converts them for di
 | GET | `/api/challenges?month=2026-12` | `ChallengeView[]` | every challenge overlapping the month, ended and left ones included, by start date; 400 for a bad month |
 | GET | `/api/challenges/{id}` | `ChallengeView` | 404 when unknown |
 | GET | `/api/challenges/{id}/history` | `{challenge: ChallengeView, days: DayProgress[]}` | one entry per day from the first reading to today or the end date; 404 when unknown |
+| GET | `/api/available-challenges` | `{available: AvailableView[], hidden: AvailableView[]}` | badge challenges the owner has not joined ([challenges.md](../domain/challenges.md#available-challenges)): `available` running ones first, then upcoming, `hidden` the ones set aside with "not interested"; ended, joined and gone ones are left out |
+| POST | `/api/available-challenges/{id}/hide` | `AvailableView` | "not interested": hides it for good, until restored; 404 when unknown |
+| POST | `/api/available-challenges/{id}/restore` | `AvailableView` | shows a hidden one again; 404 when unknown |
 | GET | `/api/days/{date}` | `DayChanges` | `date` is an ISO date, `today` or `yesterday`; 400 otherwise |
 | GET | `/api/sync` | `SyncState` | Garmin connection and synchronisation state, for the banner |
 | POST | `/api/sync` | `202` + `SyncRunView` | starts a synchronisation in the background; `409` while one runs, `429` + `Retry-After` within 10 minutes of the previous one |
@@ -45,6 +48,16 @@ records below.
 | `pace` | `{status, daysLeft, remaining, requiredPerDay, plannedPerDay, expectedByToday, paceRatio}`; status `DONE`, `ON_TRACK`, `BEHIND`, `MISSED`, `UPCOMING`, `NOT_APPLICABLE` ([challenges.md](../domain/challenges.md#required-pace)); for `AD_HOC` only `status` and `daysLeft` |
 | `forecast` | `{status, atRisk, finishDate, daysLate, recentPerDay, dataDays, approximate}` or null when the challenge is not forecast; status `ON_TIME`, `LATE`, `UNREALISTIC`, `NO_PROGRESS`, `TOO_FEW_DAYS`; `finishDate` and `daysLate` (positive after the end) null without a usable pace ([challenges.md](../domain/challenges.md#finish-forecast)) |
 | `standing` | `AD_HOC` only, else null: `{rank, onPodium, rivalSteps, gap, finalAt}`. `finalAt`: when the place of an ended week was recorded as final, null while it is not ([challenges.md](../domain/challenges.md#final-result)). `rivalSteps` is the 3rd place from below the podium, the 4th from on it; `gap` the missing steps or the lead. Both null without such a player ([challenges.md](../domain/challenges.md#weekly-step-challenge)) |
+
+## AvailableView
+
+`{id, name, badgeKey, categoryId, unit, unitId, goal, startDate, endDate, phase, daysToStart, daysRunning, daysLeft,
+requiredPerDay, plannedPerDay, firstSeenAt, hiddenAt}`. `id` is the application's own (not Garmin's). `phase` is `UPCOMING` or
+`RUNNING`; `daysToStart` only for an upcoming challenge, `daysRunning` (0 on its first day) only for a running one; `daysLeft`
+counts today (for an upcoming one: all its days); `requiredPerDay` is `goal / daysLeft`, what joining today would need, and
+`plannedPerDay` is `goal / all days`, what the challenge asked for from its first day (both null without a goal or an
+end date); `hiddenAt` is null while the challenge is visible. The application never joins a challenge: that is done in
+Garmin Connect.
 
 ## DayProgress
 
@@ -98,7 +111,7 @@ level and the latest evening one as `evening` (each left out before its first on
   "watchUploadedAt": "...",
   "backoffUntil": null,
   "lastRun": {"id": 12, "trigger": "SCHEDULED", "startedAt": "...", "finishedAt": "...", "status": "OK",
-              "badgeStatus": "OK", "virtualStatus": "OK", "adHocStatus": "OK", "errorCode": null, "error": null,
+              "badgeStatus": "OK", "virtualStatus": "OK", "adHocStatus": "OK", "availableStatus": "OK", "errorCode": null, "error": null,
               "challenges": 8, "snapshots": 7, "changed": 2, "watchUploadedAt": "..."},
   "lastSuccessfulRun": {"...": "SyncRunView, the latest run that read the badge challenges"},
   "stale": false,
@@ -123,7 +136,7 @@ level and the latest evening one as `evening` (each left out before its first on
 - `problems`: the Garmin sources that stopped working, empty while everything reads well
   ([Garmin health](../domain/challenges.md#garmin-health)). Each entry:
   `{"source": "VIRTUAL", "problem": "REFUSED", "code": "FORBIDDEN", "lastGoodRead": "..."}`; `source` is `BADGE`,
-  `VIRTUAL`, `AD_HOC`, or null for a login needed for the whole access (then `code` is null too); `problem` is
+  `VIRTUAL`, `AD_HOC`, `AVAILABLE` (the list of challenges not joined), or null for a login needed for the whole access (then `code` is null too); `problem` is
   `LOGIN`, `REFUSED` or `CHANGED`; `lastGoodRead` is null when the source was never read.
 
 Actuator (port 8081): `/actuator/health`, `/actuator/health/liveness`,

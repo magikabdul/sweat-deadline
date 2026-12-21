@@ -9,10 +9,12 @@ test('hashes map to routes', () => {
   expect(parseRoute('#/wczoraj')).toEqual({ name: 'day', day: 'yesterday' })
   expect(parseRoute('#/wyzwanie/12')).toEqual({ name: 'history', id: 12 })
   expect(parseRoute('#/garmin')).toEqual({ name: 'sync' })
+  expect(parseRoute('#/nowe')).toEqual({ name: 'available' })
   expect(parseRoute('#/cokolwiek')).toEqual({ name: 'challenges', month: null })
 })
 
 test('links round-trip through the parser', () => {
+  expect(parseRoute(links.available)).toEqual({ name: 'available' })
   expect(parseRoute(links.challenges('2026-10'))).toEqual({ name: 'challenges', month: '2026-10' })
   expect(parseRoute(links.challenges())).toEqual({ name: 'challenges', month: null })
   expect(parseRoute(links.day('today'))).toEqual({ name: 'day', day: 'today' })

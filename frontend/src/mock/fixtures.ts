@@ -1,4 +1,6 @@
 import type {
+  AvailableChallenge,
+  AvailableChallenges,
   ChallengeHistory,
   ChallengeUnit,
   ChallengeView,
@@ -120,6 +122,7 @@ const RUN_OK: SyncRunView = {
   badgeStatus: 'OK',
   virtualStatus: 'OK',
   adHocStatus: 'OK',
+  availableStatus: 'OK',
   errorCode: null,
   error: null,
   challenges: 31,
@@ -223,5 +226,47 @@ export function dayChanges(requested: string, today: string): DayChanges {
     earned: [pick(4)],
     ended: [],
     syncRuns: [RUN_OK],
+  }
+}
+
+type AvailableSpec = Omit<
+  AvailableChallenge,
+  'phase' | 'daysToStart' | 'daysRunning' | 'daysLeft' | 'requiredPerDay' | 'plannedPerDay' | 'startDate' | 'endDate' | 'firstSeenAt' | 'hiddenAt'
+> & { startOffset: number; length: number }
+
+const AVAILABLE_SPECS: AvailableSpec[] = [
+  { id: 101, name: 'Run 300 km', badgeKey: 'challenge_total_run_300km_2026_12', categoryId: 1, unit: 'DISTANCE_M', unitId: 1, goal: 300_000, startOffset: -9, length: 31 },
+  { id: 102, name: 'Walk 15 Hours', badgeKey: 'challenge_total_walk_15_hours_2026_12', categoryId: 5, unit: 'SECONDS', unitId: 7, goal: 54_000, startOffset: -3, length: 31 },
+  { id: 103, name: 'Step Month', badgeKey: 'challenge_total_step_300k_2027_01', categoryId: 4, unit: 'STEPS', unitId: 5, goal: 300_000, startOffset: 12, length: 31 },
+  { id: 104, name: 'Weekend 15K', badgeKey: 'challenge_run_15k_2027_01', categoryId: 1, unit: 'NONE', unitId: 0, goal: null, startOffset: 20, length: 2 },
+]
+
+function availableChallenge(spec: AvailableSpec, today: string, hiddenAt: string | null): AvailableChallenge {
+  const startDate = addDays(today, spec.startOffset)
+  const endDate = addDays(startDate, spec.length - 1)
+  const upcoming = spec.startOffset > 0
+  const daysLeft = upcoming ? spec.length : spec.length + spec.startOffset
+  const { startOffset, length, ...rest } = spec
+  return {
+    ...rest,
+    startDate,
+    endDate,
+    phase: upcoming ? 'UPCOMING' : 'RUNNING',
+    daysToStart: upcoming ? startOffset : null,
+    daysRunning: upcoming ? null : -startOffset,
+    daysLeft,
+    requiredPerDay: spec.goal === null ? null : Math.round(spec.goal / daysLeft),
+    plannedPerDay: spec.goal === null ? null : Math.round(spec.goal / length),
+    firstSeenAt: `${addDays(today, Math.min(startOffset, 0))}T05:40:00Z`,
+    hiddenAt,
+  }
+}
+
+/** The reminder list; `hidden` holds the ids the owner chose "not interested" for, `empty` an owner with nothing to join. */
+export function availableChallenges(today: string, hidden: ReadonlySet<number> = new Set(), empty = false): AvailableChallenges {
+  const all = empty ? [] : AVAILABLE_SPECS
+  return {
+    available: all.filter((spec) => !hidden.has(spec.id)).map((spec) => availableChallenge(spec, today, null)),
+    hidden: all.filter((spec) => hidden.has(spec.id)).map((spec) => availableChallenge(spec, today, `${today}T08:00:00Z`)),
   }
 }

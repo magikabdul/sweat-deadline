@@ -1,5 +1,6 @@
 package cloud.cholewa.sweatdeadline.report;
 
+import cloud.cholewa.sweatdeadline.challenge.AvailableView;
 import cloud.cholewa.sweatdeadline.challenge.ChallengeKind;
 import cloud.cholewa.sweatdeadline.challenge.ChallengePhase;
 import cloud.cholewa.sweatdeadline.challenge.ChallengeSource;
@@ -44,12 +45,61 @@ class ReportComposer {
     private final ReportProperties properties;
 
     Report.Morning morning(LocalDate date, DayChanges yesterday, List<ChallengeView> current, SyncState sync,
-                           List<ChallengeView> endedWeeks) {
+                           List<ChallengeView> endedWeeks, List<AvailableView> available) {
         boolean stale = notReadToday(date, sync);
         return new Report.Morning(date, stale, warnings(ReportKind.MORNING, stale, "dziś", sync), watch(date, sync),
             changes(yesterday, joined(date, yesterday, current), List.of(), titles(yesterday.ended().stream()
                 .filter(ReportComposer::missed).toList())),
-            today(withoutRanked(current)), ranking(current, reported(endedWeeks, date.minusDays(1))));
+            today(withoutRanked(current)), ranking(current, reported(endedWeeks, date.minusDays(1))), offers(available));
+    }
+
+    /** Running challenges first, the longest running (the most expensive to wait for) at the top. */
+    private static Report.Offers offers(List<AvailableView> available) {
+        return new Report.Offers(offered(available, ChallengePhase.RUNNING), offered(available, ChallengePhase.UPCOMING));
+    }
+
+    private static List<Report.Offer> offered(List<AvailableView> available, ChallengePhase phase) {
+        return available.stream().filter(view -> view.phase() == phase).map(ReportComposer::offer).toList();
+    }
+
+    private static Report.Offer offer(AvailableView view) {
+        return new Report.Offer(ChallengeTitles.icon(view.badgeKey(), view.categoryId()),
+            ChallengeTitles.title(view.badgeKey(), view.name()), offerDetail(view), offerNote(view));
+    }
+
+    private static String offerDetail(AvailableView view) {
+        String goal = view.goal() == null ? "" : "Cel: %s · ".formatted(PolishFormat.amount(view.goal(), view.unit()));
+        return goal + switch (view.phase()) {
+            case UPCOMING -> "od %s do %s".formatted(PolishFormat.day(view.startDate()), PolishFormat.day(view.endDate()));
+            default -> until(view);
+        };
+    }
+
+    private static String until(AvailableView view) {
+        return view.endDate() == null
+            ? "bez terminu"
+            : "do %s, zostało %s".formatted(PolishFormat.day(view.endDate()), PolishFormat.days(view.daysLeft()));
+    }
+
+    private static String offerNote(AvailableView view) {
+        return switch (view.phase()) {
+            case UPCOMING -> "Start za %s.".formatted(PolishFormat.days(view.daysToStart()));
+            default -> runningNote(view);
+        };
+    }
+
+    /** What waiting has cost: the pace joining today would need, against the one the challenge asked for at its start. */
+    private static String runningNote(AvailableView view) {
+        String running = view.daysRunning() == null || view.daysRunning() == 0
+            ? "Zaczyna się dziś."
+            : "Trwa od %s.".formatted(PolishFormat.days(view.daysRunning()));
+        boolean paced = view.requiredPerDay() != null && view.plannedPerDay() != null && view.daysRunning() != null
+            && view.daysRunning() > 0;
+        return paced
+            ? "%s Dołączając dziś potrzebujesz %s dziennie zamiast %s na starcie."
+            .formatted(running, PolishFormat.amount(view.requiredPerDay(), view.unit()),
+                PolishFormat.amount(view.plannedPerDay(), view.unit()))
+            : running;
     }
 
     /** What is not earned at the end of the evening is not missed yet: it is listed as at risk. */

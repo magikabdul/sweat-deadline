@@ -27,10 +27,13 @@ public class SyncRun {
     private SourceStatus badgeStatus;
     private SourceStatus virtualStatus;
     private SourceStatus adHocStatus;
+    /** The list of badge challenges not joined; null when it was not due or the run predates migration V9. */
+    private SourceStatus availableStatus;
     /** Why the list failed: a {@link cloud.cholewa.sweatdeadline.garmin.GarminFailure} name; null when it did not. */
     private String badgeErrorCode;
     private String virtualErrorCode;
     private String adHocErrorCode;
+    private String availableErrorCode;
     /** A {@link cloud.cholewa.sweatdeadline.garmin.GarminFailure} name, or {@code INTERNAL}. */
     private String errorCode;
     /** Short description, never a token or a payload. */

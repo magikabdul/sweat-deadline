@@ -1,5 +1,7 @@
 package cloud.cholewa.sweatdeadline.report;
 
+import cloud.cholewa.sweatdeadline.challenge.AvailableChallengeService;
+import cloud.cholewa.sweatdeadline.challenge.AvailableView;
 import cloud.cholewa.sweatdeadline.challenge.ChallengeQueryService;
 import cloud.cholewa.sweatdeadline.challenge.ChallengeView;
 import cloud.cholewa.sweatdeadline.challenge.DayChanges;
@@ -35,6 +37,7 @@ public class ReportService {
 
     private final ReportDeliveryRepository deliveries;
     private final ChallengeQueryService queries;
+    private final AvailableChallengeService availableChallenges;
     private final SyncService sync;
     private final ReportComposer composer;
     private final ReportRenderer renderer;
@@ -166,14 +169,15 @@ public class ReportService {
     }
 
     private Mono<Report> compose(LocalDate date, ReportKind kind) {
-        return Mono.zip(queries.day(kind.summarised(date)), queries.current(), queries.syncState(), queries.endedWeeks())
-            .map(t -> compose(date, kind, t.getT1(), t.getT2(), t.getT3(), t.getT4()));
+        return Mono.zip(queries.day(kind.summarised(date)), queries.current(), queries.syncState(), queries.endedWeeks(),
+                availableChallenges.reminders())
+            .map(t -> compose(date, kind, t.getT1(), t.getT2(), t.getT3(), t.getT4(), t.getT5()));
     }
 
     private Report compose(LocalDate date, ReportKind kind, DayChanges day, List<ChallengeView> current,
-                           SyncState state, List<ChallengeView> endedWeeks) {
+                           SyncState state, List<ChallengeView> endedWeeks, List<AvailableView> available) {
         return switch (kind) {
-            case MORNING -> composer.morning(date, day, current, state, endedWeeks);
+            case MORNING -> composer.morning(date, day, current, state, endedWeeks, available);
             case EVENING -> composer.evening(date, day, current, state, endedWeeks);
         };
     }

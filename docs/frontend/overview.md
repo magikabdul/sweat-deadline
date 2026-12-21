@@ -55,12 +55,13 @@ started and reports what changed or why it failed, 409 and 429 in plain words.
 
 ## Views
 
-Routing is hash based (`#/`, `#/miesiac/2026-11`, `#/dzis`, `#/wczoraj`, `#/wyzwanie/{id}`, `#/garmin`).
+Routing is hash based (`#/`, `#/miesiac/2026-11`, `#/dzis`, `#/wczoraj`, `#/nowe`, `#/wyzwanie/{id}`, `#/garmin`).
 
 | View | Data | Notes |
 |------|------|-------|
 | Challenges | `GET /api/challenges?month=`, `GET /api/sync` | month picker; summary tiles with the last synchronisation and the watch's data time; groups by pace status; ring, progress bar with a marker for where one should be today, required pace per day. The weekly step challenge instead shows "Na podium" / "Poza podium" (grouped with those on track / to catch up), place and steps, below the podium a bar towards the 3rd place, and the steps missing or the lead; an ended week says "wynik końcowy" or "stan z ostatniego odczytu, wynik jeszcze nieostateczny"; its history tiles show the place, the gap and for an ended week whether it is final, without a goal line |
 | Today and yesterday | `GET /api/days/{today\|yesterday}` | a tile per challenge still waiting for progress that day (finished and one-time ones are left out; the weekly step challenge stays, it has no step goal): delta honest about `DeltaQuality` (below) and the total of that day; earned, joined, ending; the day's last synchronisations, earlier ones folded |
+| New challenges | `GET /api/available-challenges`, `POST .../{id}/hide`, `POST .../{id}/restore` | "Nowe wyzwania" (the menu shows how many wait). Garmin badge challenges not joined, in two groups: "Już trwają" (every day of delay raises the pace: "Dołączając dziś: … dziennie (na starcie: …)") and "Startują wkrótce" ("Start za 12 dni"). Each card has **"Nie interesuje mnie"**: it hides the challenge for good and a toast says "Ukryto „…". Nie wróci ani w aplikacji, ani w e-mailu."; the folded **"Ukryte (n)"** lists them with **"Przywróć"**. Empty: "Brak nowych wyzwań do dołączenia." The page says that joining happens in Garmin Connect and that the application only reads. `npm run dev:mock` serves it (`MOCK_AVAILABLE=empty` for the empty state) |
 | History | `GET /api/challenges/{id}/history` | tiles, cumulative chart (SVG, no library), table of days with their data quality |
 | Garmin and synchronisation | `GET /api/sync`, `POST /api/sync` | the button (disabled while a run goes), the watch's data time and a pause of the refresh, connection, last and last successful run |
 
@@ -69,7 +70,7 @@ health](../domain/challenges.md#garmin-health)), and about `stale` when there is
 (`LOGIN`: log in again; `CHANGED`: Garmin's answer changed, the code needs a fix), yellow when Garmin only refuses
 for now (`REFUSED`). It names what does not work and the last good read, links to the synchronisation view (which
 repeats the problems) and disappears by itself once the source reads well; it cannot be dismissed (owner's decision:
-the point is a lasting signal). `npm run dev:mock` shows each situation with `MOCK_PROBLEM=login|refused|changed|many`.
+the point is a lasting signal). `npm run dev:mock` shows each situation with `MOCK_PROBLEM=login|refused|changed|many`. The list of challenges not joined is a source of its own ("nowe wyzwania do dołączenia").
 
 ## Honesty about data quality
 

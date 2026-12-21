@@ -67,10 +67,14 @@ final class ChallengeTitles {
     }
 
     static String title(ChallengeView challenge) {
-        return Optional.ofNullable(challenge.badgeKey())
+        return title(challenge.badgeKey(), challenge.name());
+    }
+
+    static String title(String badgeKey, String name) {
+        return Optional.ofNullable(badgeKey)
             .map(ChallengeTitles::withoutMonth)
             .map(ChallengeTitles::titleOf)
-            .orElse(challenge.name());
+            .orElse(name);
     }
 
     private static String titleOf(String key) {
@@ -79,12 +83,16 @@ final class ChallengeTitles {
     }
 
     static String icon(ChallengeView challenge) {
-        String key = Optional.ofNullable(challenge.badgeKey()).orElse("");
+        return icon(challenge.badgeKey(), challenge.categoryId());
+    }
+
+    static String icon(String badgeKey, Integer categoryId) {
+        String key = Optional.ofNullable(badgeKey).orElse("");
         return KEY_ICONS.stream()
             .filter(icon -> key.contains(icon.getKey()))
             .findFirst()
             .map(Map.Entry::getValue)
-            .orElseGet(() -> categoryIcon(challenge.categoryId()));
+            .orElseGet(() -> categoryIcon(categoryId));
     }
 
     private static String categoryIcon(Integer categoryId) {

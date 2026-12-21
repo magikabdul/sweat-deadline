@@ -60,7 +60,7 @@ class GarminHealthIT extends IntegrationTest {
         synchronise();
         synchronise();
 
-        assertThat(problems()).containsExactly(new SourceProblem(ChallengeSource.BADGE, GarminProblem.REFUSED,
+        assertThat(problems()).containsExactly(new SourceProblem(GarminSource.BADGE, GarminProblem.REFUSED,
             "FORBIDDEN", goodRead));
     }
 
@@ -72,7 +72,7 @@ class GarminHealthIT extends IntegrationTest {
         synchronise();
 
         assertThat(problems()).singleElement().satisfies(problem -> {
-            assertThat(problem.source()).isEqualTo(ChallengeSource.BADGE);
+            assertThat(problem.source()).isEqualTo(GarminSource.BADGE);
             assertThat(problem.problem()).isEqualTo(GarminProblem.CHANGED);
             assertThat(problem.code()).isEqualTo("BAD_RESPONSE");
             assertThat(problem.lastGoodRead()).isNull();
@@ -100,7 +100,7 @@ class GarminHealthIT extends IntegrationTest {
         synchronise();
 
         assertThat(problems()).singleElement().satisfies(problem -> {
-            assertThat(problem.source()).isEqualTo(ChallengeSource.AD_HOC);
+            assertThat(problem.source()).isEqualTo(GarminSource.AD_HOC);
             assertThat(problem.problem()).isEqualTo(GarminProblem.REFUSED);
         });
     }
@@ -126,9 +126,10 @@ class GarminHealthIT extends IntegrationTest {
         synchronise();
 
         assertThat(problems()).extracting(SourceProblem::source, SourceProblem::problem)
-            .containsExactly(tuple(ChallengeSource.BADGE, GarminProblem.REFUSED),
-                tuple(ChallengeSource.VIRTUAL, GarminProblem.REFUSED),
-                tuple(ChallengeSource.AD_HOC, GarminProblem.REFUSED));
+            .containsExactly(tuple(GarminSource.BADGE, GarminProblem.REFUSED),
+                tuple(GarminSource.VIRTUAL, GarminProblem.REFUSED),
+                tuple(GarminSource.AD_HOC, GarminProblem.REFUSED),
+                tuple(GarminSource.AVAILABLE, GarminProblem.REFUSED));
     }
 
     @Test
@@ -149,7 +150,7 @@ class GarminHealthIT extends IntegrationTest {
         synchronise();
 
         assertThat(problems()).singleElement().satisfies(problem -> {
-            assertThat(problem.source()).isEqualTo(ChallengeSource.BADGE);
+            assertThat(problem.source()).isEqualTo(GarminSource.BADGE);
             assertThat(problem.problem()).isEqualTo(GarminProblem.CHANGED);
         });
     }
@@ -163,7 +164,7 @@ class GarminHealthIT extends IntegrationTest {
         synchronise();
 
         assertThat(problems()).singleElement().satisfies(problem -> {
-            assertThat(problem.source()).isEqualTo(ChallengeSource.VIRTUAL);
+            assertThat(problem.source()).isEqualTo(GarminSource.VIRTUAL);
             assertThat(problem.problem()).isEqualTo(GarminProblem.CHANGED);
         });
     }
@@ -177,7 +178,7 @@ class GarminHealthIT extends IntegrationTest {
         synchronise();
 
         assertThat(problems()).singleElement().satisfies(problem -> {
-            assertThat(problem.source()).isEqualTo(ChallengeSource.AD_HOC);
+            assertThat(problem.source()).isEqualTo(GarminSource.AD_HOC);
             assertThat(problem.problem()).isEqualTo(GarminProblem.CHANGED);
         });
     }
@@ -197,7 +198,7 @@ class GarminHealthIT extends IntegrationTest {
             .status(SyncStatus.FAILED).badgeStatus(SourceStatus.FAILED).errorCode("BAD_RESPONSE").build()).block();
 
         assertThat(problems()).singleElement().satisfies(problem -> {
-            assertThat(problem.source()).isEqualTo(ChallengeSource.BADGE);
+            assertThat(problem.source()).isEqualTo(GarminSource.BADGE);
             assertThat(problem.problem()).isEqualTo(GarminProblem.CHANGED);
         });
     }
