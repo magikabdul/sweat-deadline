@@ -148,6 +148,7 @@ export function syncState(overrides: Partial<SyncState> = {}): SyncState {
     problems: [],
     watchUploadedAt: '2026-12-18T05:14:00Z',
     backoffUntil: null,
+    syncBackoffUntil: null,
     ...overrides,
   }
 }

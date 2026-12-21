@@ -222,6 +222,17 @@ class SyncRefreshIT extends IntegrationTest {
             assertThat(problem.code()).isEqualTo("RATE_LIMITED");
         });
         assertThat(state.backoffUntil()).isEqualTo(local(7, 25));
+        assertThat(state.syncBackoffUntil()).isEqualTo(local(7, 25));
+    }
+
+    @Test
+    void aWatchCheckPauseAloneLeavesTheSynchronisationsRunning() {
+        GARMIN.respond(LAST_USED, 500, "{}");
+        tick();
+
+        SyncState state = queries.syncState().block();
+        assertThat(state.backoffUntil()).isEqualTo(local(6, 55));
+        assertThat(state.syncBackoffUntil()).isNull();
     }
 
     private SyncRun tick() {

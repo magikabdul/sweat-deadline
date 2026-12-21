@@ -13,7 +13,7 @@ export function SyncBanner({ data }: Readonly<{ data: SyncState | null }>) {
       <>
         {data.problems.map((problem) => (
           <div key={problem.source ?? 'ALL'} className={`banner banner--${problemTone(problem)}`} role="alert">
-            {problemText(problem, data.backoffUntil)} <a href={links.sync}>Szczegóły</a>
+            {problemText(problem, data.syncBackoffUntil)} <a href={links.sync}>Szczegóły</a>
           </div>
         ))}
         {staleBanner && (

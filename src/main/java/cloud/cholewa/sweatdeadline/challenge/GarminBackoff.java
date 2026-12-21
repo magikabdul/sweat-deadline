@@ -53,6 +53,12 @@ public class GarminBackoff {
             .max(Comparator.naturalOrder());
     }
 
+    /** The end of the pause of the automatic synchronisations, which is what stops the hourly refresh. */
+    public Optional<Instant> syncUntil() {
+        Pause pause = syncs.get();
+        return pause.active(clock.instant()) ? Optional.ofNullable(pause.until()) : Optional.empty();
+    }
+
     public void checkSucceeded() {
         checks.set(Pause.NONE);
     }

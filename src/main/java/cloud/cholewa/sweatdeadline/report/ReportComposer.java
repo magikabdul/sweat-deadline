@@ -226,7 +226,7 @@ class ReportComposer {
 
     private List<String> warnings(ReportKind kind, boolean stale, String when, SyncState sync) {
         List<String> warnings = new ArrayList<>();
-        warnings.addAll(HealthWarnings.of(sync.problems(), at -> PolishFormat.dateTime(at, clock.getZone()), sync.backoffUntil()));
+        warnings.addAll(HealthWarnings.of(sync.problems(), at -> PolishFormat.dateTime(at, clock.getZone()), sync.syncBackoffUntil()));
         if (stale) {
             warnings.add(staleWarning(when, sync));
         }

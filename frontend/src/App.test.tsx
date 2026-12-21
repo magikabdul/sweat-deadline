@@ -105,6 +105,7 @@ test('a rate limited watch check says the automatic refresh is paused', async ()
       ? Response.json(
           syncState({
             backoffUntil: '2026-12-17T21:40:00Z',
+            syncBackoffUntil: '2026-12-17T21:40:00Z',
             problems: [{ source: 'WATCH', problem: 'REFUSED', code: 'RATE_LIMITED', lastGoodRead: null }],
           }),
         )
@@ -113,16 +114,17 @@ test('a rate limited watch check says the automatic refresh is paused', async ()
   render(<App />)
 
   const alert = await screen.findByRole('alert')
-  expect(alert.textContent).toContain('Automatyczne odświeżanie postępu jest wstrzymane do')
+  expect(alert.textContent).toContain('automatyczne odświeżanie postępu jest wstrzymane do')
   expect(alert.textContent).not.toContain('raz na godzinę')
 })
 
-test('a rate limited watch check without a running pause does not name an end time', async () => {
+test('a rate limited watch check while the synchronisations still run says the refresh is hourly', async () => {
   stubApi((path) =>
     path === '/api/sync'
       ? Response.json(
           syncState({
-            backoffUntil: null,
+            backoffUntil: '2026-12-17T21:40:00Z',
+            syncBackoffUntil: null,
             problems: [{ source: 'WATCH', problem: 'REFUSED', code: 'RATE_LIMITED', lastGoodRead: null }],
           }),
         )
@@ -131,7 +133,8 @@ test('a rate limited watch check without a running pause does not name an end ti
   render(<App />)
 
   const alert = await screen.findByRole('alert')
-  expect(alert.textContent).toContain('jest chwilowo wstrzymane;')
+  expect(alert.textContent).toContain('raz na godzinę')
+  expect(alert.textContent).not.toContain('wstrzymane')
 })
 
 test('stale data is still reported beside a watch check problem', async () => {

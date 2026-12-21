@@ -286,7 +286,7 @@ class ReportDeliveryIT extends IntegrationTest {
     }
 
     @Test
-    void aScheduledReportDoesNotWaitWhileTheWatchCheckFails() throws Exception {
+    void aScheduledReportDoesNotWaitWhileTheWatchCheckFails() {
         GARMIN.respond(LAST_USED, 500, "{}");
 
         ReportDelivery delivery = reports.send(ReportKind.MORNING, ReportTrigger.SCHEDULED).block();

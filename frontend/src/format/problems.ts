@@ -22,26 +22,33 @@ const LOGIN_TEXT = (problem: SourceProblem) =>
 
 const HOURLY = 'Postęp wyzwań odświeża się więc mniej więcej raz na godzinę, a nie zaraz po synchronizacji zegarka.'
 
-/** The failing watch check: the data is read, only the refresh right after an upload is lost. */
-function watchText(problem: SourceProblem, backoffUntil: string | null): string {
+function pausedText(problem: SourceProblem, syncBackoffUntil: string): string {
+  return `Nie można sprawdzić, kiedy zegarek wysłał dane do Garmin (${lastRead(problem)}), a po błędach Garmin automatyczne odświeżanie postępu jest wstrzymane do ${formatDateTime(syncBackoffUntil)}; poranna i wieczorna synchronizacja, e-maile i przycisk synchronizacji działają.`
+}
+
+function refusedWatchText(problem: SourceProblem, syncBackoffUntil: string | null): string {
+  if (syncBackoffUntil) {
+    return pausedText(problem, syncBackoffUntil)
+  }
+  return `Nie można sprawdzić, kiedy zegarek wysłał dane do Garmin (${lastRead(problem)}). ${HOURLY} Aplikacja próbuje dalej sama.`
+}
+
+/** The failing watch check: the data is read, only the refresh right after an upload is lost (or paused too). */
+function watchText(problem: SourceProblem, syncBackoffUntil: string | null): string {
   switch (problem.problem) {
     case 'LOGIN':
       return LOGIN_TEXT(problem)
     case 'REFUSED':
-      return problem.code === 'RATE_LIMITED'
-        ? `Garmin ogranicza liczbę zapytań (${lastRead(problem)}). Automatyczne odświeżanie postępu jest ${
-            backoffUntil ? `wstrzymane do ${formatDateTime(backoffUntil)}` : 'chwilowo wstrzymane'
-          }; poranna i wieczorna synchronizacja, e-maile i przycisk synchronizacji działają.`
-        : `Nie można sprawdzić, kiedy zegarek wysłał dane do Garmin (${lastRead(problem)}). ${HOURLY} Aplikacja próbuje dalej sama.`
+      return refusedWatchText(problem, syncBackoffUntil)
     case 'CHANGED':
       return `Garmin zmienił odpowiedź na pytanie o czas wysłania danych przez zegarek (${lastRead(problem)}). ${HOURLY} Potrzebna poprawka kodu.`
   }
 }
 
 /** What the owner reads when a Garmin source stopped working; the e-mail uses the same words. */
-export function problemText(problem: SourceProblem, backoffUntil: string | null = null): string {
+export function problemText(problem: SourceProblem, syncBackoffUntil: string | null = null): string {
   if (problem.source === 'WATCH') {
-    return watchText(problem, backoffUntil)
+    return watchText(problem, syncBackoffUntil)
   }
   switch (problem.problem) {
     case 'LOGIN':

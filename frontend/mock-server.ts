@@ -20,6 +20,12 @@ const MOCK_PROBLEMS: Record<string, SourceProblem[]> = {
   ],
 }
 
+/** `MOCK_PROBLEM=watch-limited`: Garmin limits the requests, so the synchronisations are paused too. */
+function mockPause(startedAt: number) {
+  const until = process.env.MOCK_PROBLEM === 'watch-limited' ? new Date(startedAt + 90 * MINUTE_MS).toISOString() : null
+  return { backoffUntil: until, syncBackoffUntil: until }
+}
+
 /** Dev-only API: `npm run dev:mock` serves synthetic data on /api, so the UI can be built without the backend. */
 export function mockApi(): Plugin {
   let posts = 0
@@ -39,7 +45,7 @@ export function mockApi(): Plugin {
     }
     return syncState({
       problems: MOCK_PROBLEMS[process.env.MOCK_PROBLEM ?? ''] ?? [],
-      backoffUntil: process.env.MOCK_PROBLEM === 'watch-limited' ? new Date(startedAt + 90 * MINUTE_MS).toISOString() : null,
+      ...mockPause(startedAt),
       running,
       lastRun: run,
       lastSuccessfulRun: running ? syncRun : run,

@@ -153,6 +153,7 @@ export type SyncState = {
   problems: SourceProblem[]
   watchUploadedAt: string | null
   backoffUntil: string | null
+  syncBackoffUntil: string | null
 }
 
 /** A badge challenge the owner has not joined (docs/api/rest.md, "AvailableView"). */

@@ -110,6 +110,7 @@ level and the latest evening one as `evening` (each left out before its first on
   "running": false,
   "watchUploadedAt": "...",
   "backoffUntil": null,
+  "syncBackoffUntil": null,
   "lastRun": {"id": 12, "trigger": "SCHEDULED", "startedAt": "...", "finishedAt": "...", "status": "OK",
               "badgeStatus": "OK", "virtualStatus": "OK", "adHocStatus": "OK", "availableStatus": "OK", "errorCode": null, "error": null,
               "challenges": 8, "snapshots": 7, "changed": 2, "watchUploadedAt": "..."},
@@ -122,7 +123,8 @@ level and the latest evening one as `evening` (each left out before its first on
 - `garmin.state`: `READY`, `NOT_CONFIGURED` (encryption key missing or invalid), `NO_TOKENS`,
   `LOGIN_REQUIRED`; `reason` says what to do in plain words.
 - `watchUploadedAt`: when the watch had last uploaded to Garmin, as of the latest run that knew
-  it; left out or null when unknown. `backoffUntil`: the automatic refresh is
+  it; left out or null when unknown. `syncBackoffUntil`: the end of the pause of the automatic synchronisations alone (the hourly refresh), null
+  while they run even if the watch check is paused; `backoffUntil`: the automatic refresh is
   [paused](../domain/challenges.md#automatic-refresh) until then.
 - `trigger`: `SCHEDULED`, `STARTUP`, `MANUAL` or `AUTOMATIC`; `changed`: challenges whose reading
   differs from the one before.

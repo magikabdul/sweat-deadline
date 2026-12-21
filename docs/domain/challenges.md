@@ -244,12 +244,12 @@ synchronisations and the e-mail wait).
   login stays the single `LOGIN` warning.
 - **Meaning for the owner**: the data is still read, but the application no longer notices the watch's uploads,
   so progress refreshes about once an hour (`full-interval`) instead of right after an upload. The banner and the
-  e-mails word it that way, in the calm `info` tone, **except for `RATE_LIMITED`**: a 429 on the check also
-  pauses the automatic synchronisations ([pauses](#automatic-refresh)), so the hourly refresh does not run either;
-  that warning says the automatic refresh is paused until `backoffUntil` ("chwilowo wstrzymane" when the pause has just run
-  out and the next check has not run yet) and that the scheduled runs, the e-mails and the button still work. The text is
-  chosen by the code of the latest failed check, not by the running pause: after several 429s one check failing with
-  another code switches it to the hourly wording while the pause of the synchronisations may still run (accepted, rare).
+  e-mails word it that way, in the calm `info` tone, **except while the automatic synchronisations are paused**
+  (`syncBackoffUntil` is set; a 429 on the check pauses them too, [pauses](#automatic-refresh)): then the hourly
+  refresh does not run either, and the warning says the automatic refresh is paused until that time and that the
+  scheduled runs, the e-mails and the button still work. The wording follows the running synchronisation pause, not
+  the code of the failed check, so it is right after a good synchronisation ended the pause and in the minutes
+  between a pause running out and the next check.
 - **Storage** (decision): in memory, no migration. A restart forgets the count and the pauses alike; the first
   check after it runs at once and the second about 15 minutes later, so the warning returns within about 15 minutes
   of a restart while the check still fails. A stored result would survive a restart but needs a table and writes for

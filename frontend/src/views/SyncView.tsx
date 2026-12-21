@@ -84,7 +84,7 @@ function Content({ sync, reload }: Readonly<{ sync: SyncState; reload: Loaded<Sy
         {garmin.refreshExpiresAt && <p className="muted">Odświeżanie ważne do: {formatDateTime(garmin.refreshExpiresAt)}</p>}
         {sync.problems.map((problem) => (
           <p key={problem.source ?? 'ALL'} className={`notice notice--${problemTone(problem)}`}>
-            {problemText(problem, sync.backoffUntil)}
+            {problemText(problem, sync.syncBackoffUntil)}
           </p>
         ))}
         {sync.stale && !sync.problems.some(affectsLists) && <p className="notice notice--warn">Dane wyzwań nie były czytane od ponad 18 godzin.</p>}

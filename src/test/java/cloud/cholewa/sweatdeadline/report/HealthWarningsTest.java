@@ -57,24 +57,22 @@ class HealthWarningsTest {
     }
 
     @Test
-    void aRateLimitedWatchCheckSaysTheAutomaticRefreshIsPausedAndTheButtonStillWorks() {
+    void aWatchCheckWhileTheSynchronisationsArePausedSaysTheAutomaticRefreshIsPausedAndTheButtonStillWorks() {
         List<String> warnings = HealthWarnings.of(
             List.of(new SourceProblem(GarminSource.WATCH, GarminProblem.REFUSED, "RATE_LIMITED", READ)),
             at -> at.equals(READ) ? "16 gru, 23:45" : "17 gru, 01:00", Instant.parse("2026-12-17T00:00:00Z"));
 
         assertThat(warnings).singleElement().asString()
-            .contains("Garmin ogranicza liczbę zapytań", "wstrzymane do 17 gru, 01:00", "przycisk synchronizacji działają")
+            .contains("automatyczne odświeżanie postępu jest wstrzymane do 17 gru, 01:00", "przycisk synchronizacji działają")
             .doesNotContain("raz na godzinę");
     }
 
     @Test
-    void aRateLimitedWatchCheckWithoutARunningPauseDoesNotNameAnEndTime() {
+    void aRateLimitedWatchCheckWithoutAPausedSynchronisationStillSaysHourly() {
         List<String> warnings = HealthWarnings.of(
             List.of(new SourceProblem(GarminSource.WATCH, GarminProblem.REFUSED, "RATE_LIMITED", READ)), at -> "x", null);
 
-        assertThat(warnings).singleElement().asString()
-            .contains("jest chwilowo wstrzymane;")
-            .doesNotContain("wstrzymane do");
+        assertThat(warnings).singleElement().asString().contains("raz na godzinę").doesNotContain("wstrzymane");
     }
 
     @Test

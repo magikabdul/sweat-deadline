@@ -2,7 +2,6 @@ package cloud.cholewa.sweatdeadline.report;
 
 import cloud.cholewa.sweatdeadline.challenge.GarminSource;
 import cloud.cholewa.sweatdeadline.challenge.SourceProblem;
-import cloud.cholewa.sweatdeadline.garmin.GarminFailure;
 import java.time.Instant;
 import java.util.List;
 import java.util.function.Function;
@@ -20,8 +19,8 @@ final class HealthWarnings {
     }
 
     /**
-     * @param pausedUntil end of the pause of the automatic refresh, when one is running; named by the warning that
-     *                    Garmin limits the requests
+     * @param pausedUntil end of the pause of the automatic synchronisations, when one is running; the watch warning
+     *                    then says the hourly refresh does not run either
      */
     static List<String> of(List<SourceProblem> problems, Function<Instant, String> time, Instant pausedUntil) {
         return problems.stream().map(problem -> of(problem, time, pausedUntil)).toList();
@@ -30,7 +29,7 @@ final class HealthWarnings {
     private static String of(SourceProblem problem, Function<Instant, String> time, Instant pausedUntil) {
         String lastRead = lastRead(problem.lastGoodRead(), time);
         return switch (problem.source()) {
-            case WATCH -> watch(problem, lastRead, pause(pausedUntil, time));
+            case WATCH -> watch(problem, lastRead, pausedUntil == null ? null : time.apply(pausedUntil));
             case null, default -> list(problem, lastRead);
         };
     }
@@ -45,26 +44,30 @@ final class HealthWarnings {
         };
     }
 
-    /** Less severe than a list: the data is read, only the refresh right after an upload is lost. */
+    /**
+     * Less severe than a list: the data is read, only the refresh right after an upload is lost. While the
+     * synchronisations are paused too (a 429 on the check pauses both) even the hourly refresh does not run.
+     */
     private static String watch(SourceProblem problem, String lastRead, String pausedUntil) {
         return switch (problem.problem()) {
             case LOGIN -> LOGIN.formatted(lastRead);
-            case REFUSED -> GarminFailure.RATE_LIMITED.name().equals(problem.code())
-                ? ("Garmin ogranicza liczbę zapytań (%s). Automatyczne odświeżanie postępu jest %s;"
-                + " poranna i wieczorna synchronizacja, e-maile i przycisk synchronizacji działają.")
-                    .formatted(lastRead, pausedUntil)
-                : ("Nie można sprawdzić, kiedy zegarek wysłał dane do Garmin (%s). Postęp wyzwań odświeża się więc"
-                + " mniej więcej raz na godzinę, a nie zaraz po synchronizacji zegarka. Aplikacja próbuje dalej sama.")
-                    .formatted(lastRead);
+            case REFUSED -> pausedUntil == null ? hourly(lastRead) : paused(lastRead, pausedUntil);
             case CHANGED -> ("Garmin zmienił odpowiedź na pytanie o czas wysłania danych przez zegarek (%s). Postęp"
                 + " wyzwań odświeża się więc mniej więcej raz na godzinę, a nie zaraz po synchronizacji zegarka"
                 + " – potrzebna poprawka kodu.").formatted(lastRead);
         };
     }
 
-    /** The pause may have run out a moment before the next check, then there is no end time to name. */
-    private static String pause(Instant pausedUntil, Function<Instant, String> time) {
-        return pausedUntil == null ? "chwilowo wstrzymane" : "wstrzymane do " + time.apply(pausedUntil);
+    private static String hourly(String lastRead) {
+        return ("Nie można sprawdzić, kiedy zegarek wysłał dane do Garmin (%s). Postęp wyzwań odświeża się więc"
+            + " mniej więcej raz na godzinę, a nie zaraz po synchronizacji zegarka. Aplikacja próbuje dalej sama.")
+            .formatted(lastRead);
+    }
+
+    private static String paused(String lastRead, String pausedUntil) {
+        return ("Nie można sprawdzić, kiedy zegarek wysłał dane do Garmin (%s), a po błędach Garmin automatyczne"
+            + " odświeżanie postępu jest wstrzymane do %s; poranna i wieczorna synchronizacja, e-maile i przycisk"
+            + " synchronizacji działają.").formatted(lastRead, pausedUntil);
     }
 
     private static String lastRead(Instant read, Function<Instant, String> time) {
