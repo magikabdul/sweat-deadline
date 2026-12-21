@@ -8,6 +8,7 @@ import { links, useRoute } from './router.ts'
 import type { Route } from './router.ts'
 import type { Loaded } from './useAsync.ts'
 import { DataVersion, useAsync } from './useAsync.ts'
+import { useRefreshTick } from './useRefreshTick.ts'
 import { ChallengesView } from './views/ChallengesView.tsx'
 import { DayView } from './views/DayView.tsx'
 import { HistoryView } from './views/HistoryView.tsx'
@@ -36,14 +37,11 @@ function activeMenu(route: Route): Route['name'] {
   return route.name === 'history' ? 'challenges' : route.name
 }
 
-/** How often an open page asks whether the backend has read something new. */
-const STATE_POLL_MS = 60_000
-
-/** Counts the successful synchronisations seen since the page was opened. */
-function useDataVersion(runId: number | undefined): number {
-  const [seen, setSeen] = useState<{ runId: number | undefined; version: number }>({ runId, version: 0 })
-  if (runId !== undefined && runId !== seen.runId) {
-    setSeen({ runId, version: seen.runId === undefined ? 0 : seen.version + 1 })
+/** Counts the answers about the synchronisation after the first one: the views load again with each of them. */
+function useDataVersion(state: SyncState | null): number {
+  const [seen, setSeen] = useState({ state, version: 0 })
+  if (state !== null && state !== seen.state) {
+    setSeen({ state, version: seen.state === null ? 0 : seen.version + 1 })
   }
   return seen.version
 }
@@ -52,13 +50,16 @@ function App() {
   const route = useRoute()
   const status = useAsync(() => api.status(), 'status')
   const sync = useAsync(() => api.syncState(), 'sync')
-  // 0 stands for "no successful run yet", so that the very first one reloads the views too
-  const version = useDataVersion(sync.data ? (sync.data.lastSuccessfulRun?.id ?? 0) : undefined)
+  const version = useDataVersion(sync.data)
+  const tick = useRefreshTick()
   const reloadSync = sync.reload
+  const reloadStatus = status.reload
   useEffect(() => {
-    const timer = setInterval(reloadSync, STATE_POLL_MS)
-    return () => clearInterval(timer)
-  }, [reloadSync])
+    if (tick > 0) {
+      void reloadSync()
+      void reloadStatus()
+    }
+  }, [tick, reloadSync, reloadStatus])
   return (
     <ToastProvider>
       <div className="shell">

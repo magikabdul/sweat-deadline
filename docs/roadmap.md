@@ -36,6 +36,10 @@ To be discussed in detail once the MVP works:
   step count (the owner's rule, 20 December 2026). _(done: 0.7.0, see
   [domain/challenges.md](domain/challenges.md#weekly-step-challenge); Garmin's player field names are
   checked after the deployment)_
+- The page refreshes itself, and the weekly ranking gets its final result on the day after the week (owner's
+  requests, 20 December 2026). _(done: 0.8.0, see [frontend/overview.md](frontend/overview.md#refreshing) and
+  [domain/challenges.md](domain/challenges.md#final-result); Garmin's answer for ended weeks is still to be
+  verified on a real week)_
 - Login to the application; a precondition for any access from outside the home network.
 - Forecast of the finish date at the current pace, "at risk" flag.
 - Suggested workout that counts towards several challenges at once.

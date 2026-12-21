@@ -69,7 +69,7 @@ test('the banner follows a refresh made in the synchronisation view', async () =
   await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
 })
 
-test('an open page asks every minute and loads the views again after a new synchronisation', async () => {
+test('an open page asks every minute and loads the views again, once', async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true })
   let runId = 12
   const fetchMock = stubApi((path) =>
@@ -103,5 +103,56 @@ test('the very first successful synchronisation loads the views again too', asyn
   await vi.advanceTimersByTimeAsync(60_000)
 
   await waitFor(() => expect(loads()).toBe(2))
+  vi.useRealTimers()
+})
+
+function show(visibility: DocumentVisibilityState) {
+  vi.spyOn(document, 'visibilityState', 'get').mockReturnValue(visibility)
+  document.dispatchEvent(new Event('visibilitychange'))
+}
+
+const challengeLoads = (fetchMock: ReturnType<typeof stubApi>) =>
+  fetchMock.mock.calls.filter(([path]) => path.startsWith('/api/challenges?')).length
+
+test('a visible page loads its data every minute, a hidden one not at all', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const fetchMock = stubApi()
+  render(<App />)
+  await screen.findByRole('link', { name: 'Miesiąc kroków' })
+
+  await vi.advanceTimersByTimeAsync(60_000)
+  await waitFor(() => expect(challengeLoads(fetchMock)).toBe(2))
+
+  show('hidden')
+  const calls = fetchMock.mock.calls.length
+  await vi.advanceTimersByTimeAsync(180_000)
+  expect(fetchMock.mock.calls).toHaveLength(calls)
+
+  // back to the tab: at once, and only once although the focus event comes too
+  show('visible')
+  window.dispatchEvent(new Event('focus'))
+  await waitFor(() => expect(challengeLoads(fetchMock)).toBe(3))
+  await vi.advanceTimersByTimeAsync(100)
+  expect(challengeLoads(fetchMock)).toBe(3)
+  vi.restoreAllMocks()
+  vi.useRealTimers()
+})
+
+test('a failed background reload keeps the data on screen', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  let broken = false
+  const fetchMock = stubApi((path) =>
+    broken && path.startsWith('/api/challenges?') ? new Response(null, { status: 503 }) : undefined,
+  )
+  render(<App />)
+  await screen.findByRole('link', { name: 'Miesiąc kroków' })
+
+  broken = true
+  await vi.advanceTimersByTimeAsync(60_000)
+
+  await waitFor(() => expect(challengeLoads(fetchMock)).toBe(2))
+  await vi.advanceTimersByTimeAsync(100)
+  expect(screen.getByRole('link', { name: 'Miesiąc kroków' })).toBeDefined()
+  expect(screen.queryByText(/HTTP 503|Wczytuję/)).toBeNull()
   vi.useRealTimers()
 })

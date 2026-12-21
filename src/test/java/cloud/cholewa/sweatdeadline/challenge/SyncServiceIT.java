@@ -10,6 +10,7 @@ import static cloud.cholewa.sweatdeadline.support.GarminSamples.TOKEN;
 import static cloud.cholewa.sweatdeadline.support.GarminSamples.ACTIVE_AD_HOC;
 import static cloud.cholewa.sweatdeadline.support.GarminSamples.VIRTUAL;
 import static cloud.cholewa.sweatdeadline.support.GarminSamples.PODIUM_UUID;
+import static cloud.cholewa.sweatdeadline.support.GarminSamples.PREVIOUS_AD_HOC;
 import static cloud.cholewa.sweatdeadline.support.GarminSamples.WEEKLY_ID;
 import static cloud.cholewa.sweatdeadline.support.GarminSamples.podium;
 import static cloud.cholewa.sweatdeadline.support.GarminSamples.weekly;
@@ -659,6 +660,127 @@ class SyncServiceIT extends IntegrationTest {
         assertThat(ended.pace().status()).isEqualTo(PaceStatus.MISSED);
         assertThat(ended.standing().rank()).isEqualTo(4);
         assertThat(ended.standing().gap()).isEqualByComparingTo("1000");
+    }
+
+    @Test
+    void theWeeksResultIsReadFromTheEndedChallengesAndBecomesFinalTheNextDayAfterNoon() {
+        endedWeekAfterAReadBelowThePodium();
+        GARMIN.respond(PREVIOUS_AD_HOC, 200, weeklyRace(29000));
+        synchronise();
+
+        ChallengeView morning = weeklyView();
+        assertThat(morning.phase()).isEqualTo(ChallengePhase.ENDED);
+        assertThat(morning.standing().rank()).isEqualTo(3);
+        assertThat(morning.standing().finalAt()).isNull();
+
+        at(2026, 12, 14, 12, 45);
+        GARMIN.respond(PREVIOUS_AD_HOC, 200, weeklyRace(31500));
+        SyncRun result = synchronise();
+
+        assertThat(result.getStatus()).isEqualTo(SyncStatus.OK);
+        ChallengeView settled = weeklyView();
+        assertThat(settled.standing().rank()).isEqualTo(2);
+        assertThat(settled.standing().finalAt()).isEqualTo(CLOCK.instant());
+        assertThat(settled.pace().status()).isEqualTo(PaceStatus.DONE);
+        assertThat(settled.progress()).isEqualByComparingTo("31500");
+        assertThat(settled.finalSource()).isEqualTo(FinalSource.COMPLETED);
+        assertThat(latest(challenge(ChallengeSource.AD_HOC, WEEKLY_ID)).getProgressDate())
+            .isEqualTo(LocalDate.of(2026, 12, 13));
+
+        at(2026, 12, 14, 14, 0);
+        int asked = GARMIN.requests(PREVIOUS_AD_HOC).size();
+        synchronise();
+
+        assertThat(GARMIN.requests(PREVIOUS_AD_HOC)).hasSize(asked);
+        assertThat(weeklyView().standing().finalAt()).isEqualTo(settled.standing().finalAt());
+    }
+
+    @Test
+    void aWeekClosedWithoutItsResultStaysClosedWhileItIsReadBeforeNoon() {
+        endedWeekAfterAReadBelowThePodium();
+        GARMIN.respond(PREVIOUS_AD_HOC, 500, "{}");
+        synchronise();
+        Challenge closed = challenge(ChallengeSource.AD_HOC, WEEKLY_ID);
+
+        at(2026, 12, 14, 7, 0);
+        GARMIN.respond(PREVIOUS_AD_HOC, 200, weeklyRace(29000));
+        synchronise();
+
+        Challenge read = challenge(ChallengeSource.AD_HOC, WEEKLY_ID);
+        assertThat(read.getState()).isEqualTo(ChallengeState.ENDED);
+        assertThat(read.getClosedAt()).isEqualTo(closed.getClosedAt());
+        assertThat(read.getFinalSource()).isEqualTo(FinalSource.LAST_SNAPSHOT);
+        assertThat(weeklyView().standing().rank()).isEqualTo(3);
+    }
+
+    @Test
+    void aWeekStillListedAfterNoonIsFinalAtOnceAndNotReadAgain() {
+        GARMIN.respond(NON_COMPLETED, 200, list(steps("75000.0", null)));
+        GARMIN.respond(ACTIVE_AD_HOC, 200, weeklyRace(27000));
+        synchronise();
+        at(2026, 12, 14, 12, 45);
+        synchronise();
+
+        at(2026, 12, 14, 14, 0);
+        GARMIN.respond(ACTIVE_AD_HOC, 200, weeklyRace(99000));
+        synchronise();
+
+        ChallengeView settled = weeklyView();
+        assertThat(settled.standing().finalAt()).isNotNull();
+        assertThat(settled.standing().rank()).isEqualTo(4);
+        assertThat(settled.progress()).isEqualByComparingTo("27000");
+        assertThat(GARMIN.requests(PREVIOUS_AD_HOC)).isEmpty();
+    }
+
+    @Test
+    void anEndedChallengeWithoutTheOwnersStepsIsNoResult() {
+        endedWeekAfterAReadBelowThePodium();
+        at(2026, 12, 14, 12, 45);
+        GARMIN.respond(PREVIOUS_AD_HOC, 200, weeklyRace(31500).replace("\"totalSteps\"", "\"steps\""));
+
+        SyncRun result = synchronise();
+
+        assertThat(result.getAdHocStatus()).isEqualTo(SourceStatus.OK);
+        ChallengeView ended = weeklyView();
+        assertThat(ended.standing().finalAt()).isNull();
+        assertThat(ended.standing().rank()).isEqualTo(4);
+        assertThat(ended.progress()).isEqualByComparingTo("27000");
+    }
+
+    @Test
+    void theFinalResultStaysInSightOnceTheWeekEarnedStepsPodium() {
+        endedWeekAfterAReadBelowThePodium();
+        at(2026, 12, 14, 12, 45);
+        GARMIN.respond(NON_COMPLETED, 200, list(steps("75000.0", null), podium("2026-12-14T12:00:00.0")));
+        GARMIN.respond(PREVIOUS_AD_HOC, 200, weeklyRace(31500));
+        synchronise();
+
+        long weekly = challenge(ChallengeSource.AD_HOC, WEEKLY_ID).getId();
+        assertThat(queries.month(java.time.YearMonth.of(2026, 12)).block()).extracting(ChallengeView::id).contains(weekly);
+        assertThat(queries.endedWeeks().block()).extracting(ChallengeView::id).containsExactly(weekly);
+    }
+
+    @Test
+    void aResultFinalisedOnTheThirdDayIsStillReportedTheNextMorning() {
+        endedWeekAfterAReadBelowThePodium();
+        at(2026, 12, 16, 12, 45);
+        GARMIN.respond(PREVIOUS_AD_HOC, 200, weeklyRace(31500));
+        synchronise();
+        at(2026, 12, 17, 7, 0);
+
+        assertThat(queries.endedWeeks().block()).extracting(ChallengeView::id)
+            .containsExactly(challenge(ChallengeSource.AD_HOC, WEEKLY_ID).getId());
+        at(2026, 12, 18, 7, 0);
+        assertThat(queries.endedWeeks().block()).isEmpty();
+    }
+
+    /** The week of 7-13 December, read on the 10th; on the 14th in the morning Garmin lists it no more. */
+    private void endedWeekAfterAReadBelowThePodium() {
+        GARMIN.respond(NON_COMPLETED, 200, list(steps("75000.0", null)));
+        GARMIN.respond(ACTIVE_AD_HOC, 200, weeklyRace(27000));
+        synchronise();
+        at(2026, 12, 14, 6, 40);
+        GARMIN.respond(ACTIVE_AD_HOC, 200, "{\"challengeDTOs\": []}");
     }
 
     private SyncRun synchronise() {

@@ -5,10 +5,13 @@ import cloud.cholewa.sweatdeadline.garmin.model.GarminChallenge;
 import cloud.cholewa.sweatdeadline.garmin.model.GarminProfile;
 import java.net.URI;
 import java.time.Instant;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
+import java.util.stream.Stream;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpHeaders;
@@ -34,6 +37,7 @@ public class GarminChallengeClient {
     static final String BADGE_CHALLENGE = "/badgechallenge-service/badgeChallenge/{uuid}";
     static final String VIRTUAL_IN_PROGRESS = "/badgechallenge-service/virtualChallenge/inProgress";
     static final String ACTIVE_AD_HOC = "/challenge-service/challenge/active";
+    static final String PREVIOUS_AD_HOC = "/challenge-service/challenge/previous";
     static final String PROFILE = "/userprofile-service/socialProfile";
     static final String LAST_USED_DEVICE = "/device-service/deviceservice/mylastused";
     /** Not verified against the real account yet (docs/garmin/integration.md, "Last watch upload"). */
@@ -53,6 +57,9 @@ public class GarminChallengeClient {
     private static final ParameterizedTypeReference<Map<String, Object>> FIELDS = new ParameterizedTypeReference<>() {
     };
 
+    private static final ParameterizedTypeReference<Object> ANY_TYPE = ParameterizedTypeReference.forType(Object.class);
+
+    private final AtomicBoolean previousFieldsLogged = new AtomicBoolean();
     private final AtomicBoolean fieldsLogged = new AtomicBoolean();
     private final AtomicBoolean playerFieldsLogged = new AtomicBoolean();
     private final WebClient client;
@@ -82,15 +89,18 @@ public class GarminChallengeClient {
 
     /**
      * The owner's running ad-hoc step challenges (the weekly "40K steps" one), each with the owner's own total.
-     * Two requests: the owner's profile id, then {@code challenge-service/challenge/active}.
+     * Two requests: the owner's profile id, then {@code challenge-service/challenge/active}; a third one,
+     * {@code challenge/previous}, only while the latter no longer lists a week of {@code ended}.
+     *
+     * @param ended ids of ended weeks whose final result is still awaited
      */
-    public Mono<List<GarminChallenge>> joinedAdHocChallenges() {
+    public Mono<List<GarminChallenge>> joinedAdHocChallenges(Set<String> ended) {
         return required(get("Garmin own profile", GarminChallengeClient::profileUri,
             PROFILE_TYPE), "Garmin own profile")
-            .flatMap(this::activeAdHoc);
+            .flatMap(profile -> activeAdHoc(profile, ended));
     }
 
-    private Mono<List<GarminChallenge>> activeAdHoc(GarminProfile profile) {
+    private Mono<List<GarminChallenge>> activeAdHoc(GarminProfile profile, Set<String> ended) {
         Long ownerId = profile.ownerId();
         if (ownerId == null) {
             return Mono.error(new GarminException(GarminFailure.BAD_RESPONSE, "Garmin own profile has no profileId"));
@@ -98,7 +108,57 @@ public class GarminChallengeClient {
         return required(get("Garmin ad-hoc challenges", GarminChallengeClient::activeAdHocUri,
             ACTIVE_TYPE), "Garmin ad-hoc challenges")
             .doOnNext(this::logPlayerFields)
-            .map(active -> GarminAdHoc.of(active, ownerId));
+            .map(active -> GarminAdHoc.of(active, ownerId))
+            .flatMap(listed -> withEnded(listed, unlisted(listed, ended), ownerId));
+    }
+
+    private static Set<String> unlisted(List<GarminChallenge> listed, Set<String> ended) {
+        Set<String> missing = new HashSet<>(ended);
+        listed.forEach(challenge -> missing.remove(challenge.uuid()));
+        return missing;
+    }
+
+    private Mono<List<GarminChallenge>> withEnded(List<GarminChallenge> listed, Set<String> missing, long ownerId) {
+        if (missing.isEmpty()) {
+            return Mono.just(listed);
+        }
+        return previousAdHoc(missing, ownerId)
+            .map(previous -> joinedWith(listed, previous));
+    }
+
+    private static List<GarminChallenge> joinedWith(List<GarminChallenge> listed, List<GarminChallenge> previous) {
+        return Stream.concat(listed.stream(), previous.stream()).toList();
+    }
+
+    /**
+     * The ended weeks among {@code wanted}. The answer's shape is not verified, so a failure that does not stop the
+     * synchronisation is only logged: the running week is stored and the result stays marked as not final.
+     */
+    private Mono<List<GarminChallenge>> previousAdHoc(Set<String> wanted, long ownerId) {
+        String call = "Garmin ended ad-hoc challenges";
+        return required(get(call, GarminChallengeClient::previousAdHocUri, ANY_TYPE), call)
+            .doOnNext(this::logPreviousFields)
+            .map(answer -> GarminAdHocPrevious.of(answer, wanted, ownerId))
+            .doOnNext(found -> logFound(wanted, found))
+            .onErrorResume(GarminException.class, GarminChallengeClient::withoutPrevious);
+    }
+
+    private static Mono<List<GarminChallenge>> withoutPrevious(GarminException e) {
+        if (e.getFailure().stopsSynchronisation()) {
+            return Mono.error(e);
+        }
+        log.warn("The final result of the ended week could not be read: {} ({})", e.getMessage(), e.getFailure());
+        return Mono.just(List.of());
+    }
+
+    private void logPreviousFields(Object answer) {
+        if (previousFieldsLogged.compareAndSet(false, true)) {
+            log.info("Garmin ended ad-hoc challenges answer with {}", GarminAdHocPrevious.shape(answer));
+        }
+    }
+
+    private static void logFound(Set<String> wanted, List<GarminChallenge> found) {
+        log.info("{} of {} ended weeks found among the ended ad-hoc challenges", found.size(), wanted.size());
     }
 
     private void logPlayerFields(GarminAdHocChallenges active) {
@@ -190,6 +250,10 @@ public class GarminChallengeClient {
 
     private static URI activeAdHocUri(UriBuilder uri) {
         return uri.path(ACTIVE_AD_HOC).build();
+    }
+
+    private static URI previousAdHocUri(UriBuilder uri) {
+        return uri.path(PREVIOUS_AD_HOC).build();
     }
 
     private static URI exclusivePage(UriBuilder uri, String path, int start, int limit) {

@@ -41,21 +41,23 @@ class ReportComposer {
     private final Clock clock;
     private final ReportProperties properties;
 
-    Report.Morning morning(LocalDate date, DayChanges yesterday, List<ChallengeView> current, SyncState sync) {
+    Report.Morning morning(LocalDate date, DayChanges yesterday, List<ChallengeView> current, SyncState sync,
+                           List<ChallengeView> endedWeeks) {
         boolean stale = notReadToday(date, sync);
         return new Report.Morning(date, stale, warnings(ReportKind.MORNING, stale, "dziś", sync), watch(date, sync),
             changes(yesterday, joined(date, yesterday, current), List.of(), titles(yesterday.ended().stream()
                 .filter(ReportComposer::missed).toList())),
-            today(withoutRanked(current)), ranking(current));
+            today(withoutRanked(current)), ranking(current, reported(endedWeeks, date.minusDays(1))));
     }
 
     /** What is not earned at the end of the evening is not missed yet: it is listed as at risk. */
-    Report.Evening evening(LocalDate date, DayChanges today, List<ChallengeView> current, SyncState sync) {
+    Report.Evening evening(LocalDate date, DayChanges today, List<ChallengeView> current, SyncState sync,
+                           List<ChallengeView> endedWeeks) {
         boolean stale = notReadRecently(sync);
         return new Report.Evening(date, stale, warnings(ReportKind.EVENING, stale, "teraz", sync), watch(date, sync),
             changes(today, titles(today.joined()), titles(today.earned()), List.of()),
             withoutRanked(current).stream().filter(ReportComposer::atRisk).map(ReportComposer::risk).toList(),
-            ranking(current));
+            ranking(current, reported(endedWeeks, date)));
     }
 
     /** The weekly step challenge has no pace: it is in its own section, never among the plans or the risks. */
@@ -67,8 +69,42 @@ class ReportComposer {
         return view.source() == ChallengeSource.AD_HOC;
     }
 
-    private static List<Report.Ranking> ranking(List<ChallengeView> current) {
-        return current.stream().filter(ReportComposer::rankedAndStarted).map(ReportComposer::rankingEntry).toList();
+    /** An ended week is reported while its result is not final, and with the e-mail that follows the final one. */
+    private List<ChallengeView> reported(List<ChallengeView> endedWeeks, LocalDate finalSince) {
+        return endedWeeks.stream().filter(view -> news(view, finalSince)).toList();
+    }
+
+    private boolean news(ChallengeView view, LocalDate finalSince) {
+        Standing standing = view.standing();
+        return standing != null && (standing.finalAt() == null || !dayOf(standing.finalAt()).isBefore(finalSince));
+    }
+
+    /** The ended weeks first, then the running one. */
+    private static List<Report.Ranking> ranking(List<ChallengeView> current, List<ChallengeView> ended) {
+        return Stream.concat(ended.stream().map(ReportComposer::resultEntry),
+            current.stream().filter(ReportComposer::rankedAndStarted).map(ReportComposer::rankingEntry)).toList();
+    }
+
+    private static Report.Ranking resultEntry(ChallengeView view) {
+        return new Report.Ranking(ChallengeTitles.icon(view), ChallengeTitles.title(view), place(view),
+            "%s · tydzień do %s, %s".formatted(result(view), PolishFormat.day(view.endDate()), finality(view.standing())));
+    }
+
+    private static String result(ChallengeView view) {
+        Standing standing = view.standing();
+        if (standing.gap() == null) {
+            return standing.onPodium() ? "Na podium" : "Poza podium";
+        }
+        String steps = PolishFormat.amount(standing.gap(), view.unit());
+        return standing.onPodium()
+            ? "Na podium, przewaga %s nad 4. miejscem".formatted(steps)
+            : "Poza podium, do podium zabrakło %s".formatted(steps);
+    }
+
+    private static String finality(Standing standing) {
+        return standing.finalAt() == null
+            ? "stan z ostatniego odczytu, wynik jeszcze nieostateczny"
+            : "wynik końcowy";
     }
 
     private static boolean rankedAndStarted(ChallengeView view) {
@@ -362,7 +398,7 @@ class ReportComposer {
             && reached.compareTo(view.goal()) >= 0;
     }
 
-    /** A week of steps is never called missed: its final place is not read, and one week does not decide the badge. */
+    /** A week of steps is never called missed: it has its own result, and one week does not decide the badge. */
     private static boolean missed(ChallengeView view) {
         return !view.earned() && !ranked(view);
     }

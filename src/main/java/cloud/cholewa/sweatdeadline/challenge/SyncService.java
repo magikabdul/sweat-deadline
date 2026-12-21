@@ -220,9 +220,18 @@ public class SyncService {
     }
 
     private Mono<SyncRun> readAdHocAndApply(SyncRun run, List<SourceRead> earlier, Instant now, LocalDate today) {
-        return read(ChallengeSource.AD_HOC, garmin.joinedAdHocChallenges(), earlier.getLast())
+        Mono<List<GarminChallenge>> call = awaitedWeeks(today).flatMap(garmin::joinedAdHocChallenges);
+        return read(ChallengeSource.AD_HOC, call, earlier.getLast())
             .map(adHoc -> Pass.of(run, withAdHoc(earlier, adHoc), now, today))
             .flatMap(this::apply);
+    }
+
+    /** Garmin's ids of the ended weeks whose final place is still to be read. */
+    private Mono<Set<String>> awaitedWeeks(LocalDate today) {
+        return challenges.findAll()
+            .filter(challenge -> WeeklyResult.awaited(challenge, today))
+            .map(Challenge::getGarminUuid)
+            .collect(Collectors.toSet());
     }
 
     private static List<SourceRead> withAdHoc(List<SourceRead> earlier, SourceRead adHoc) {
@@ -439,7 +448,9 @@ public class SyncService {
             boolean firstImport = known.firstImport().get(read.source());
             for (GarminChallenge item : unique.values()) {
                 Challenge existing = known.challenges().get(key(read.source(), item.uuid()));
-                steps.add(upsertListed(pass, read.source(), item, existing, firstImport));
+                if (!finalRecorded(existing)) {
+                    steps.add(upsertListed(pass, read.source(), item, existing, firstImport));
+                }
             }
         }
         if (resolution.failure() == null) {
@@ -455,7 +466,10 @@ public class SyncService {
      */
     private Mono<Written> upsertListed(Pass pass, ChallengeSource source, GarminChallenge item, Challenge existing,
                                        boolean firstImport) {
-        Challenge challenge = listed(pass.now(), source, item, existing, firstImport);
+        Challenge listed = listed(pass.now(), source, item, existing, firstImport);
+        boolean settled = settled(listed, item, pass.now());
+        Challenge challenge = settled ? asFinal(listed, pass.now()) : stillClosed(listed, existing);
+        SnapshotSource snapshotSource = settled ? SnapshotSource.COMPLETED : SnapshotSource.LIST;
         if (existing == null && challenge.getUnit() == ChallengeUnit.UNKNOWN) {
             log.warn("Challenge {} uses Garmin unit {} whose scale is not verified; raw values are shown",
                 item.uuid(), item.badgeUnitId());
@@ -463,7 +477,40 @@ public class SyncService {
         boolean upcoming = challenge.getStartDate() != null && pass.today().isBefore(challenge.getStartDate());
         boolean withSnapshot = !upcoming && item.badgeProgressValue() != null;
         return challenges.save(challenge)
-            .flatMap(saved -> saveSnapshot(pass, saved, item, SnapshotSource.LIST, withSnapshot));
+            .flatMap(saved -> saveSnapshot(pass, saved, item, snapshotSource, withSnapshot));
+    }
+
+    /** A week of steps closed before its result is final stays closed while it is read again. */
+    private static Challenge stillClosed(Challenge listed, Challenge existing) {
+        if (existing == null || listed.getSource() != ChallengeSource.AD_HOC || existing.getState() != ChallengeState.ENDED) {
+            return listed;
+        }
+        return listed.toBuilder()
+            .state(ChallengeState.ENDED)
+            .closedAt(existing.getClosedAt())
+            .finalSource(existing.getFinalSource())
+            .build();
+    }
+
+    /** A final result is kept as it is, even while Garmin still lists the week. */
+    private static boolean finalRecorded(Challenge existing) {
+        return existing != null && existing.getRankingFinalAt() != null;
+    }
+
+    /** Whether this reading of a weekly ranking is the final one. */
+    private boolean settled(Challenge challenge, GarminChallenge item, Instant now) {
+        return item.standing() != null && item.standing().complete()
+            && WeeklyResult.settled(challenge.getEndDate(), LocalDateTime.ofInstant(now, clock.getZone()),
+            properties.rankingSettledAt());
+    }
+
+    private static Challenge asFinal(Challenge challenge, Instant now) {
+        return challenge.toBuilder()
+            .state(ChallengeState.ENDED)
+            .closedAt(now)
+            .finalSource(FinalSource.COMPLETED)
+            .rankingFinalAt(now)
+            .build();
     }
 
     private static Challenge listed(Instant now, ChallengeSource source, GarminChallenge item, Challenge existing,

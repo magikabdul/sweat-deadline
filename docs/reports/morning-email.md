@@ -69,7 +69,7 @@ the e-mail goes out. When Garmin was not read **on the day of the report**, the 
 ## Content
 
 The data comes from `ChallengeQueryService`: `day(yesterday)`, `current()` (sorted by risk) and
-`syncState()`, so the weekly step challenge is hidden once Steps Podium is earned, as in the UI.
+`syncState()` and `endedWeeks()`, so the weekly step challenge is hidden once Steps Podium is earned, as in the UI.
 Challenge titles and icons are the UI's (`ChallengeTitles` mirrors `frontend/src/format/names.ts`).
 
 1. Warnings, when there are any.
@@ -78,15 +78,21 @@ Challenge titles and icons are the UI's (`ChallengeTitles` mirrors `frontend/src
      percentage, what is left and until when;
    - on track: one line each with today's required amount;
    - without a measurable pace and not started yet: counted only; finished ones are not mentioned.
-3. **Step ranking** ("Ranking kroków", both e-mails; only while the weekly step challenge runs and is not
-   hidden): place and steps, the steps missing to the podium or the lead over the 4th place, days left. That
-   challenge is in no other list: not behind, not on track, not at risk, not counted
+3. **Step ranking** ("Ranking kroków", both e-mails; only while the weekly step challenge is not hidden):
+   - an ended week first ([final result](../domain/challenges.md#final-result)): place and steps, the lead or
+     what was missing to the podium, and "wynik końcowy" or "stan z ostatniego odczytu, wynik jeszcze
+     nieostateczny". It is listed while it is not final (at most 3 days), and once final: in the evening e-mail
+     of that day and the morning e-mail of the next;
+   - the running week: place and steps, the steps missing to the podium or the lead over the 4th place, days
+     left.
+
+   That challenge is in no other list: not behind, not on track, not at risk, not counted
    ([challenges.md](../domain/challenges.md#weekly-step-challenge)).
 4. **Yesterday**: progress per challenge still open at the end of that day; then challenges ended
    without their goal ("can no longer be finished") and newly joined (yesterday or found this morning).
    Finished challenges (earned by that day or at their goal) are left out entirely; the weekly step
-   challenge stays, it has no step goal. A week of steps is never listed as ended without its goal: its final
-   place is not known ([challenges.md](../domain/challenges.md#weekly-step-challenge)).
+   challenge stays, it has no step goal. A week of steps is never listed as ended without its goal: its result
+   is in the step ranking section.
 
 Only a delta with `fullDay: true` is shown as yesterday's progress. The others are qualified:
 

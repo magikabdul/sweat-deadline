@@ -30,10 +30,17 @@
 
 ## Refreshing
 
-`useAsync` loads a view again when a new successful synchronisation appears (the page asks
-`GET /api/sync` every minute) and keeps what is shown while doing so. Toasts: `components/Toasts.tsx`
-(`useToast`); the manual synchronisation (`manualSync.ts`) follows the run it started and reports
-what changed or why it failed, 409 and 429 in plain words.
+The page keeps itself up to date (owner's request, 20 December 2026). While the tab is visible it loads its
+data again **every minute** (`useRefreshTick.ts`), and **at once** when the owner returns to the tab
+(`visibilitychange`, window `focus`); a hidden tab asks for nothing. The requests go to the application's own
+API only and never cause a call to Garmin.
+
+A reload is quiet: `useAsync` keeps what is shown, so there is no loading line, no toast and no jump of the
+scroll position; a failed one keeps the data too. `App` asks for the synchronisation state first and every
+view loads again with each answer; a manual synchronisation refreshes the state the same way.
+
+Toasts: `components/Toasts.tsx` (`useToast`); the manual synchronisation (`manualSync.ts`) follows the run it
+started and reports what changed or why it failed, 409 and 429 in plain words.
 
 ## Views
 
@@ -41,7 +48,7 @@ Routing is hash based (`#/`, `#/miesiac/2026-11`, `#/dzis`, `#/wczoraj`, `#/wyzw
 
 | View | Data | Notes |
 |------|------|-------|
-| Challenges | `GET /api/challenges?month=`, `GET /api/sync` | month picker; summary tiles with the last synchronisation and the watch's data time; groups by pace status; ring, progress bar with a marker for where one should be today, required pace per day. The weekly step challenge instead shows "Na podium" / "Poza podium" (grouped with those on track / to catch up), place and steps, below the podium a bar towards the 3rd place, and the steps missing or the lead; an ended week says "stan z ostatniego odczytu"; its history tiles show the place and the gap, without a goal line |
+| Challenges | `GET /api/challenges?month=`, `GET /api/sync` | month picker; summary tiles with the last synchronisation and the watch's data time; groups by pace status; ring, progress bar with a marker for where one should be today, required pace per day. The weekly step challenge instead shows "Na podium" / "Poza podium" (grouped with those on track / to catch up), place and steps, below the podium a bar towards the 3rd place, and the steps missing or the lead; an ended week says "wynik końcowy" or "stan z ostatniego odczytu, wynik jeszcze nieostateczny"; its history tiles show the place, the gap and for an ended week whether it is final, without a goal line |
 | Today and yesterday | `GET /api/days/{today\|yesterday}` | a tile per challenge still waiting for progress that day (finished and one-time ones are left out; the weekly step challenge stays, it has no step goal): delta honest about `DeltaQuality` (below) and the total of that day; earned, joined, ending; the day's last synchronisations, earlier ones folded |
 | History | `GET /api/challenges/{id}/history` | tiles, cumulative chart (SVG, no library), table of days with their data quality |
 | Garmin and synchronisation | `GET /api/sync`, `POST /api/sync` | the button (disabled while a run goes), the watch's data time and a pause of the refresh, connection, last and last successful run |

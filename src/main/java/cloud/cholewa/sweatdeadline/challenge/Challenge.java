@@ -39,6 +39,8 @@ public class Challenge {
     private Integer ranking;
     /** Steps of the player the owner's place is measured against ({@code GarminStanding.rivalSteps}). */
     private BigDecimal rivalProgress;
+    /** When the final place of an ended week was recorded; {@code null} while it is not final. */
+    private Instant rankingFinalAt;
     private ChallengeState state;
     private Instant firstSeenAt;
     /** {@code null} when the challenge was already joined at the first import (join date unknown). */

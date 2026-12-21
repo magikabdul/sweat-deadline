@@ -91,3 +91,6 @@ new trigger: `UPDATE sync_run SET trigger = 'SCHEDULED' WHERE trigger = 'AUTOMAT
 
 `0.7.0` (the weekly steps judged by the podium) follows: migration `V6` adds two columns to `challenge`;
 a rollback to `0.6.1` needs nothing.
+
+`0.8.0` (the page refreshes itself, the final weekly result) follows: migration `V7` adds one column to
+`challenge`; a rollback to `0.7.0` needs nothing.

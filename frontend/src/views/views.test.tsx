@@ -67,7 +67,7 @@ test('the weekly steps show the place and the way to the podium, not a step goal
 test('on the podium the weekly steps show the lead and no bar', async () => {
   const onPodium = challenges(warsawToday()).map((challenge) =>
     challenge.standing
-      ? { ...challenge, standing: { rank: 2, onPodium: true, rivalSteps: 23_756, gap: 1_240 } }
+      ? { ...challenge, standing: { rank: 2, onPodium: true, rivalSteps: 23_756, gap: 1_240, finalAt: null } }
       : challenge,
   )
   stubApi((path) => (path.startsWith('/api/challenges?') ? Response.json(onPodium) : undefined))
@@ -79,16 +79,46 @@ test('on the podium the weekly steps show the lead and no bar', async () => {
   expect(within(weekly).queryByRole('progressbar')).toBeNull()
 })
 
-test('an ended week says its place is the one of the last read', async () => {
-  const ended = challenges(warsawToday()).map((challenge) =>
-    challenge.standing ? { ...challenge, phase: 'ENDED' as const, pace: { ...challenge.pace, daysLeft: 0 } } : challenge,
+const endedWeek = (finalAt: string | null) =>
+  challenges(warsawToday()).map((challenge) =>
+    challenge.standing
+      ? {
+          ...challenge,
+          phase: 'ENDED' as const,
+          pace: { ...challenge.pace, daysLeft: 0 },
+          standing: { ...challenge.standing, finalAt },
+        }
+      : challenge,
   )
-  stubApi((path) => (path.startsWith('/api/challenges?') ? Response.json(ended) : undefined))
+
+test('an ended week says its place is not final yet', async () => {
+  stubApi((path) => (path.startsWith('/api/challenges?') ? Response.json(endedWeek(null)) : undefined))
   render(<ChallengesView month="2026-12" />)
 
   const weekly = (await screen.findByRole('link', { name: 'Tygodniowe 40 tys. kroków' })).closest('li')!
-  expect(weekly.textContent).toContain('stan z ostatniego odczytu')
+  expect(weekly.textContent).toContain('stan z ostatniego odczytu, wynik jeszcze nieostateczny')
+  expect(weekly.textContent).toMatch(/Do podium zabrakło 3.412 kroków/)
   expect(weekly.textContent).not.toContain('0 dni')
+})
+
+test('a settled week shows its result as final, on the card and in the history', async () => {
+  const final = endedWeek('2026-12-21T11:30:00Z')
+  stubApi((path) => {
+    if (path.startsWith('/api/challenges?')) {
+      return Response.json(final)
+    }
+    return path.endsWith('/history')
+      ? Response.json({ challenge: final.find((challenge) => challenge.standing), days: [] })
+      : undefined
+  })
+  render(<ChallengesView month="2026-12" />)
+  const weekly = (await screen.findByRole('link', { name: 'Tygodniowe 40 tys. kroków' })).closest('li')!
+  expect(weekly.textContent).toContain('wynik końcowy')
+  expect(weekly.textContent).not.toContain('nieostateczny')
+
+  cleanup()
+  render(<HistoryView id={8} />)
+  expect(await screen.findByText('końcowy')).toBeDefined()
 })
 
 test('the month picker links to the neighbouring months and defaults to this month', async () => {

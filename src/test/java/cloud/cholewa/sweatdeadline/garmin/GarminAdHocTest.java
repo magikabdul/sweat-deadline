@@ -33,25 +33,25 @@ class GarminAdHocTest {
     @Test
     void belowThePodiumTheRivalIsTheThirdPlace() {
         assertThat(standing(player(7L, 500), player(8L, 400), player(9L, 300), player(OWNER, 200), player(10L, 100)))
-            .isEqualTo(new GarminStanding(4, BigDecimal.valueOf(300)));
+            .isEqualTo(new GarminStanding(4, BigDecimal.valueOf(300), true));
     }
 
     @Test
     void onThePodiumTheRivalIsTheBestTotalBelowIt() {
         assertThat(standing(player(7L, 500), player(OWNER, 400), player(8L, 300), player(9L, 200), player(10L, 100)))
-            .isEqualTo(new GarminStanding(2, BigDecimal.valueOf(200)));
+            .isEqualTo(new GarminStanding(2, BigDecimal.valueOf(200), true));
     }
 
     @Test
     void garminsOwnRankingWinsOverTheTotals() {
         assertThat(standing(player(7L, 500), ranked(OWNER, 400, 3), player(8L, 300)))
-            .isEqualTo(new GarminStanding(3, null));
+            .isEqualTo(new GarminStanding(3, null, true));
     }
 
     @Test
     void unreadablePlayerFieldsCountAsNothing() {
         assertThat(standing(Map.of("userProfileId", 7L, "totalSteps", "many"), ranked(OWNER, 400, 0)))
-            .isEqualTo(new GarminStanding(1, null));
+            .isEqualTo(new GarminStanding(1, null, false));
     }
 
     @Test

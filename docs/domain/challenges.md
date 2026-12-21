@@ -58,6 +58,7 @@ synchronisation.
 | `first_seen_at`, `last_seen_at` | synchronisation time | |
 | `joined_seen_at` | synchronisation time | when it first appeared in a joined list; **null** when it was already there at the first import of its list, because the join date is then unknown |
 | `ranking`, `rival_progress` | ad-hoc `players[]` | weekly step challenge only, migration `V6` ([below](#weekly-step-challenge)) |
+| `ranking_final_at` | synchronisation time | when the final place of an ended week was recorded; null while not final, migration `V7` ([below](#final-result)) |
 | `earned_at` | `badgeEarnedDate` | `LocalDateTime`, Garmin's local time |
 | `closed_at`, `final_source` | - | when it was seen ended or left; where the final value came from: `COMPLETED`, `DETAIL`, `LAST_SNAPSHOT` |
 
@@ -116,20 +117,42 @@ a goal: `ChallengeView` has no `goal` and no `percent` for `AD_HOC`, and a `stan
   is the best total below it (the 4th place) and the gap is the lead `own - rival`. With fewer than three
   other players there is no rival and no gap.
 - Status (`pace.status`, no other pace figures): `ON_TRACK` on the podium, `BEHIND` below it; after the week
-  `DONE` or `MISSED` the same way; `UPCOMING` before it, `NOT_APPLICABLE` while the place is not known.
+  `DONE` or `MISSED` the same way (final or not, see below); `UPCOMING` before it, `NOT_APPLICABLE` while the place is not known.
 
-**The place of an ended week is not final.** It is the one of the last read while the challenge was still
-listed: the others may upload their steps later, and the finished ranking is not read (Garmin's
-`challenge/previous` and `isWinner` are not verified). The card of an ended week says "stan z ostatniego
-odczytu", and the morning e-mail never lists a week of steps as ended without its goal.
+### Final result
+
+Garmin goes on collecting an ended week's steps until about noon of the next day and only then settles the
+ranking (the owner's observation), so **Monday gives the verdict**.
+
+- A week is **awaited** while it has ended within the last **3 days**, is not `LEFT` and has no final result.
+  Every synchronisation takes it from `challenge/active`; only when that no longer lists it, one more request
+  goes to `challenge/previous` ([garmin/integration.md](../garmin/integration.md#weekly-step-challenge)).
+- A place read **before 12:30** on the day after the week (`sweat-deadline.sync.ranking-settled-at`) is stored
+  like any reading; the steps count for the week's last day. It is **not final**. A week already closed stays
+  closed while it is read this way.
+- The first reading **at or after** that time is the final result: `ranking_final_at` is set, the state becomes
+  `ENDED`, `final_source` `COMPLETED`, and the row is never changed again. With the hourly refresh this happens
+  by about 13:30.
+- Only a complete answer can be final: the owner's `totalSteps`, and Garmin's `currentRanking` or every other
+  player's total. The podium is the top 3 by place; `isWinner` is not used (its meaning is not verified).
+- When no such answer comes within the 3 days, the week keeps the place of its last read and stays marked as
+  not final.
+
+The card of an ended week says "wynik końcowy", or "stan z ostatniego odczytu, wynik jeszcze nieostateczny".
+The e-mails report an ended week while it is not final, and once more when it has become final
+([reports/morning-email.md](../reports/morning-email.md#content)). The morning e-mail never lists a week of
+steps as ended without its goal.
 
 **Hidden once Steps Podium is earned** (owner's decision): while a challenge whose name contains
 "Steps Podium" runs on a day and has been earned by then, `AD_HOC` challenges are left out of the current
 list, the month list and that day's changes (so also of the morning e-mail). The badge counts also
 once it has left the joined list. They stay stored; when Steps
-Podium ends they show again if still running. A weekly challenge that disappears from `challenge/active` is closed as
+Podium ends they show again if still running. One exception: a week with a
+[final result](#final-result) that had ended by the day the badge was earned stays visible, so the result that
+earned it is not hidden. A weekly challenge that disappears from `challenge/active` is closed as
 `ENDED` with its last snapshot as the final value (`LAST_SNAPSHOT`) when its end date has passed, otherwise as
-`LEFT`; the ended list is never searched for it.
+`LEFT`; the ended badge challenges are never searched for it (the [final result](#final-result) is read
+from the ended ad-hoc ones).
 
 ## Synchronisation
 
