@@ -237,6 +237,53 @@ by Garmin's dictionary label (10 is labelled `weeks` there).
 ONE_TIME challenges (for example "run 15 km in one go", "walk 3 miles on a weekend") have no
 progress: only `badgeEarnedDate` tells whether they are done.
 
+### Badges that are not challenges
+
+Spike of 21 December 2026, read from the owner's Garmin Connect page (`/app/badges`) in a signed-in browser, via the
+requests the page itself sends to `https://connect.garmin.com/gc-api/badge-service/...`. A replay of one of them
+from the page without its own headers was answered 403 and not repeated. **Not verified:** that the same paths
+answer on `connectapi.garmin.com` with the application's Bearer token.
+
+| Endpoint | Returns (verified) |
+|----------|--------------------|
+| `/badge-service/badge/available?showExclusiveBadge=true` | all badges not earned yet: a few hundred entries in one array, no paging (a few hundred KB) |
+| `/badge-service/badge/earned` | all earned badges: one array, no paging (a few hundred KB) |
+| `/badge-service/badge/detail/v3/{badgeId}?followingLimit=7` | one badge with the current progress, plus friends who earned it |
+| `/badge-service/badge/attributes` | dictionaries (types, categories, difficulties, units) |
+
+Also seen in the page's requests, not read: `badge/earned/latest/{profile}` and `badge/leaderboard`.
+
+Fields are the same in the lists and in `detail`: `badgeId`, `badgeKey`, `badgeName`, `badgeCategoryId` (1 activities,
+2 running, 3 cycling, 4 challenges, 5 steps, 6 connect_features, 7 health, 8 tacx_multi_stage, 9 diving, 10 golf),
+`badgeTypeIds` (1 ONE_TIME, 2 TRAINING_CLASS, 3 REPEATABLE, 4 CUMULATIVE, 5 LIMITED_ANNUAL, 6 LIMITED_SINGLE,
+7 SERIES_EVENTS), `badgeUnitId` (same dictionary as for challenges), `badgeTargetValue`, `badgeProgressValue`,
+`badgeEarnedDate`, `badgeEarnedNumber` (how many times earned), `badgeLimitCount` (250 or 50 for repeatable ones),
+`badgeStartDate`, `badgeEndDate` (only about one in five has it), `badgePoints`, `badgeSeriesId`, `premium`. Personal
+fields (`userProfileId`, `displayName`, `fullName`) are in the earned entries and are not needed.
+
+What the lists carry (the numbers below are illustrative, not the owner's):
+
+- `available`: only a small part has a progress (`badgeProgressValue` set), about a third has a target without
+  progress, and more than half are one-time badges with no target. Those with a progress are cumulative or
+  repeatable (for example 4 of 30 days for `walk_1_mile_30_days`, 12 of 30 for `steps_30day_goal`, 40 of 100 for
+  `yoga_100_times`); some are virtual trails already read as virtual challenges. Badges whose key starts with
+  `challenge_` or `virtual_` duplicate the challenge lists.
+- `earned`: nearly all badges are earned once; repeatable ones (for example `sleep_above_75_score_7_days`,
+  `sleep_30_days`, `garmin_coach_graduate`) carry `badgeEarnedNumber` above 1. For a repeatable badge the entry
+  shows the value at the moment of the earning (30 of 30), not the current round.
+- A repeatable badge that was earned **disappears from `available`** (no id is in both lists), so it has no
+  progress in the lists. Its current round is in `detail/v3/{badgeId}`: some days after it was earned,
+  `sleep_30_days` showed a partial value equal to the nights since then (consistent with a counter that restarted
+  and already includes the night just ended). `sleep_above_75_score_7_days` still showed the full 7 of 7 shortly
+  after it was earned, so whether the counter restarts is **not verified**.
+- No progress at all: one-time badges (type 1 with `badgeTargetValue: null`, progress `0`), for example `wellness_sleep_8hr`
+  ("Well Rested"), `activity_sleep_100_score` ("Mythical Sleep"), `activity_temperature_under32f`; only
+  `badgeEarnedDate` says whether they are done.
+
+Cost: one request for `available`, one for `earned` (both are only needed to find what to track), and one `detail`
+per earned repeatable badge to read. **Not verified:** how fresh the progress is (one read each), and whether
+`available` lists Connect+ badges without `showExclusiveBadge=true`.
+
 ### Ad-hoc challenge fields (verified, out of scope)
 
 The owner decided to ignore the ad-hoc challenges of `adhocchallenge-service`: the application does not
