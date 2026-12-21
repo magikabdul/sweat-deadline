@@ -246,8 +246,10 @@ synchronisations and the e-mail wait).
   so progress refreshes about once an hour (`full-interval`) instead of right after an upload. The banner and the
   e-mails word it that way, in the calm `info` tone, **except for `RATE_LIMITED`**: a 429 on the check also
   pauses the automatic synchronisations ([pauses](#automatic-refresh)), so the hourly refresh does not run either;
-  that warning says the automatic refresh is paused until `backoffUntil` and that the scheduled runs, the e-mails and the
-  button still work.
+  that warning says the automatic refresh is paused until `backoffUntil` ("chwilowo wstrzymane" when the pause has just run
+  out and the next check has not run yet) and that the scheduled runs, the e-mails and the button still work. The text is
+  chosen by the code of the latest failed check, not by the running pause: after several 429s one check failing with
+  another code switches it to the hourly wording while the pause of the synchronisations may still run (accepted, rare).
 - **Storage** (decision): in memory, no migration. A restart forgets the count and the pauses alike; the first
   check after it runs at once and the second about 15 minutes later, so the warning returns within about 15 minutes
   of a restart while the check still fails. A stored result would survive a restart but needs a table and writes for

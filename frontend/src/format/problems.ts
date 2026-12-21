@@ -29,8 +29,8 @@ function watchText(problem: SourceProblem, backoffUntil: string | null): string 
       return LOGIN_TEXT(problem)
     case 'REFUSED':
       return problem.code === 'RATE_LIMITED'
-        ? `Garmin ogranicza liczbę zapytań (${lastRead(problem)}). Automatyczne odświeżanie postępu jest wstrzymane do ${
-            backoffUntil ? formatDateTime(backoffUntil) : 'chwili'
+        ? `Garmin ogranicza liczbę zapytań (${lastRead(problem)}). Automatyczne odświeżanie postępu jest ${
+            backoffUntil ? `wstrzymane do ${formatDateTime(backoffUntil)}` : 'chwilowo wstrzymane'
           }; poranna i wieczorna synchronizacja, e-maile i przycisk synchronizacji działają.`
         : `Nie można sprawdzić, kiedy zegarek wysłał dane do Garmin (${lastRead(problem)}). ${HOURLY} Aplikacja próbuje dalej sama.`
     case 'CHANGED':

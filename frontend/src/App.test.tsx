@@ -117,6 +117,23 @@ test('a rate limited watch check says the automatic refresh is paused', async ()
   expect(alert.textContent).not.toContain('raz na godzinę')
 })
 
+test('a rate limited watch check without a running pause does not name an end time', async () => {
+  stubApi((path) =>
+    path === '/api/sync'
+      ? Response.json(
+          syncState({
+            backoffUntil: null,
+            problems: [{ source: 'WATCH', problem: 'REFUSED', code: 'RATE_LIMITED', lastGoodRead: null }],
+          }),
+        )
+      : undefined,
+  )
+  render(<App />)
+
+  const alert = await screen.findByRole('alert')
+  expect(alert.textContent).toContain('jest chwilowo wstrzymane;')
+})
+
 test('stale data is still reported beside a watch check problem', async () => {
   stubApi((path) =>
     path === '/api/sync'

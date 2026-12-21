@@ -30,7 +30,7 @@ final class HealthWarnings {
     private static String of(SourceProblem problem, Function<Instant, String> time, Instant pausedUntil) {
         String lastRead = lastRead(problem.lastGoodRead(), time);
         return switch (problem.source()) {
-            case WATCH -> watch(problem, lastRead, pausedUntil == null ? "chwili" : time.apply(pausedUntil));
+            case WATCH -> watch(problem, lastRead, pause(pausedUntil, time));
             case null, default -> list(problem, lastRead);
         };
     }
@@ -50,7 +50,7 @@ final class HealthWarnings {
         return switch (problem.problem()) {
             case LOGIN -> LOGIN.formatted(lastRead);
             case REFUSED -> GarminFailure.RATE_LIMITED.name().equals(problem.code())
-                ? ("Garmin ogranicza liczbę zapytań (%s). Automatyczne odświeżanie postępu jest wstrzymane do %s;"
+                ? ("Garmin ogranicza liczbę zapytań (%s). Automatyczne odświeżanie postępu jest %s;"
                 + " poranna i wieczorna synchronizacja, e-maile i przycisk synchronizacji działają.")
                     .formatted(lastRead, pausedUntil)
                 : ("Nie można sprawdzić, kiedy zegarek wysłał dane do Garmin (%s). Postęp wyzwań odświeża się więc"
@@ -60,6 +60,11 @@ final class HealthWarnings {
                 + " wyzwań odświeża się więc mniej więcej raz na godzinę, a nie zaraz po synchronizacji zegarka"
                 + " – potrzebna poprawka kodu.").formatted(lastRead);
         };
+    }
+
+    /** The pause may have run out a moment before the next check, then there is no end time to name. */
+    private static String pause(Instant pausedUntil, Function<Instant, String> time) {
+        return pausedUntil == null ? "chwilowo wstrzymane" : "wstrzymane do " + time.apply(pausedUntil);
     }
 
     private static String lastRead(Instant read, Function<Instant, String> time) {

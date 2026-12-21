@@ -68,6 +68,16 @@ class HealthWarningsTest {
     }
 
     @Test
+    void aRateLimitedWatchCheckWithoutARunningPauseDoesNotNameAnEndTime() {
+        List<String> warnings = HealthWarnings.of(
+            List.of(new SourceProblem(GarminSource.WATCH, GarminProblem.REFUSED, "RATE_LIMITED", READ)), at -> "x", null);
+
+        assertThat(warnings).singleElement().asString()
+            .contains("jest chwilowo wstrzymane;")
+            .doesNotContain("wstrzymane do");
+    }
+
+    @Test
     void aChangedWatchAnswerNeedsACodeFix() {
         List<String> warnings = HealthWarnings.of(
             List.of(new SourceProblem(GarminSource.WATCH, GarminProblem.CHANGED, "BAD_RESPONSE", null)), at -> "x", null);
