@@ -11,6 +11,8 @@ const LAST_GOOD_READ = new Date(Date.now() - 30 * 60 * MINUTE_MS).toISOString()
 const MOCK_PROBLEMS: Record<string, SourceProblem[]> = {
   login: [{ source: null, problem: 'LOGIN', code: null, lastGoodRead: LAST_GOOD_READ }],
   refused: [{ source: 'VIRTUAL', problem: 'REFUSED', code: 'FORBIDDEN', lastGoodRead: LAST_GOOD_READ }],
+  watch: [{ source: 'WATCH', problem: 'REFUSED', code: 'UNAVAILABLE', lastGoodRead: LAST_GOOD_READ }],
+  'watch-limited': [{ source: 'WATCH', problem: 'REFUSED', code: 'RATE_LIMITED', lastGoodRead: LAST_GOOD_READ }],
   changed: [{ source: 'BADGE', problem: 'CHANGED', code: 'BAD_RESPONSE', lastGoodRead: LAST_GOOD_READ }],
   many: [
     { source: 'VIRTUAL', problem: 'REFUSED', code: 'FORBIDDEN', lastGoodRead: LAST_GOOD_READ },
@@ -37,6 +39,7 @@ export function mockApi(): Plugin {
     }
     return syncState({
       problems: MOCK_PROBLEMS[process.env.MOCK_PROBLEM ?? ''] ?? [],
+      backoffUntil: process.env.MOCK_PROBLEM === 'watch-limited' ? new Date(startedAt + 90 * MINUTE_MS).toISOString() : null,
       running,
       lastRun: run,
       lastSuccessfulRun: running ? syncRun : run,

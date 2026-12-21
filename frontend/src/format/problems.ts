@@ -6,6 +6,7 @@ const SOURCE_LABELS: Record<NonNullable<SourceProblem['source']>, string> = {
   VIRTUAL: 'wyzwania wirtualne',
   AD_HOC: 'tygodniowe wyzwanie krokowe',
   AVAILABLE: 'nowe wyzwania do dołączenia',
+  WATCH: 'zegarek',
 }
 
 function lastRead(problem: SourceProblem): string {
@@ -16,11 +17,35 @@ function source(problem: SourceProblem): string {
   return problem.source ? SOURCE_LABELS[problem.source] : 'wyzwania'
 }
 
-/** What the owner reads when a Garmin source stopped working; the e-mail uses the same words. */
-export function problemText(problem: SourceProblem): string {
+const LOGIN_TEXT = (problem: SourceProblem) =>
+  `Garmin wymaga ponownego logowania — dane wyzwań nie odświeżają się (${lastRead(problem)}). Uruchom tools/garmin-login.`
+
+const HOURLY = 'Postęp wyzwań odświeża się więc mniej więcej raz na godzinę, a nie zaraz po synchronizacji zegarka.'
+
+/** The failing watch check: the data is read, only the refresh right after an upload is lost. */
+function watchText(problem: SourceProblem, backoffUntil: string | null): string {
   switch (problem.problem) {
     case 'LOGIN':
-      return `Garmin wymaga ponownego logowania — dane wyzwań nie odświeżają się (${lastRead(problem)}). Uruchom tools/garmin-login.`
+      return LOGIN_TEXT(problem)
+    case 'REFUSED':
+      return problem.code === 'RATE_LIMITED'
+        ? `Garmin ogranicza liczbę zapytań (${lastRead(problem)}). Automatyczne odświeżanie postępu jest wstrzymane do ${
+            backoffUntil ? formatDateTime(backoffUntil) : 'chwili'
+          }; poranna i wieczorna synchronizacja, e-maile i przycisk synchronizacji działają.`
+        : `Nie można sprawdzić, kiedy zegarek wysłał dane do Garmin (${lastRead(problem)}). ${HOURLY} Aplikacja próbuje dalej sama.`
+    case 'CHANGED':
+      return `Garmin zmienił odpowiedź na pytanie o czas wysłania danych przez zegarek (${lastRead(problem)}). ${HOURLY} Potrzebna poprawka kodu.`
+  }
+}
+
+/** What the owner reads when a Garmin source stopped working; the e-mail uses the same words. */
+export function problemText(problem: SourceProblem, backoffUntil: string | null = null): string {
+  if (problem.source === 'WATCH') {
+    return watchText(problem, backoffUntil)
+  }
+  switch (problem.problem) {
+    case 'LOGIN':
+      return LOGIN_TEXT(problem)
     case 'REFUSED':
       return `Garmin nie odpowiada na zapytania o ${source(problem)} (${lastRead(problem)}). Aplikacja próbuje dalej sama.`
     case 'CHANGED':
@@ -28,7 +53,15 @@ export function problemText(problem: SourceProblem): string {
   }
 }
 
-/** Whether the owner must act (log in, fix the code) rather than wait. */
-export function problemTone(problem: SourceProblem): 'bad' | 'warn' {
+/** Whether the problem leaves the challenges old: the watch check does not. */
+export function affectsLists(problem: SourceProblem): boolean {
+  return problem.source !== 'WATCH'
+}
+
+/** Whether the owner must act (log in, fix the code), only wait, or merely knows a refresh is slower. */
+export function problemTone(problem: SourceProblem): 'bad' | 'warn' | 'info' {
+  if (problem.source === 'WATCH' && problem.problem !== 'LOGIN') {
+    return 'info'
+  }
   return problem.problem === 'REFUSED' ? 'warn' : 'bad'
 }

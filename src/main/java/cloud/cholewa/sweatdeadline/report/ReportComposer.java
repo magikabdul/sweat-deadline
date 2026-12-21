@@ -11,6 +11,7 @@ import cloud.cholewa.sweatdeadline.challenge.Forecast;
 import cloud.cholewa.sweatdeadline.challenge.ForecastStatus;
 import cloud.cholewa.sweatdeadline.challenge.Pace;
 import cloud.cholewa.sweatdeadline.challenge.PaceStatus;
+import cloud.cholewa.sweatdeadline.challenge.SourceProblem;
 import cloud.cholewa.sweatdeadline.challenge.Standing;
 import cloud.cholewa.sweatdeadline.challenge.SyncState;
 import cloud.cholewa.sweatdeadline.challenge.SyncStatus;
@@ -225,7 +226,7 @@ class ReportComposer {
 
     private List<String> warnings(ReportKind kind, boolean stale, String when, SyncState sync) {
         List<String> warnings = new ArrayList<>();
-        warnings.addAll(HealthWarnings.of(sync.problems(), at -> PolishFormat.dateTime(at, clock.getZone())));
+        warnings.addAll(HealthWarnings.of(sync.problems(), at -> PolishFormat.dateTime(at, clock.getZone()), sync.backoffUntil()));
         if (stale) {
             warnings.add(staleWarning(when, sync));
         }
@@ -233,10 +234,14 @@ class ReportComposer {
             warnings.add("Zegarek nie wysłał nowych danych od %s – liczby mogą być niepełne."
                 .formatted(PolishFormat.dateTime(sync.watchUploadedAt(), clock.getZone())));
         }
-        if (!stale && sync.problems().isEmpty() && sync.lastRun() != null && sync.lastRun().status() != SyncStatus.OK) {
+        if (!stale && noListProblems(sync) && sync.lastRun() != null && sync.lastRun().status() != SyncStatus.OK) {
             warnings.add("Ostatnia synchronizacja była niepełna – część wyzwań może mieć starsze dane.");
         }
         return warnings;
+    }
+
+    private static boolean noListProblems(SyncState sync) {
+        return sync.problems().stream().noneMatch(SourceProblem::affectsLists);
     }
 
     private String staleWarning(String when, SyncState sync) {

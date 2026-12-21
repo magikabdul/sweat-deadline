@@ -7,6 +7,7 @@ import java.sql.Statement;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import cloud.cholewa.sweatdeadline.challenge.GarminBackoff;
+import cloud.cholewa.sweatdeadline.challenge.WatchCheckHealth;
 import cloud.cholewa.sweatdeadline.challenge.SourceStatus;
 import cloud.cholewa.sweatdeadline.challenge.SyncRun;
 import org.junit.jupiter.api.BeforeEach;
@@ -49,6 +50,8 @@ public abstract class IntegrationTest {
     protected DatabaseClient db;
     @Autowired
     private GarminBackoff backoff;
+    @Autowired
+    private WatchCheckHealth watchHealth;
 
     @DynamicPropertySource
     static void properties(DynamicPropertyRegistry registry) {
@@ -101,6 +104,7 @@ public abstract class IntegrationTest {
         GARMIN.reset();
         // the pauses of the refresh are held in memory, shared by the tests of one application context
         backoff.checkSucceeded();
+        watchHealth.succeeded();
         backoff.recordOutcome(SyncRun.builder().badgeStatus(SourceStatus.OK).build());
         // no upload of the watch unless a test brings one
         GARMIN.respond(GarminSamples.LAST_USED, 200, GarminSamples.lastUsed(null));

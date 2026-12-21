@@ -81,6 +81,60 @@ test('a banner tells apart a refusal and a changed answer, and names the last go
   expect(alerts[1].className).toContain('banner--bad')
 })
 
+test('a failing watch check shows a calm banner that says the refresh is only hourly', async () => {
+  stubApi((path) =>
+    path === '/api/sync'
+      ? Response.json(
+          syncState({
+            problems: [{ source: 'WATCH', problem: 'REFUSED', code: 'UNAVAILABLE', lastGoodRead: '2026-12-17T20:40:00Z' }],
+          }),
+        )
+      : undefined,
+  )
+  render(<App />)
+
+  const alert = await screen.findByRole('alert')
+  expect(alert.textContent).toContain('Nie można sprawdzić, kiedy zegarek wysłał dane')
+  expect(alert.textContent).toContain('raz na godzinę')
+  expect(alert.className).toContain('banner--info')
+})
+
+test('a rate limited watch check says the automatic refresh is paused', async () => {
+  stubApi((path) =>
+    path === '/api/sync'
+      ? Response.json(
+          syncState({
+            backoffUntil: '2026-12-17T21:40:00Z',
+            problems: [{ source: 'WATCH', problem: 'REFUSED', code: 'RATE_LIMITED', lastGoodRead: null }],
+          }),
+        )
+      : undefined,
+  )
+  render(<App />)
+
+  const alert = await screen.findByRole('alert')
+  expect(alert.textContent).toContain('Automatyczne odświeżanie postępu jest wstrzymane do')
+  expect(alert.textContent).not.toContain('raz na godzinę')
+})
+
+test('stale data is still reported beside a watch check problem', async () => {
+  stubApi((path) =>
+    path === '/api/sync'
+      ? Response.json(
+          syncState({
+            stale: true,
+            problems: [{ source: 'WATCH', problem: 'CHANGED', code: 'BAD_RESPONSE', lastGoodRead: null }],
+          }),
+        )
+      : undefined,
+  )
+  render(<App />)
+
+  const alerts = await screen.findAllByRole('alert')
+  expect(alerts).toHaveLength(2)
+  expect(alerts[1].textContent).toContain('nieświeże')
+})
+
 test('a banner warns when the data is stale', async () => {
   stubApi((path) => (path === '/api/sync' ? Response.json(syncState({ stale: true })) : undefined))
   render(<App />)

@@ -11,6 +11,8 @@
   --good-bg: #e6f4ec;
   --warn-bg: #fbf1dc;
   --bad-bg: #fbe7e4;
+  --info: #5b7a99;
+  --info-bg: #eaf0f6;
   --radius: 10px;
   font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
   color-scheme: light dark;
@@ -30,6 +32,8 @@
     --good-bg: #17302a;
     --warn-bg: #352c17;
     --bad-bg: #371e1c;
+    --info: #8aa6c4;
+    --info-bg: #1d2733;
   }
 }
 
@@ -207,6 +211,12 @@ h3 {
 .notice--warn {
   background: var(--warn-bg);
   border: 1px solid var(--warn);
+}
+
+.banner--info,
+.notice--info {
+  background: var(--info-bg);
+  border: 1px solid var(--info);
 }
 
 .notice--good,

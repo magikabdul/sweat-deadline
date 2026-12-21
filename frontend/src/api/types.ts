@@ -131,7 +131,7 @@ export type DayChanges = {
 export type ChallengeHistory = { challenge: ChallengeView; days: DayProgress[] }
 
 export type SourceProblem = {
-  source: 'BADGE' | 'VIRTUAL' | 'AD_HOC' | 'AVAILABLE' | null
+  source: 'BADGE' | 'VIRTUAL' | 'AD_HOC' | 'AVAILABLE' | 'WATCH' | null
   problem: 'LOGIN' | 'REFUSED' | 'CHANGED'
   code: string | null
   lastGoodRead: string | null

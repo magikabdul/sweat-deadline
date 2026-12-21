@@ -9,6 +9,7 @@ import static cloud.cholewa.sweatdeadline.support.GarminSamples.list;
 import static cloud.cholewa.sweatdeadline.support.GarminSamples.steps;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import cloud.cholewa.sweatdeadline.garmin.GarminProblem;
 import cloud.cholewa.sweatdeadline.support.GarminSamples;
 import cloud.cholewa.sweatdeadline.support.IntegrationTest;
 import java.time.Instant;
@@ -177,6 +178,50 @@ class SyncRefreshIT extends IntegrationTest {
         assertThat(output.getOut()).contains("lastUsedDeviceUploadTime is missing among [userDeviceId]");
         at(7, 45);
         assertThat(tick()).isNotNull();
+    }
+
+    @Test
+    void warnsAboutTheWatchCheckAfterTwoFailedChecksAndForgetsItAfterOneGoodCheck() {
+        tick();
+        Instant lastKnown = CLOCK.instant();
+        at(7, 50);
+        GARMIN.respond(LAST_USED, 500, "{}");
+        tick();
+        assertThat(queries.syncState().block().problems()).isEmpty();
+
+        at(7, 55);
+        tick();
+        assertThat(GARMIN.requests(LAST_USED)).hasSize(2);
+        assertThat(queries.syncState().block().problems()).isEmpty();
+
+        at(8, 5);
+        tick();
+        assertThat(queries.syncState().block().problems()).singleElement().satisfies(problem -> {
+            assertThat(problem.source()).isEqualTo(GarminSource.WATCH);
+            assertThat(problem.problem()).isEqualTo(GarminProblem.REFUSED);
+            assertThat(problem.code()).isEqualTo("UNAVAILABLE");
+            assertThat(problem.lastGoodRead()).isEqualTo(lastKnown);
+        });
+
+        at(8, 35);
+        GARMIN.respond(LAST_USED, 200, lastUsed(UPLOAD));
+        tick();
+        assertThat(queries.syncState().block().problems()).isEmpty();
+    }
+
+    @Test
+    void aRateLimitedWatchCheckIsReportedWithTheEndOfThePause() {
+        GARMIN.respond(LAST_USED, 429, "{}");
+        tick();
+        at(6, 55);
+        tick();
+
+        SyncState state = queries.syncState().block();
+        assertThat(state.problems()).singleElement().satisfies(problem -> {
+            assertThat(problem.source()).isEqualTo(GarminSource.WATCH);
+            assertThat(problem.code()).isEqualTo("RATE_LIMITED");
+        });
+        assertThat(state.backoffUntil()).isEqualTo(local(7, 25));
     }
 
     private SyncRun tick() {

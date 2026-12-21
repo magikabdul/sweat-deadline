@@ -16,9 +16,11 @@ import reactor.core.publisher.Mono;
  * <p>A source has a problem when its {@value #FAILED_RUNS} latest attempts both failed; a skipped read is no attempt.
  * One good read ends it. A needed login is a problem at once, for the whole access, and replaces the per-source ones.
  *
- * <p>Only list reads count. The light watch check is not recorded in {@code sync_run}: when it fails the checks pause
- * ({@link GarminBackoff}) but the hourly full synchronisation still runs without it, so the data stays fresh and
- * only the watch's upload time is unknown. A run that ends as {@code INTERNAL} leaves the source statuses null, so an
+ * <p>The light watch check is not recorded in {@code sync_run}; {@link WatchCheckHealth} counts its failures in
+ * memory and, once {@value WatchCheckHealth#FAILED_CHECKS} checks in a row failed, it adds the {@code WATCH} problem,
+ * but only while every list reads well: a failing list (a needed login included) already says the data does not
+ * refresh, and a failing token refresh fails the check too. The data stays fresh without the check, only
+ * the refresh after an upload is lost. A run that ends as {@code INTERNAL} leaves the source statuses null, so an
  * error of the application itself is never reported as Garmin's.
  */
 @Component
@@ -28,6 +30,7 @@ public class GarminHealth {
     static final int FAILED_RUNS = 2;
 
     private final SyncRunRepository runs;
+    private final WatchCheckHealth watch;
 
     /**
      * @param loginNeeded      the tokens are unusable and the owner has to log in
@@ -38,8 +41,30 @@ public class GarminHealth {
             return Mono.just(List.of(new SourceProblem(null, GarminProblem.LOGIN, null, lastBadgeRead)));
         }
         return Flux.fromArray(GarminSource.values())
+            .filter(GarminSource::isList)
             .concatMap(this::problem)
-            .collectList();
+            .collectList()
+            .flatMap(this::withWatch);
+    }
+
+    private Mono<List<SourceProblem>> withWatch(List<SourceProblem> lists) {
+        return watch.failure()
+            .filter(failure -> lists.isEmpty())
+            .map(this::watchProblem)
+            .orElseGet(() -> Mono.just(lists));
+    }
+
+    /** The last good check is the latest run that knew the upload time. */
+    private Mono<List<SourceProblem>> watchProblem(GarminFailure failure) {
+        return runs.findFirstByWatchUploadedAtNotNullOrderByStartedAtDesc()
+            .map(SyncRun::getStartedAt)
+            .map(Optional::of)
+            .defaultIfEmpty(Optional.empty())
+            .map(read -> watchProblem(failure, read.orElse(null)));
+    }
+
+    private static List<SourceProblem> watchProblem(GarminFailure failure, Instant lastGoodRead) {
+        return List.of(new SourceProblem(GarminSource.WATCH, failure.problem(), failure.name(), lastGoodRead));
     }
 
     private Mono<SourceProblem> problem(GarminSource source) {
@@ -71,6 +96,7 @@ public class GarminHealth {
             case VIRTUAL -> run.getVirtualErrorCode();
             case AD_HOC -> run.getAdHocErrorCode();
             case AVAILABLE -> run.getAvailableErrorCode();
+            case WATCH -> throw notAList(source);
         };
         return GarminFailure.parse(own)
             .or(() -> GarminFailure.parse(run.getErrorCode()))
@@ -84,6 +110,7 @@ public class GarminHealth {
             case VIRTUAL -> runs.findFirst2ByVirtualStatusNotOrderByStartedAtDesc(SourceStatus.SKIPPED);
             case AD_HOC -> runs.findFirst2ByAdHocStatusNotOrderByStartedAtDesc(SourceStatus.SKIPPED);
             case AVAILABLE -> runs.findFirst2ByAvailableStatusNotOrderByStartedAtDesc(SourceStatus.SKIPPED);
+            case WATCH -> throw notAList(source);
         };
         return latest.collectList().map(list -> failures(source, list));
     }
@@ -103,6 +130,7 @@ public class GarminHealth {
             case VIRTUAL -> runs.findFirstByVirtualStatusOrderByStartedAtDesc(SourceStatus.OK);
             case AD_HOC -> runs.findFirstByAdHocStatusOrderByStartedAtDesc(SourceStatus.OK);
             case AVAILABLE -> runs.findFirstByAvailableStatusOrderByStartedAtDesc(SourceStatus.OK);
+            case WATCH -> throw notAList(source);
         }).map(SyncRun::getStartedAt);
     }
 
@@ -112,6 +140,11 @@ public class GarminHealth {
             case VIRTUAL -> run.getVirtualStatus();
             case AD_HOC -> run.getAdHocStatus();
             case AVAILABLE -> run.getAvailableStatus();
+            case WATCH -> throw notAList(source);
         };
+    }
+
+    private static IllegalArgumentException notAList(GarminSource source) {
+        return new IllegalArgumentException(source + " is not a list read by a run");
     }
 }

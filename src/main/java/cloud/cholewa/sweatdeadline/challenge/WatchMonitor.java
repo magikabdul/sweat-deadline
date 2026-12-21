@@ -18,6 +18,7 @@ public class WatchMonitor {
 
     private final GarminChallengeClient garmin;
     private final GarminBackoff backoff;
+    private final WatchCheckHealth health;
 
     /** Empty when it is not known: the check failed, is paused, or Garmin has no upload to tell of. */
     public Mono<Instant> lastUpload() {
@@ -29,13 +30,19 @@ public class WatchMonitor {
             return Mono.empty();
         }
         return garmin.lastWatchUpload()
-            .doOnSuccess(uploaded -> backoff.checkSucceeded())
+            .doOnSuccess(this::succeeded)
             .onErrorResume(GarminException.class, this::failed);
+    }
+
+    private void succeeded(Instant uploaded) {
+        backoff.checkSucceeded();
+        health.succeeded();
     }
 
     private Mono<Instant> failed(GarminException failure) {
         log.warn("Time of the last watch upload not read: {}", failure.getMessage());
         backoff.checkFailed(failure);
+        health.failed(failure.getFailure());
         return Mono.empty();
     }
 }

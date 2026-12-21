@@ -136,7 +136,9 @@ level and the latest evening one as `evening` (each left out before its first on
 - `problems`: the Garmin sources that stopped working, empty while everything reads well
   ([Garmin health](../domain/challenges.md#garmin-health)). Each entry:
   `{"source": "VIRTUAL", "problem": "REFUSED", "code": "FORBIDDEN", "lastGoodRead": "..."}`; `source` is `BADGE`,
-  `VIRTUAL`, `AD_HOC`, `AVAILABLE` (the list of challenges not joined), or null for a login needed for the whole access (then `code` is null too); `problem` is
+  `VIRTUAL`, `AD_HOC`, `AVAILABLE` (the list of challenges not joined), `WATCH` (the light watch check: the
+  data is read but the refresh after an upload is lost, [see](../domain/challenges.md#the-watch-check-warning); only
+  while every list reads well), or null for a login needed for the whole access (then `code` is null too); `problem` is
   `LOGIN`, `REFUSED` or `CHANGED`; `lastGoodRead` is null when the source was never read.
 
 Actuator (port 8081): `/actuator/health`, `/actuator/health/liveness`,

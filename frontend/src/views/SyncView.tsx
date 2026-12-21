@@ -8,7 +8,7 @@ import {
   SOURCE_STATUS_LABELS,
   TRIGGER_LABELS,
 } from '../format/labels.ts'
-import { problemText, problemTone } from '../format/problems.ts'
+import { affectsLists, problemText, problemTone } from '../format/problems.ts'
 import { formatDateTime, formatSince } from '../format/time.ts'
 import { runManualSync } from '../manualSync.ts'
 import type { Loaded } from '../useAsync.ts'
@@ -84,10 +84,10 @@ function Content({ sync, reload }: Readonly<{ sync: SyncState; reload: Loaded<Sy
         {garmin.refreshExpiresAt && <p className="muted">Odświeżanie ważne do: {formatDateTime(garmin.refreshExpiresAt)}</p>}
         {sync.problems.map((problem) => (
           <p key={problem.source ?? 'ALL'} className={`notice notice--${problemTone(problem)}`}>
-            {problemText(problem)}
+            {problemText(problem, sync.backoffUntil)}
           </p>
         ))}
-        {sync.stale && <p className="notice notice--warn">Dane wyzwań nie były czytane od ponad 18 godzin.</p>}
+        {sync.stale && !sync.problems.some(affectsLists) && <p className="notice notice--warn">Dane wyzwań nie były czytane od ponad 18 godzin.</p>}
       </div>
       <Run title="Ostatnia synchronizacja" run={sync.lastRun} />
       <Run title="Ostatnia udana (wyzwania Garmin)" run={sync.lastSuccessfulRun} />

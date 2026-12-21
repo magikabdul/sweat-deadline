@@ -9,6 +9,7 @@ import static cloud.cholewa.sweatdeadline.support.GarminSamples.steps;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
+import cloud.cholewa.sweatdeadline.garmin.GarminFailure;
 import cloud.cholewa.sweatdeadline.garmin.GarminProblem;
 import cloud.cholewa.sweatdeadline.support.GarminSamples;
 import cloud.cholewa.sweatdeadline.support.IntegrationTest;
@@ -32,6 +33,8 @@ class GarminHealthIT extends IntegrationTest {
     private ChallengeQueryService queries;
     @Autowired
     private SyncRunRepository runs;
+    @Autowired
+    private WatchCheckHealth watchHealth;
 
     private int runCount;
 
@@ -84,6 +87,45 @@ class GarminHealthIT extends IntegrationTest {
         GARMIN.respond(NON_COMPLETED, 401, "{}");
 
         synchronise();
+
+        assertThat(problems()).singleElement().satisfies(problem -> {
+            assertThat(problem.source()).isNull();
+            assertThat(problem.problem()).isEqualTo(GarminProblem.LOGIN);
+        });
+    }
+
+    @Test
+    void aWatchCheckFailingTwiceIsAProblemOfItsOwnWhileTheListsReadWell() {
+        GARMIN.respond(NON_COMPLETED, 200, list());
+        synchronise();
+        watchHealth.failed(GarminFailure.UNAVAILABLE);
+        assertThat(problems()).isEmpty();
+        watchHealth.failed(GarminFailure.UNAVAILABLE);
+
+        assertThat(problems()).extracting(SourceProblem::source, SourceProblem::problem, SourceProblem::code)
+            .containsExactly(tuple(GarminSource.WATCH, GarminProblem.REFUSED, "UNAVAILABLE"));
+
+        watchHealth.succeeded();
+        assertThat(problems()).isEmpty();
+    }
+
+    @Test
+    void aFailingListHidesTheWatchCheckProblem() {
+        GARMIN.respond(NON_COMPLETED, 403, "{}");
+        synchronise();
+        synchronise();
+        watchHealth.failed(GarminFailure.UNAVAILABLE);
+        watchHealth.failed(GarminFailure.UNAVAILABLE);
+
+        assertThat(problems()).extracting(SourceProblem::source).containsExactly(GarminSource.BADGE);
+    }
+
+    @Test
+    void aNeededLoginStaysTheOnlyWarningWhileTheWatchCheckFails() {
+        GARMIN.respond(NON_COMPLETED, 401, "{}");
+        synchronise();
+        watchHealth.failed(GarminFailure.LOGIN_REQUIRED);
+        watchHealth.failed(GarminFailure.LOGIN_REQUIRED);
 
         assertThat(problems()).singleElement().satisfies(problem -> {
             assertThat(problem.source()).isNull();

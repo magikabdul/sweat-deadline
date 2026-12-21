@@ -68,9 +68,11 @@ Routing is hash based (`#/`, `#/miesiac/2026-11`, `#/dzis`, `#/wczoraj`, `#/nowe
 A banner over every view warns about every entry of `problems` (one banner each, [Garmin
 health](../domain/challenges.md#garmin-health)), and about `stale` when there is none. Red when the owner must act
 (`LOGIN`: log in again; `CHANGED`: Garmin's answer changed, the code needs a fix), yellow when Garmin only refuses
-for now (`REFUSED`). It names what does not work and the last good read, links to the synchronisation view (which
+for now (`REFUSED`), and a calm grey-blue (`info`) for `WATCH`: the watch check does not work, so progress refreshes
+only hourly (or, for `RATE_LIMITED`, the automatic refresh is paused until `backoffUntil`). The `stale` banner is
+shown beside a `WATCH` banner but not beside a list problem. It names what does not work and the last good read, links to the synchronisation view (which
 repeats the problems) and disappears by itself once the source reads well; it cannot be dismissed (owner's decision:
-the point is a lasting signal). `npm run dev:mock` shows each situation with `MOCK_PROBLEM=login|refused|changed|many`. The list of challenges not joined is a source of its own ("nowe wyzwania do dołączenia").
+the point is a lasting signal). `npm run dev:mock` shows each situation with `MOCK_PROBLEM=login|refused|changed|many|watch|watch-limited`. The list of challenges not joined is a source of its own ("nowe wyzwania do dołączenia").
 
 ## Honesty about data quality
 
