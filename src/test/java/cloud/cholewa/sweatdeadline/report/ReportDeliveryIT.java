@@ -286,6 +286,18 @@ class ReportDeliveryIT extends IntegrationTest {
     }
 
     @Test
+    void aScheduledReportDoesNotWaitWhileTheWatchCheckFails() {
+        GARMIN.respond(LAST_USED, 500, "{}");
+
+        ReportDelivery delivery = reports.send(ReportKind.MORNING, ReportTrigger.SCHEDULED).block();
+
+        assertThat(delivery.getStatus()).isEqualTo(DeliveryStatus.SENT);
+        // the failed check pauses the checks, so the wait ends at once instead of polling for 30 minutes
+        assertThat(GARMIN.requests(LAST_USED)).hasSizeLessThanOrEqualTo(3);
+        assertThat(SMTP.getReceivedMessages()).hasSize(1);
+    }
+
+    @Test
     void aManualReportDoesNotWaitForTheWatch() {
         GARMIN.respond(LAST_USED, 200, lastUsed(Instant.parse("2026-12-10T15:00:00Z")));
 

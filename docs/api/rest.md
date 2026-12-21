@@ -110,6 +110,7 @@ level and the latest evening one as `evening` (each left out before its first on
   "running": false,
   "watchUploadedAt": "...",
   "backoffUntil": null,
+  "syncBackoffUntil": null,
   "lastRun": {"id": 12, "trigger": "SCHEDULED", "startedAt": "...", "finishedAt": "...", "status": "OK",
               "badgeStatus": "OK", "virtualStatus": "OK", "adHocStatus": "OK", "availableStatus": "OK", "errorCode": null, "error": null,
               "challenges": 8, "snapshots": 7, "changed": 2, "watchUploadedAt": "..."},
@@ -122,7 +123,8 @@ level and the latest evening one as `evening` (each left out before its first on
 - `garmin.state`: `READY`, `NOT_CONFIGURED` (encryption key missing or invalid), `NO_TOKENS`,
   `LOGIN_REQUIRED`; `reason` says what to do in plain words.
 - `watchUploadedAt`: when the watch had last uploaded to Garmin, as of the latest run that knew
-  it; left out or null when unknown. `backoffUntil`: the automatic refresh is
+  it; left out or null when unknown. `syncBackoffUntil`: the end of the pause of the automatic synchronisations alone (the hourly refresh), null
+  while they run even if the watch check is paused; `backoffUntil`: the automatic refresh is
   [paused](../domain/challenges.md#automatic-refresh) until then.
 - `trigger`: `SCHEDULED`, `STARTUP`, `MANUAL` or `AUTOMATIC`; `changed`: challenges whose reading
   differs from the one before.
@@ -136,7 +138,9 @@ level and the latest evening one as `evening` (each left out before its first on
 - `problems`: the Garmin sources that stopped working, empty while everything reads well
   ([Garmin health](../domain/challenges.md#garmin-health)). Each entry:
   `{"source": "VIRTUAL", "problem": "REFUSED", "code": "FORBIDDEN", "lastGoodRead": "..."}`; `source` is `BADGE`,
-  `VIRTUAL`, `AD_HOC`, `AVAILABLE` (the list of challenges not joined), or null for a login needed for the whole access (then `code` is null too); `problem` is
+  `VIRTUAL`, `AD_HOC`, `AVAILABLE` (the list of challenges not joined), `WATCH` (the light watch check: the
+  data is read but the refresh after an upload is lost, [see](../domain/challenges.md#the-watch-check-warning); only
+  while every list reads well), or null for a login needed for the whole access (then `code` is null too); `problem` is
   `LOGIN`, `REFUSED` or `CHANGED`; `lastGoodRead` is null when the source was never read.
 
 Actuator (port 8081): `/actuator/health`, `/actuator/health/liveness`,

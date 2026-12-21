@@ -53,7 +53,9 @@ anyway with a warning that the watch has sent nothing new since that time.
 | morning | within 9 hours (`morning-watch-max-age`), i.e. since about 22:00 the evening before |
 | evening | within 2 hours (`evening-watch-max-age`) |
 
-When the upload time cannot be read there is no waiting. A manual send never waits. The day is
+When the upload time cannot be read there is no waiting; that includes a failing or paused watch check, so such a
+check never delays the e-mail by the 30 minutes. The e-mail then carries the
+[watch check warning](../domain/challenges.md#the-watch-check-warning) once the check has failed twice in a row. A manual send never waits. The day is
 claimed after the wait, so the once-a-day rule and the retries are unchanged. Each e-mail names the
 time of the watch's data ("Dane z zegarka z ...").
 
@@ -66,7 +68,7 @@ the e-mail goes out. When Garmin was not read **on the day of the report**, the 
 "nieaktualne dane" and the e-mail starts with a warning naming the time of the last read
 (`stale: true` in the delivery). A Garmin source that stopped working ([Garmin health](../domain/challenges.md#garmin-health):
 a needed login, a refusal or a changed answer, with the time of its last good read) is a warning too, worded as in
-the application's banner, and then the "partial last run" warning is left out as redundant.
+the application's banner (the watch check one says progress refreshes only about hourly, or that the automatic refresh is paused when Garmin limits the requests; it never makes the data "nieaktualne"), and then the "partial last run" warning is left out as redundant.
 
 ## Content
 

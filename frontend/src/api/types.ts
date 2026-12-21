@@ -131,7 +131,7 @@ export type DayChanges = {
 export type ChallengeHistory = { challenge: ChallengeView; days: DayProgress[] }
 
 export type SourceProblem = {
-  source: 'BADGE' | 'VIRTUAL' | 'AD_HOC' | 'AVAILABLE' | null
+  source: 'BADGE' | 'VIRTUAL' | 'AD_HOC' | 'AVAILABLE' | 'WATCH' | null
   problem: 'LOGIN' | 'REFUSED' | 'CHANGED'
   code: string | null
   lastGoodRead: string | null
@@ -153,6 +153,7 @@ export type SyncState = {
   problems: SourceProblem[]
   watchUploadedAt: string | null
   backoffUntil: string | null
+  syncBackoffUntil: string | null
 }
 
 /** A badge challenge the owner has not joined (docs/api/rest.md, "AvailableView"). */

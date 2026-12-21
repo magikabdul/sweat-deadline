@@ -138,7 +138,8 @@ public class ChallengeQueryService {
         SyncRunView success = read.getT3().orElse(null);
         boolean stale = success == null || isStale(success.startedAt());
         return new SyncState(read.getT1(), read.getT1().loginNeeded(), sync.isRunning(), read.getT2().orElse(null),
-            success, stale, problems, read.getT4().orElse(null), backoff.until().orElse(null));
+            success, stale, problems, read.getT4().orElse(null), backoff.until().orElse(null),
+            backoff.syncUntil().orElse(null));
     }
 
     /**

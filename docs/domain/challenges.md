@@ -213,10 +213,8 @@ visible. `GarminHealth` computes it from `sync_run` (nothing else is stored) and
 - **What counts as a changed answer**: whatever raises `BAD_RESPONSE` while a list is read, such as a body that
   is not a list, a missing profile id or an unreadable response. Not counted (open): the answer for ended
   weeks (`challenge/previous`, the final ranking), which is only logged because the running week is still stored.
-- **Not counted**: the light watch check is not recorded in `sync_run`. When it fails (Garmin changed or
-  removed `mylastused`) the checks pause, but the full synchronisation still runs every `full-interval` without
-  it, so the data stays fresh; only the watch's upload time is unknown (no "watch silent" warning, the e-mails
-  wait for the watch only up to `watch-wait`). A run that ends as `INTERNAL` leaves the source statuses empty, so an
+- **Not counted among the list attempts**: the light watch check is not recorded in `sync_run`; see
+  [the watch check](#the-watch-check-warning) below. A run that ends as `INTERNAL` leaves the source statuses empty, so an
   error of the application itself is never reported as Garmin's. A failure before any list is read (token refresh)
   fails every list (`UNAVAILABLE`, or `BAD_RESPONSE` for an unreadable answer), it is not skipped. A body that cannot
   be decoded is `BAD_RESPONSE` for the list it came from. The list of challenges not joined is the fourth source: its
@@ -226,6 +224,40 @@ visible. `GarminHealth` computes it from `sync_run` (nothing else is stored) and
   and start-up runs are at least `min-interval` (10 minutes) apart and automatic ones an hour unless the watch
   uploaded, but the scheduled and e-mail runs are not limited, so two quick runs (even two manual ones 10 minutes
   apart) can raise the warning. That is accepted: it clears itself with the next good read.
+
+### The watch check warning
+
+The light watch check ([automatic refresh](#automatic-refresh)) has a warning of its own, source `WATCH`
+(`WatchCheckHealth`, in memory, fed by `WatchMonitor` with every check that really ran: the ticks, the
+synchronisations and the e-mail wait).
+
+- **When**: the **two latest checks both failed**. A check skipped by the pause is no attempt. After the first
+  failure the checks pause for 15 minutes (`backoff-initial`), so the second attempt comes about 15 minutes later and
+  the warning appears then (the pause only grows after further failures: 30 min, 1 h, up to 4 h). One failure
+  in between shows nothing.
+- **When it ends**: one good check. The check does not run during a pause, so after Garmin recovers the warning can
+  stay up for as long as the current pause lasts (up to 4 hours); no extra request is made to clear it earlier.
+- **Kind**: the failure of the latest check, as in the table above (`REFUSED`, `CHANGED`; `LOGIN` is shown as the
+  usual login warning). `lastGoodRead` is the start of the latest run that knew the watch's upload time (null: none).
+- **Only while every list reads well.** A failing list, a needed login included, already says that the data does
+  not refresh, and a failing token refresh fails the check too; the watch entry would only add noise. So a needed
+  login stays the single `LOGIN` warning.
+- **Meaning for the owner**: the data is still read, but the application no longer notices the watch's uploads,
+  so progress refreshes about once an hour (`full-interval`) instead of right after an upload. The banner and the
+  e-mails word it that way, in the calm `info` tone, **except while the automatic synchronisations are paused**
+  (`syncBackoffUntil` is set; a 429 on the check pauses them too, [pauses](#automatic-refresh)): then the hourly
+  refresh does not run either, and the warning says the automatic refresh is paused until that time and that the
+  scheduled runs, the e-mails and the button still work. The wording follows the running synchronisation pause, not
+  the code of the failed check, so it is right after a good synchronisation ended the pause and in the minutes
+  between a pause running out and the next check.
+- **Storage** (decision): in memory, no migration. A restart forgets the count and the pauses alike; the first
+  check after it runs at once and the second about 15 minutes later, so the warning returns within about 15 minutes
+  of a restart while the check still fails. A stored result would survive a restart but needs a table and writes for
+  a mild warning that restarts rarely hide.
+- It does not make the data `stale`: the stale banner and e-mail warning count only list problems.
+- **E-mail wait** (`WatchWait`): while the check fails or is paused the upload time is unknown and the wait
+  ends at once, so a failing check never delays an e-mail by the 30 minutes; the e-mail carries the warning instead
+  (a test covers it).
 
 ### Schedule
 

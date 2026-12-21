@@ -48,6 +48,10 @@ To be discussed in detail once the MVP works:
   good read, and tell a login, a refusal and a changed answer apart (owner's request, 21 December 2026).
   _(done: 0.10.0, see [domain/challenges.md](domain/challenges.md#garmin-health); open: a changed answer for the
   ended weeks is not detected)_
+- Warning for a failing light watch check, added to the Garmin health warning: banner and e-mails say the refresh is
+  only hourly (owner's request, 21 December 2026). _(done: 0.12.0, see
+  [domain/challenges.md](domain/challenges.md#the-watch-check-warning); a real failing check cannot be provoked in the
+  cluster, so it is covered by tests only)_
 - Suggested workout that counts towards several challenges at once.
 - Reminder about badge challenges not joined yet, read from `badgeChallenge/available` only (no virtual trails and
   no weekly step challenge), repeated daily, in the morning e-mail only, with a "not interested" action that hides a

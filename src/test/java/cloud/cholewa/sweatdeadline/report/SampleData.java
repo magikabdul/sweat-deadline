@@ -142,7 +142,7 @@ final class SampleData {
 
     static SyncState readAt(int hour, int minute) {
         SyncRunView run = run(at(TODAY, hour, minute), SyncStatus.OK);
-        return new SyncState(null, false, false, run, run, false, List.of(), null, null);
+        return new SyncState(null, false, false, run, run, false, List.of(), null, null, null);
     }
 
     static DayChanges day(DayChanges.Entry... entries) {
@@ -170,17 +170,17 @@ final class SampleData {
 
     static SyncState read(SyncStatus status) {
         SyncRunView run = run(at(TODAY, 6, 40), status);
-        return new SyncState(null, false, false, run, run, false, List.of(), null, null);
+        return new SyncState(null, false, false, run, run, false, List.of(), null, null, null);
     }
 
     static SyncState staleAndLoggedOut() {
         SyncRunView success = run(at(TODAY.minusDays(2), 23, 45), SyncStatus.OK);
         return new SyncState(null, true, false, run(at(TODAY, 6, 40), SyncStatus.FAILED), success, false,
-            List.of(new SourceProblem(null, GarminProblem.LOGIN, null, success.startedAt())), null, null);
+            List.of(new SourceProblem(null, GarminProblem.LOGIN, null, success.startedAt())), null, null, null);
     }
 
     static SyncState neverRead() {
-        return new SyncState(null, false, false, null, null, true, List.of(), null, null);
+        return new SyncState(null, false, false, null, null, true, List.of(), null, null, null);
     }
 
     private static SyncRunView run(Instant startedAt, SyncStatus status) {
