@@ -51,7 +51,9 @@ To be discussed in detail once the MVP works:
 - Suggested workout that counts towards several challenges at once.
 - Reminder about badge challenges not joined yet, read from `badgeChallenge/available` only (no virtual trails and
   no weekly step challenge), repeated daily, in the morning e-mail only, with a "not interested" action that hides a
-  challenge for good (owner's decision, 21 December 2026; next after the Garmin warning).
+  challenge for good (owner's decision, 21 December 2026). _(done: 0.11.0, see
+  [domain/challenges.md](domain/challenges.md#available-challenges); the list is checked against Garmin Connect
+  after the deployment, and whether `available` honours `includeExclusive` and lists upcoming challenges is open)_
 - Spike on Garmin's badges, the "hidden" challenges such as a sleep streak, which the owner wants to come back to.
 - Streaks and a monthly summary.
 - Discord alert when a challenge is at risk. The owner's `notification-service` accepts messages

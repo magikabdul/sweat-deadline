@@ -22,6 +22,7 @@ final class HtmlLayout extends ReportLayout {
     private static final String BLOCK = "<div style=\"";
     private static final String MUTED_BLOCK = BLOCK + "color:";
     private static final String END = "</div>";
+    private static final String DIV = "<div>";
     private static final String SPACED_CARD = BLOCK + CARD + "padding:12px;margin-bottom:8px;\">";
 
     private final StringBuilder out = new StringBuilder();
@@ -86,10 +87,36 @@ final class HtmlLayout extends ReportLayout {
         ranking.forEach(this::rankingEntry);
     }
 
+    @Override
+    void offers(Report.Offers offers) {
+        if (offers.isEmpty()) {
+            return;
+        }
+        heading("Wyzwania, do których nie dołączyłeś");
+        subheading("Już trwają – każdy dzień zwłoki podnosi potrzebne tempo", offers.running());
+        offers.running().forEach(offer -> offerEntry(offer, WARN));
+        subheading("Startują wkrótce", offers.upcoming());
+        offers.upcoming().forEach(offer -> offerEntry(offer, MUTED));
+        add(MUTED_BLOCK + MUTED + ";\">Dołączasz w Garmin Connect. Niechciane wyzwanie ukryjesz w aplikacji: Nowe wyzwania, Nie interesuje mnie." + END);
+    }
+
+    private void subheading(String text, List<Report.Offer> offers) {
+        if (!offers.isEmpty()) {
+            add(MUTED_BLOCK + MUTED + ";font-weight:600;margin-top:6px;\">" + escape(text) + END);
+        }
+    }
+
+    private void offerEntry(Report.Offer offer, String noteColor) {
+        add(SPACED_CARD
+            + BLOCK + "font-weight:600;\">" + offer.icon() + " " + escape(offer.name()) + END
+            + DIV + escape(offer.detail()) + END
+            + BLOCK + "margin-top:4px;color:" + noteColor + ";\">" + escape(offer.note()) + END + END);
+    }
+
     private void rankingEntry(Report.Ranking entry) {
         add(SPACED_CARD
             + BLOCK + "font-weight:600;\">" + entry.icon() + " " + escape(entry.name()) + END
-            + "<div>" + escape(entry.place()) + END
+            + DIV + escape(entry.place()) + END
             + MUTED_BLOCK + MUTED + ";\">" + escape(entry.gap()) + END + END);
     }
 
@@ -139,7 +166,7 @@ final class HtmlLayout extends ReportLayout {
         add(SPACED_CARD
             + titleRow(card.icon(), card.name(), "dziś " + card.requiredToday())
             + bar(card.percent())
-            + "<div>" + escape(card.progress()) + " · " + card.percent() + "% <span style=\"color:" + MUTED + ";\">(plan: "
+            + DIV + escape(card.progress()) + " · " + card.percent() + "% <span style=\"color:" + MUTED + ";\">(plan: "
             + card.expectedPercent() + "%)</span>" + END
             + MUTED_BLOCK + MUTED + ";\">" + escape(card.remaining()) + END
             + forecast(card.forecast()) + END);

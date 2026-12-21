@@ -14,6 +14,7 @@ public record SyncRunView(
     SourceStatus badgeStatus,
     SourceStatus virtualStatus,
     SourceStatus adHocStatus,
+    SourceStatus availableStatus,
     String errorCode,
     String error,
     Integer challenges,
@@ -24,7 +25,7 @@ public record SyncRunView(
 
     public static SyncRunView of(SyncRun run) {
         return new SyncRunView(run.getId(), run.getTrigger(), run.getStartedAt(), run.getFinishedAt(), run.getStatus(),
-            run.getBadgeStatus(), run.getVirtualStatus(), run.getAdHocStatus(), run.getErrorCode(), run.getError(), run.getChallenges(),
+            run.getBadgeStatus(), run.getVirtualStatus(), run.getAdHocStatus(), run.getAvailableStatus(), run.getErrorCode(), run.getError(), run.getChallenges(),
             run.getSnapshots(), run.getWatchUploadedAt(), run.getChanged());
     }
 }

@@ -107,6 +107,8 @@ export type SyncRunView = {
   badgeStatus: 'OK' | 'FAILED' | 'SKIPPED' | null
   virtualStatus: 'OK' | 'FAILED' | 'SKIPPED' | null
   adHocStatus: 'OK' | 'FAILED' | 'SKIPPED' | null
+  /** null: the list was not due in that run (it is read every 6 hours at most) */
+  availableStatus: 'OK' | 'FAILED' | 'SKIPPED' | null
   errorCode: string | null
   error: string | null
   challenges: number | null
@@ -129,7 +131,7 @@ export type DayChanges = {
 export type ChallengeHistory = { challenge: ChallengeView; days: DayProgress[] }
 
 export type SourceProblem = {
-  source: 'BADGE' | 'VIRTUAL' | 'AD_HOC' | null
+  source: 'BADGE' | 'VIRTUAL' | 'AD_HOC' | 'AVAILABLE' | null
   problem: 'LOGIN' | 'REFUSED' | 'CHANGED'
   code: string | null
   lastGoodRead: string | null
@@ -152,5 +154,28 @@ export type SyncState = {
   watchUploadedAt: string | null
   backoffUntil: string | null
 }
+
+/** A badge challenge the owner has not joined (docs/api/rest.md, "AvailableView"). */
+export type AvailableChallenge = {
+  id: number
+  name: string
+  badgeKey: string | null
+  categoryId: number | null
+  unit: ChallengeUnit
+  unitId: number | null
+  goal: number | null
+  startDate: string | null
+  endDate: string | null
+  phase: 'UPCOMING' | 'RUNNING'
+  daysToStart: number | null
+  daysRunning: number | null
+  daysLeft: number | null
+  requiredPerDay: number | null
+  plannedPerDay: number | null
+  firstSeenAt: string
+  hiddenAt: string | null
+}
+
+export type AvailableChallenges = { available: AvailableChallenge[]; hidden: AvailableChallenge[] }
 
 export type AppStatus = { application: string; version: string }

@@ -57,6 +57,8 @@ sweat-deadline:
     backoff-max: 4h
     # Garmin settles a week's step ranking about noon of the next day; a margin on top
     ranking-settled-at: "12:30"
+    # the list of badge challenges not joined changes a few times a month: read it at most this often
+    available-interval: 6h
   report:
     scheduling-enabled: true
     cron: ${REPORT_CRON:0 0 7 * * *}

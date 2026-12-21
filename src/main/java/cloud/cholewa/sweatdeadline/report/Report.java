@@ -24,7 +24,7 @@ public sealed interface Report {
 
     /** Yesterday's progress and today's plan. */
     record Morning(LocalDate date, boolean stale, List<String> warnings, String watch, Changes yesterday, Today today,
-                   List<Ranking> ranking) implements Report {
+                   List<Ranking> ranking, Offers offers) implements Report {
 
         @Override
         public ReportKind kind() {
@@ -108,6 +108,21 @@ public sealed interface Report {
      * challenge has no forecast or too few days to make one.
      */
     record Forecast(String text, boolean warn) {
+    }
+
+    /**
+     * Garmin badge challenges the owner has not joined (morning only): the ones already running first, because every
+     * day of delay raises the pace needed, then the ones that start soon.
+     */
+    record Offers(List<Offer> running, List<Offer> upcoming) {
+
+        boolean isEmpty() {
+            return running.isEmpty() && upcoming.isEmpty();
+        }
+    }
+
+    /** One challenge to join: {@code detail} is its goal and dates, {@code note} what waiting costs or when it starts. */
+    record Offer(String icon, String name, String detail, String note) {
     }
 
     /** The weekly step challenge: {@code place} is the owner's place and steps, {@code gap} the way to the podium. */

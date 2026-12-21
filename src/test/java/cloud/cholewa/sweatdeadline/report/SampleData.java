@@ -1,5 +1,6 @@
 package cloud.cholewa.sweatdeadline.report;
 
+import cloud.cholewa.sweatdeadline.challenge.AvailableView;
 import cloud.cholewa.sweatdeadline.challenge.ChallengeKind;
 import cloud.cholewa.sweatdeadline.challenge.ChallengePhase;
 import cloud.cholewa.sweatdeadline.challenge.ChallengeSource;
@@ -78,6 +79,17 @@ final class SampleData {
             ChallengeKind.CUMULATIVE, 4, ChallengeUnit.STEPS, 5, null, TODAY.minusDays(7), TODAY.minusDays(1),
             ChallengeState.ENDED, ChallengePhase.ENDED, new BigDecimal("24996"), at(TODAY, 6, 40), null, false, null,
             null, null, new Pace(PaceStatus.MISSED, 0L, null, null, null, null, null), standing, null);
+    }
+
+    /** A challenge that has been running for 17 days and one that starts in 14: what the owner has not joined. */
+    static List<AvailableView> available() {
+        return List.of(
+            new AvailableView(1, "Run 300 km", "challenge_total_run_300km_2026_12", 1, ChallengeUnit.DISTANCE_M, 1,
+                new BigDecimal("300000"), LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 31), ChallengePhase.RUNNING,
+                null, 17L, 14L, new BigDecimal("21428.571"), new BigDecimal("9677.419"), null, null),
+            new AvailableView(2, "Step Month", "challenge_total_step_300k_2027_01", 4, ChallengeUnit.STEPS, 5,
+                new BigDecimal("300000"), LocalDate.of(2027, 1, 1), LocalDate.of(2027, 1, 31), ChallengePhase.UPCOMING,
+                14L, null, 31L, new BigDecimal("9677.419"), new BigDecimal("9677.419"), null, null));
     }
 
     static List<ChallengeView> current() {
@@ -172,7 +184,7 @@ final class SampleData {
     }
 
     private static SyncRunView run(Instant startedAt, SyncStatus status) {
-        return new SyncRunView(1, SyncTrigger.SCHEDULED, startedAt, startedAt, status, null, null, null, null, null,
+        return new SyncRunView(1, SyncTrigger.SCHEDULED, startedAt, startedAt, status, null, null, null, null, null, null,
             null, null, null, null);
     }
 

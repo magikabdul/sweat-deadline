@@ -37,18 +37,18 @@ public class GarminHealth {
         if (loginNeeded) {
             return Mono.just(List.of(new SourceProblem(null, GarminProblem.LOGIN, null, lastBadgeRead)));
         }
-        return Flux.fromArray(ChallengeSource.values())
+        return Flux.fromArray(GarminSource.values())
             .concatMap(this::problem)
             .collectList();
     }
 
-    private Mono<SourceProblem> problem(ChallengeSource source) {
+    private Mono<SourceProblem> problem(GarminSource source) {
         return attempts(source)
             .filter(GarminHealth::failedTwice)
             .flatMap(attempts -> withLastRead(source, attempts));
     }
 
-    private Mono<SourceProblem> withLastRead(ChallengeSource source, List<SyncRun> attempts) {
+    private Mono<SourceProblem> withLastRead(GarminSource source, List<SyncRun> attempts) {
         return lastGoodRead(source)
             .map(Optional::of)
             .defaultIfEmpty(Optional.empty())
@@ -59,17 +59,18 @@ public class GarminHealth {
         return attempts.size() == FAILED_RUNS;
     }
 
-    private static SourceProblem problem(ChallengeSource source, SyncRun latest, Instant lastGoodRead) {
+    private static SourceProblem problem(GarminSource source, SyncRun latest, Instant lastGoodRead) {
         GarminFailure failure = failure(source, latest);
         return new SourceProblem(source, failure.problem(), failure.name(), lastGoodRead);
     }
 
     /** The source's own code; runs before it was stored only have the run's, and failing that Garmin was not available. */
-    private static GarminFailure failure(ChallengeSource source, SyncRun run) {
+    private static GarminFailure failure(GarminSource source, SyncRun run) {
         String own = switch (source) {
             case BADGE -> run.getBadgeErrorCode();
             case VIRTUAL -> run.getVirtualErrorCode();
             case AD_HOC -> run.getAdHocErrorCode();
+            case AVAILABLE -> run.getAvailableErrorCode();
         };
         return GarminFailure.parse(own)
             .or(() -> GarminFailure.parse(run.getErrorCode()))
@@ -77,37 +78,40 @@ public class GarminHealth {
     }
 
     /** The two latest attempts of the source, but only while every one of them failed. */
-    private Mono<List<SyncRun>> attempts(ChallengeSource source) {
+    private Mono<List<SyncRun>> attempts(GarminSource source) {
         Flux<SyncRun> latest = switch (source) {
             case BADGE -> runs.findFirst2ByBadgeStatusNotOrderByStartedAtDesc(SourceStatus.SKIPPED);
             case VIRTUAL -> runs.findFirst2ByVirtualStatusNotOrderByStartedAtDesc(SourceStatus.SKIPPED);
             case AD_HOC -> runs.findFirst2ByAdHocStatusNotOrderByStartedAtDesc(SourceStatus.SKIPPED);
+            case AVAILABLE -> runs.findFirst2ByAvailableStatusNotOrderByStartedAtDesc(SourceStatus.SKIPPED);
         };
         return latest.collectList().map(list -> failures(source, list));
     }
 
-    private static List<SyncRun> failures(ChallengeSource source, List<SyncRun> attempts) {
+    private static List<SyncRun> failures(GarminSource source, List<SyncRun> attempts) {
         boolean allFailed = attempts.stream().allMatch(run -> failed(source, run));
         return allFailed ? attempts : List.of();
     }
 
-    private static boolean failed(ChallengeSource source, SyncRun run) {
+    private static boolean failed(GarminSource source, SyncRun run) {
         return status(source, run) == SourceStatus.FAILED;
     }
 
-    private Mono<Instant> lastGoodRead(ChallengeSource source) {
+    private Mono<Instant> lastGoodRead(GarminSource source) {
         return (switch (source) {
             case BADGE -> runs.findFirstByBadgeStatusOrderByStartedAtDesc(SourceStatus.OK);
             case VIRTUAL -> runs.findFirstByVirtualStatusOrderByStartedAtDesc(SourceStatus.OK);
             case AD_HOC -> runs.findFirstByAdHocStatusOrderByStartedAtDesc(SourceStatus.OK);
+            case AVAILABLE -> runs.findFirstByAvailableStatusOrderByStartedAtDesc(SourceStatus.OK);
         }).map(SyncRun::getStartedAt);
     }
 
-    private static SourceStatus status(ChallengeSource source, SyncRun run) {
+    private static SourceStatus status(GarminSource source, SyncRun run) {
         return switch (source) {
             case BADGE -> run.getBadgeStatus();
             case VIRTUAL -> run.getVirtualStatus();
             case AD_HOC -> run.getAdHocStatus();
+            case AVAILABLE -> run.getAvailableStatus();
         };
     }
 }

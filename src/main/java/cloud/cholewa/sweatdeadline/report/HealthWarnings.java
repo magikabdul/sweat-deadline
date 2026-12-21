@@ -1,6 +1,6 @@
 package cloud.cholewa.sweatdeadline.report;
 
-import cloud.cholewa.sweatdeadline.challenge.ChallengeSource;
+import cloud.cholewa.sweatdeadline.challenge.GarminSource;
 import cloud.cholewa.sweatdeadline.challenge.SourceProblem;
 import java.time.Instant;
 import java.util.List;
@@ -35,11 +35,12 @@ final class HealthWarnings {
         return read == null ? "nigdy nie odczytano" : "ostatni dobry odczyt: " + time.apply(read);
     }
 
-    private static String label(ChallengeSource source) {
+    private static String label(GarminSource source) {
         return switch (source) {
             case BADGE -> "listę wyzwań Garmin";
             case VIRTUAL -> "wyzwania wirtualne";
             case AD_HOC -> "tygodniowe wyzwanie krokowe";
+            case AVAILABLE -> "nowe wyzwania do dołączenia";
             case null -> "wyzwania";
         };
     }

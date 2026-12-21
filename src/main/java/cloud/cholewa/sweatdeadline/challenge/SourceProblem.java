@@ -12,5 +12,5 @@ import java.time.Instant;
  *                     a login that is needed before any run failed
  * @param lastGoodRead start of the latest run that read the source; null when it never did
  */
-public record SourceProblem(ChallengeSource source, GarminProblem problem, String code, Instant lastGoodRead) {
+public record SourceProblem(GarminSource source, GarminProblem problem, String code, Instant lastGoodRead) {
 }

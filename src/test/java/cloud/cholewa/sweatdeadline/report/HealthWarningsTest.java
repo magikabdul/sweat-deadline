@@ -2,7 +2,7 @@ package cloud.cholewa.sweatdeadline.report;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import cloud.cholewa.sweatdeadline.challenge.ChallengeSource;
+import cloud.cholewa.sweatdeadline.challenge.GarminSource;
 import cloud.cholewa.sweatdeadline.challenge.SourceProblem;
 import cloud.cholewa.sweatdeadline.garmin.GarminProblem;
 import java.time.Instant;
@@ -25,7 +25,7 @@ class HealthWarningsTest {
     @Test
     void aRefusalNamesTheSourceAndPromisesRetries() {
         List<String> warnings = HealthWarnings.of(
-            List.of(new SourceProblem(ChallengeSource.VIRTUAL, GarminProblem.REFUSED, "FORBIDDEN", READ)), at -> "x");
+            List.of(new SourceProblem(GarminSource.VIRTUAL, GarminProblem.REFUSED, "FORBIDDEN", READ)), at -> "x");
 
         assertThat(warnings).singleElement().asString()
             .contains("wyzwania wirtualne", "próbuje dalej sama");
@@ -34,7 +34,7 @@ class HealthWarningsTest {
     @Test
     void aChangedAnswerSaysTheCodeHasToBeFixedAndAnUnreadSourceSaysSo() {
         List<String> warnings = HealthWarnings.of(
-            List.of(new SourceProblem(ChallengeSource.AD_HOC, GarminProblem.CHANGED, "BAD_RESPONSE", null)), at -> "x");
+            List.of(new SourceProblem(GarminSource.AD_HOC, GarminProblem.CHANGED, "BAD_RESPONSE", null)), at -> "x");
 
         assertThat(warnings).singleElement().asString()
             .contains("zmienił odpowiedź", "tygodniowe wyzwanie krokowe", "poprawka kodu", "nigdy nie odczytano");

@@ -2,7 +2,7 @@ import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vitest'
 import { monthOf, warsawToday } from '../format/time.ts'
-import { challenges, dayChanges, syncRun, syncState } from '../mock/fixtures.ts'
+import { availableChallenges, challenges, dayChanges, syncRun, syncState } from '../mock/fixtures.ts'
 import { stubApi } from '../mock/stubFetch.ts'
 import { ChallengesView } from './ChallengesView.tsx'
 import { DayView } from './DayView.tsx'
@@ -11,6 +11,7 @@ import { api } from '../api/client.ts'
 import { resultToast } from '../manualSync.ts'
 import styles from '../styles.css?raw'
 import { useAsync } from '../useAsync.ts'
+import { AvailableView } from './AvailableView.tsx'
 import { SyncView } from './SyncView.tsx'
 import { ToastProvider } from '../components/Toasts.tsx'
 
@@ -481,4 +482,94 @@ test('cards say when the goal is reached, flag the challenges at risk and call l
 
   const mile = screen.getByRole('link', { name: 'Bieg na 50 mil' }).closest('li')!
   expect(within(mile).getByText('Za mało danych na prognozę')).toBeDefined()
+})
+
+function AvailablePage() {
+  return <AvailableView state={useAsync(() => api.availableChallenges(), 'available')} />
+}
+
+const renderAvailable = () =>
+  render(
+    <ToastProvider>
+      <AvailablePage />
+    </ToastProvider>,
+  )
+
+test('the new challenges are grouped, running ones first, with what waiting costs', async () => {
+  stubApi()
+  renderAvailable()
+
+  const running = (await screen.findByRole('region', { name: 'Już trwają' })).querySelectorAll('li')
+  expect(running).toHaveLength(2)
+  expect(within(running[0]).getByText('Bieganie – etap 4')).toBeDefined()
+  expect(within(running[0]).getByText(/Trwa od 9 dni · zostało 22 dni/)).toBeDefined()
+  expect(within(running[0]).getByText(/Dołączając dziś: .* dziennie \(na starcie: .*\)/)).toBeDefined()
+  const upcoming = screen.getByRole('region', { name: 'Startują wkrótce' }).querySelectorAll('li')
+  expect(upcoming).toHaveLength(2)
+  expect(within(upcoming[0]).getByText('Miesiąc kroków')).toBeDefined()
+  expect(within(upcoming[0]).getByText('Start za 12 dni')).toBeDefined()
+  expect(within(upcoming[1]).getByText('jednorazowe', { exact: false })).toBeDefined()
+  expect(screen.queryByText(/Ukryte/)).toBeNull()
+})
+
+test('"not interested" hides the challenge for good and says so', async () => {
+  const hidden = new Set<number>()
+  const fetchMock = stubApi((path, init) => {
+    if (path === '/api/available-challenges/101/hide' && init?.method === 'POST') {
+      hidden.add(101)
+      return Response.json({})
+    }
+    if (path === '/api/available-challenges') {
+      return Response.json(availableChallenges(warsawToday(), hidden))
+    }
+    return undefined
+  })
+  renderAvailable()
+  const first = (await screen.findByRole('region', { name: 'Już trwają' })).querySelectorAll('li')[0]
+
+  await userEvent.click(within(first).getByRole('button', { name: 'Nie interesuje mnie' }))
+
+  expect(fetchMock).toHaveBeenCalledWith('/api/available-challenges/101/hide', { method: 'POST' })
+  expect(await screen.findByText(/Ukryto „Bieganie – etap 4”. Nie wróci ani w aplikacji, ani w e-mailu./)).toBeDefined()
+  expect(await screen.findByText('Ukryte (1)')).toBeDefined()
+})
+
+test('a hidden challenge can be restored', async () => {
+  const hidden = new Set<number>([101])
+  const fetchMock = stubApi((path, init) => {
+    if (path === '/api/available-challenges/101/restore' && init?.method === 'POST') {
+      hidden.delete(101)
+      return Response.json({})
+    }
+    return path === '/api/available-challenges' ? Response.json(availableChallenges(warsawToday(), hidden)) : undefined
+  })
+  renderAvailable()
+
+  await userEvent.click(await screen.findByText('Ukryte (1)'))
+  await userEvent.click(screen.getByRole('button', { name: 'Przywróć' }))
+
+  expect(fetchMock).toHaveBeenCalledWith('/api/available-challenges/101/restore', { method: 'POST' })
+  expect(await screen.findByText('Przywrócono „Bieganie – etap 4”.')).toBeDefined()
+  expect(screen.queryByText(/Ukryte/)).toBeNull()
+})
+
+test('nothing to join is said plainly', async () => {
+  stubApi((path) =>
+    path === '/api/available-challenges' ? Response.json(availableChallenges(warsawToday(), new Set(), true)) : undefined,
+  )
+  renderAvailable()
+
+  expect(await screen.findByText('Brak nowych wyzwań do dołączenia.')).toBeDefined()
+})
+
+test('a failing action is told and changes nothing', async () => {
+  stubApi((path, init) =>
+    path.endsWith('/hide') && init?.method === 'POST' ? new Response(null, { status: 500 }) : undefined,
+  )
+  renderAvailable()
+  const first = (await screen.findByRole('region', { name: 'Już trwają' })).querySelectorAll('li')[0]
+
+  await userEvent.click(within(first).getByRole('button', { name: 'Nie interesuje mnie' }))
+
+  expect(await screen.findByText(/Nie udało się zmienić wyzwania \(HTTP 500\)/)).toBeDefined()
 })

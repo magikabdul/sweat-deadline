@@ -97,7 +97,7 @@ public abstract class IntegrationTest {
 
     @BeforeEach
     void resetState() {
-        db.sql("TRUNCATE challenge_snapshot, challenge, sync_run, garmin_token, report_dispatch RESTART IDENTITY CASCADE").then().block();
+        db.sql("TRUNCATE challenge_snapshot, challenge, available_challenge, sync_run, garmin_token, report_dispatch RESTART IDENTITY CASCADE").then().block();
         GARMIN.reset();
         // the pauses of the refresh are held in memory, shared by the tests of one application context
         backoff.checkSucceeded();
@@ -107,6 +107,8 @@ public abstract class IntegrationTest {
         // no weekly step challenge unless a test brings one
         GARMIN.respond(GarminSamples.PROFILE, 200, GarminSamples.profile());
         GARMIN.respond(GarminSamples.ACTIVE_AD_HOC, 200, "{\"challengeDTOs\": []}");
+        // no challenge to join unless a test brings one
+        GARMIN.respond(GarminSamples.AVAILABLE, 200, GarminSamples.list());
         CLOCK.set(START);
     }
 

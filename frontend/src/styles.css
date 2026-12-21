@@ -831,3 +831,53 @@ h3 {
 .card__forecast--muted {
   color: var(--muted);
 }
+
+.menu-count {
+  float: right;
+  min-width: 1.35rem;
+  padding: 0 0.4rem;
+  border-radius: 999px;
+  background: var(--warn);
+  color: #fff;
+  font-size: 0.75rem;
+  line-height: 1.35rem;
+  text-align: center;
+}
+
+.sidebar nav a[aria-current='page'] .menu-count {
+  background: #fff;
+  color: var(--accent);
+}
+
+.card__icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 3rem;
+  height: 3rem;
+  border: 2px solid var(--line);
+  border-radius: 50%;
+  font-size: 1.4rem;
+}
+
+.cards .card__title {
+  margin: 0;
+  font-weight: 600;
+}
+
+.button--small {
+  margin-top: 0.5rem;
+  padding: 0.25rem 0.65rem;
+  font-size: 0.78rem;
+}
+
+.hidden-list {
+  margin-top: 1.75rem;
+}
+
+.hidden-list summary {
+  cursor: pointer;
+  margin-bottom: 0.75rem;
+  color: var(--muted);
+}

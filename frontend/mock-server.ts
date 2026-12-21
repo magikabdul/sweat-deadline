@@ -1,7 +1,7 @@
 import type { Plugin } from 'vite'
 import { warsawToday } from './src/format/time.ts'
 import type { SourceProblem } from './src/api/types.ts'
-import { challenges, dayChanges, history, syncRun, syncState } from './src/mock/fixtures.ts'
+import { availableChallenges, challenges, dayChanges, history, syncRun, syncState } from './src/mock/fixtures.ts'
 
 const SYNC_ANSWERS = [202, 409, 429] as const
 const SYNC_DURATION_MS = 5_000
@@ -21,6 +21,7 @@ const MOCK_PROBLEMS: Record<string, SourceProblem[]> = {
 /** Dev-only API: `npm run dev:mock` serves synthetic data on /api, so the UI can be built without the backend. */
 export function mockApi(): Plugin {
   let posts = 0
+  const hidden = new Set<number>()
   let runId = syncRun.id
   let startedAt = Date.now() - 12 * MINUTE_MS
   let finishesAt = startedAt
@@ -53,6 +54,7 @@ export function mockApi(): Plugin {
           response.end(JSON.stringify(body))
         }
         const historyMatch = /^\/challenges\/(\d+)\/history$/.exec(url.pathname)
+        const availableAction = /^\/available-challenges\/(\d+)\/(hide|restore)$/.exec(url.pathname)
         const dayMatch = /^\/days\/([\w-]+)$/.exec(url.pathname)
         switch (true) {
           case url.pathname === '/status':
@@ -63,6 +65,17 @@ export function mockApi(): Plugin {
             return send(200, history(Number(historyMatch[1]), today))
           case dayMatch !== null:
             return send(200, dayChanges(dayMatch[1], today))
+          case url.pathname === '/available-challenges':
+            return send(200, availableChallenges(today, hidden, process.env.MOCK_AVAILABLE === 'empty'))
+          case availableAction !== null && request.method === 'POST': {
+            const id = Number(availableAction?.[1])
+            if (availableAction?.[2] === 'hide') {
+              hidden.add(id)
+            } else {
+              hidden.delete(id)
+            }
+            return send(200, {})
+          }
           case url.pathname === '/sync' && request.method === 'POST': {
             const answer = SYNC_ANSWERS[posts++ % SYNC_ANSWERS.length]
             if (answer !== 202) {

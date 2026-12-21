@@ -114,8 +114,19 @@ Only a delta with `fullDay: true` is shown as yesterday's progress. The others a
 | `BASELINE` | named as first reading |
 | `NO_DATA` | named as no data, never as zero |
 
-One-time challenges never have readings and are left out of the per-challenge lines. "New
-challenges available" needs the `available` list, not read yet (roadmap, after the MVP).
+One-time challenges never have readings and are left out of the per-challenge lines.
+
+5. **"Wyzwania, do których nie dołączyłeś"** (morning only, since 0.11.0; owner's decision of 21 December 2026), after the
+   step ranking and before "Yesterday": the Garmin badge challenges not joined and not hidden
+   ([challenges.md](../domain/challenges.md#available-challenges)), **every day** while they are available. Nothing is
+   shown when there are none. The evening e-mail never mentions them.
+   - "Już trwają – każdy dzień zwłoki podnosi potrzebne tempo" first, each with its goal, the end and the days left, and
+     "Trwa od 17 dni. Dołączając dziś potrzebujesz 21,4 km dziennie zamiast 9,7 km na starcie." (the cost of waiting);
+   - then "Startują wkrótce" with "Start za 14 dni.";
+   - a note that joining happens in Garmin Connect and that an unwanted challenge is hidden in the application
+     ("Nowe wyzwania", "Nie interesuje mnie"). A hidden challenge never appears here again.
+   A failing read of this list is a [Garmin health](../domain/challenges.md#garmin-health) warning like any other;
+   while it fails the section shows the list as last read.
 
 ## Sample and tests
 

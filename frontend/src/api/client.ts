@@ -1,4 +1,4 @@
-import type { AppStatus, ChallengeHistory, ChallengeView, DayChanges, SyncRunView, SyncState } from './types.ts'
+import type { AppStatus, AvailableChallenge, AvailableChallenges, ChallengeHistory, ChallengeView, DayChanges, SyncRunView, SyncState } from './types.ts'
 
 export class ApiError extends Error {
   readonly status: number
@@ -20,12 +20,19 @@ async function getJson<T>(path: string): Promise<T> {
   return readJson<T>(await fetch(path))
 }
 
+async function postJson<T>(path: string): Promise<T> {
+  return readJson<T>(await fetch(path, { method: 'POST' }))
+}
+
 export const api = {
   status: () => getJson<AppStatus>('/api/status'),
   challenges: (month: string) => getJson<ChallengeView[]>(`/api/challenges?month=${month}`),
   history: (id: number) => getJson<ChallengeHistory>(`/api/challenges/${id}/history`),
   day: (day: string) => getJson<DayChanges>(`/api/days/${day}`),
   syncState: () => getJson<SyncState>('/api/sync'),
+  availableChallenges: () => getJson<AvailableChallenges>('/api/available-challenges'),
+  hideAvailable: (id: number) => postJson<AvailableChallenge>(`/api/available-challenges/${id}/hide`),
+  restoreAvailable: (id: number) => postJson<AvailableChallenge>(`/api/available-challenges/${id}/restore`),
 }
 
 export type SyncOutcome =

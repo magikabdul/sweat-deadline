@@ -33,6 +33,7 @@ import reactor.core.publisher.Mono;
 public class GarminChallengeClient {
 
     static final String NON_COMPLETED = "/badgechallenge-service/badgeChallenge/non-completed";
+    static final String AVAILABLE = "/badgechallenge-service/badgeChallenge/available";
     static final String COMPLETED = "/badgechallenge-service/badgeChallenge/completed";
     static final String BADGE_CHALLENGE = "/badgechallenge-service/badgeChallenge/{uuid}";
     static final String VIRTUAL_IN_PROGRESS = "/badgechallenge-service/virtualChallenge/inProgress";
@@ -78,6 +79,14 @@ public class GarminChallengeClient {
      */
     public Mono<List<GarminChallenge>> joinedBadgeChallenges() {
         return getList("Garmin joined badge challenges", uri -> exclusivePage(uri, NON_COMPLETED, 1, JOINED_LIMIT));
+    }
+
+    /**
+     * Badge challenges that are open to the owner and not joined. {@code includeExclusive} adds the exclusive
+     * (Garmin Connect+) ones, as the Garmin Connect page asks for them.
+     */
+    public Mono<List<GarminChallenge>> availableBadgeChallenges() {
+        return getList("Garmin available badge challenges", uri -> exclusivePage(uri, AVAILABLE, 1, JOINED_LIMIT));
     }
 
     /**

@@ -39,12 +39,14 @@ test('reads go to the documented paths and fail on an HTTP error', async () => {
   await api.day('today')
   await api.syncState()
   await api.status()
+  await api.availableChallenges()
   expect(fetchMock.mock.calls.map((call) => call[0])).toEqual([
     '/api/challenges?month=2026-12',
     '/api/challenges/4/history',
     '/api/days/today',
     '/api/sync',
     '/api/status',
+    '/api/available-challenges',
   ])
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 404 })))
   await expect(api.history(9)).rejects.toMatchObject({ status: 404 })

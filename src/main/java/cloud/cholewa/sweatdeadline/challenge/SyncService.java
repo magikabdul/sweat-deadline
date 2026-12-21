@@ -12,17 +12,14 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -50,6 +47,7 @@ public class SyncService {
     private final GarminChallengeClient garmin;
     private final ChallengeRepository challenges;
     private final SnapshotWriter snapshots;
+    private final AvailableSync availableSync;
     private final SyncRunRepository runs;
     private final TransactionalOperator transaction;
     private final SyncProperties properties;
@@ -64,6 +62,7 @@ public class SyncService {
         GarminChallengeClient garmin,
         ChallengeRepository challenges,
         SnapshotWriter snapshots,
+        AvailableSync availableSync,
         SyncRunRepository runs,
         TransactionalOperator transaction,
         SyncProperties properties,
@@ -75,6 +74,7 @@ public class SyncService {
         this.garmin = garmin;
         this.challenges = challenges;
         this.snapshots = snapshots;
+        this.availableSync = availableSync;
         this.runs = runs;
         this.transaction = transaction;
         this.properties = properties;
@@ -222,8 +222,13 @@ public class SyncService {
     private Mono<SyncRun> readAdHocAndApply(SyncRun run, List<SourceRead> earlier, Instant now, LocalDate today) {
         Mono<List<GarminChallenge>> call = awaitedWeeks(today).flatMap(garmin::joinedAdHocChallenges);
         return read(ChallengeSource.AD_HOC, call, earlier.getLast())
-            .map(adHoc -> Pass.of(run, withAdHoc(earlier, adHoc), now, today))
+            .flatMap(adHoc -> withAvailable(run, withAdHoc(earlier, adHoc), now, today))
             .flatMap(this::apply);
+    }
+
+    private Mono<Pass> withAvailable(SyncRun run, List<SourceRead> reads, Instant now, LocalDate today) {
+        return availableSync.read(stopsFurtherReads(reads.getLast()), now)
+            .map(available -> Pass.of(run, reads, available, now, today));
     }
 
     /** Garmin's ids of the ended weeks whose final place is still to be read. */
@@ -282,7 +287,7 @@ public class SyncService {
 
     private Mono<SyncRun> apply(Pass pass) {
         if (pass.succeeded().isEmpty()) {
-            return finish(withSources(pass.run(), pass.reads()).status(SyncStatus.FAILED), firstFailure(pass.reads(), null));
+            return availableSync.store(pass.available(), pass.now()).then(Mono.defer(() -> failedRun(pass)));
         }
         return Flux.fromIterable(pass.succeeded())
             .map(SourceRead::source)
@@ -292,8 +297,12 @@ public class SyncService {
             .flatMap(tuple -> apply(pass, tuple.getT1(), byKey(tuple.getT2())));
     }
 
+    private Mono<SyncRun> failedRun(Pass pass) {
+        return finish(withSources(pass).status(SyncStatus.FAILED), firstFailure(pass.reads(), null));
+    }
+
     private Mono<SyncRun> apply(Pass pass, Map<ChallengeSource, Boolean> firstImport, Map<String, Challenge> known) {
-        List<Challenge> vanished = vanished(pass.succeeded(), known.values());
+        List<Challenge> vanished = vanished(pass.succeeded(), known);
         return resolveVanished(vanished)
             .flatMap(resolution -> store(pass, new Known(known, firstImport, vanished), resolution));
     }
@@ -305,7 +314,7 @@ public class SyncService {
 
     private Mono<SyncRun> finish(Pass pass, Resolution resolution, Counts counts) {
         boolean complete = pass.succeeded().size() == pass.reads().size() && resolution.failure() == null;
-        return finish(withSources(pass.run(), pass.reads())
+        return finish(withSources(pass)
             .status(complete ? SyncStatus.OK : SyncStatus.PARTIAL)
             .challenges(counts.challenges())
             .snapshots(counts.written().snapshots())
@@ -322,17 +331,17 @@ public class SyncService {
     }
 
     private static Map<String, Challenge> byKey(List<Challenge> all) {
-        return all.stream().collect(Collectors.toMap(SyncService::key, Function.identity()));
+        return all.stream().collect(Collectors.toMap(SyncService::key, challenge -> challenge));
     }
 
-    private static List<Challenge> vanished(List<SourceRead> succeeded, Collection<Challenge> known) {
+    private static List<Challenge> vanished(List<SourceRead> succeeded, Map<String, Challenge> known) {
         Set<String> listed = new HashSet<>();
         Set<ChallengeSource> readSources = new HashSet<>();
         for (SourceRead read : succeeded) {
             readSources.add(read.source());
             read.items().forEach(item -> listed.add(key(read.source(), item.uuid())));
         }
-        return known.stream()
+        return known.values().stream()
             .filter(SyncService::active)
             .filter(c -> readSources.contains(c.getSource()))
             .filter(c -> !listed.contains(key(c)))
@@ -452,6 +461,9 @@ public class SyncService {
                     steps.add(upsertListed(pass, read.source(), item, existing, firstImport));
                 }
             }
+        }
+        if (pass.available().status() == SourceStatus.OK) {
+            steps.add(availableSync.store(pass.available(), pass.now()).thenReturn(Written.NOTHING));
         }
         if (resolution.failure() == null) {
             known.vanished().forEach(c -> steps.add(close(pass, c, resolution)));
@@ -594,9 +606,11 @@ public class SyncService {
             .flatMap(saved -> saveSnapshot(pass, saved, item, snapshotSource, withSnapshot));
     }
 
-    private static SyncRun.SyncRunBuilder withSources(SyncRun run, List<SourceRead> reads) {
-        SyncRun.SyncRunBuilder builder = run.toBuilder();
-        for (SourceRead read : reads) {
+    private static SyncRun.SyncRunBuilder withSources(Pass pass) {
+        SyncRun.SyncRunBuilder builder = pass.run().toBuilder()
+            .availableStatus(pass.available().status())
+            .availableErrorCode(pass.available().errorCode());
+        for (SourceRead read : pass.reads()) {
             switch (read.source()) {
                 case BADGE -> builder.badgeStatus(read.status()).badgeErrorCode(read.errorCode());
                 case VIRTUAL -> builder.virtualStatus(read.status()).virtualErrorCode(read.errorCode());
@@ -606,8 +620,12 @@ public class SyncService {
         return builder;
     }
 
+    private static boolean present(GarminException failure) {
+        return failure != null;
+    }
+
     private static GarminException firstFailure(List<SourceRead> reads, GarminException resolutionFailure) {
-        return reads.stream().map(SourceRead::failure).filter(Objects::nonNull).findFirst().orElse(resolutionFailure);
+        return reads.stream().map(SourceRead::failure).filter(SyncService::present).findFirst().orElse(resolutionFailure);
     }
 
     private Mono<SyncRun> finish(SyncRun.SyncRunBuilder builder, GarminException failure) {
@@ -659,10 +677,11 @@ public class SyncService {
     }
 
     /** One synchronisation's run, list reads and clock. */
-    private record Pass(SyncRun run, List<SourceRead> reads, List<SourceRead> succeeded, Instant now, LocalDate today) {
+    private record Pass(SyncRun run, List<SourceRead> reads, List<SourceRead> succeeded, AvailableRead available,
+                        Instant now, LocalDate today) {
 
-        static Pass of(SyncRun run, List<SourceRead> reads, Instant now, LocalDate today) {
-            return new Pass(run, reads, reads.stream().filter(SourceRead::succeeded).toList(), now, today);
+        static Pass of(SyncRun run, List<SourceRead> reads, AvailableRead available, Instant now, LocalDate today) {
+            return new Pass(run, reads, reads.stream().filter(SourceRead::succeeded).toList(), available, now, today);
         }
     }
 

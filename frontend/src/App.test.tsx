@@ -31,6 +31,18 @@ test('the sidebar shows the version and opens the four views', async () => {
   expect(within(screen.getByRole('navigation', { name: 'Widoki' })).getByRole('link', { name: 'Wyzwania' }).getAttribute('aria-current')).toBe('page')
 })
 
+test('the menu counts the challenges waiting to be joined and opens them', async () => {
+  stubApi()
+  const user = userEvent.setup()
+  render(<App />)
+
+  const link = await screen.findByRole('link', { name: /Nowe wyzwania/ })
+  await waitFor(() => expect(within(link).getByText('4')).toBeDefined())
+
+  await user.click(link)
+  expect(await screen.findByRole('heading', { name: 'Nowe wyzwania' })).toBeDefined()
+})
+
 test('a banner warns when a new Garmin login is needed', async () => {
   stubApi((path) =>
     path === '/api/sync' ? Response.json(syncState({

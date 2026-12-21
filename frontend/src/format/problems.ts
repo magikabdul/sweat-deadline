@@ -5,6 +5,7 @@ const SOURCE_LABELS: Record<NonNullable<SourceProblem['source']>, string> = {
   BADGE: 'listę wyzwań Garmin',
   VIRTUAL: 'wyzwania wirtualne',
   AD_HOC: 'tygodniowe wyzwanie krokowe',
+  AVAILABLE: 'nowe wyzwania do dołączenia',
 }
 
 function lastRead(problem: SourceProblem): string {
