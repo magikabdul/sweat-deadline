@@ -54,7 +54,26 @@ To be discussed in detail once the MVP works:
   challenge for good (owner's decision, 21 December 2026). _(done: 0.11.0, see
   [domain/challenges.md](domain/challenges.md#available-challenges); the list is checked against Garmin Connect
   after the deployment, and whether `available` honours `includeExclusive` and lists upcoming challenges is open)_
-- Spike on Garmin's badges, the "hidden" challenges such as a sleep streak, which the owner wants to come back to.
+- Spike on Garmin's badges that are not joined challenges, such as the sleep streaks. _(done, 21 December 2026, see
+  [garmin/integration.md](garmin/integration.md#badges-that-are-not-challenges): they can be read; the owner chose
+  option B, a "Streaks and badges" view with progress plus a line in the morning e-mail; not started)_
+  - Read: `badge/available` (a few hundred badges, only a small part with progress) and `badge/earned` in one
+    request each. A
+    repeatable badge that was earned leaves `available`, and `earned` keeps the value from the moment it was
+    earned (30 of 30), so the current progress of an earned sleep streak is only in `badge/detail/v3/{badgeId}`,
+    one request per badge.
+  - Plan for the feature: show the badges in progress from `available` (cumulative and repeatable ones with a target)
+    plus the earned repeatable ones with a target (such as the sleep streaks) read through `detail`; a line in the morning e-mail for those. About 4 requests a day
+    for the lists plus one per tracked earned badge.
+  - Not decided, no warning that a streak is about to break (option C): it needs to be known whether the night
+    just ended is already counted and what breaks a streak.
+  - Open, to check before or during the implementation: (1) whether the application's own token reads these
+    endpoints on `connectapi.garmin.com` (only the web page was observed); (2) how fresh the progress is (one read
+    per badge so far: during the day or only after the watch uploads); (3) whether the counter of a repeatable badge
+    restarts after it is earned (`sleep_30_days` showed a partial value matching the nights since the earning,
+    `sleep_above_75_score_7_days` still the full 7 of 7 shortly after it); (4) whether `available` lists Connect+
+    badges without `showExclusiveBadge=true`; (5) which badges the owner wants tracked at all (most are one-time
+    without a goal).
 - Streaks and a monthly summary.
 - Discord alert when a challenge is at risk. The owner's `notification-service` accepts messages
   only over the smart-home RabbitMQ, so this needs broker credentials or a separate webhook.
