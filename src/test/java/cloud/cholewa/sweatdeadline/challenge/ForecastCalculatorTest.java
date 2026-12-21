@@ -98,6 +98,36 @@ class ForecastCalculatorTest {
     }
 
     @Test
+    void withFewDaysKnownAGoalSomeDayReachedIsOnlyLate() {
+        threeDays(3000, 3100, 3500);
+
+        Forecast forecast = forecast(challenge(ChallengeUnit.SECONDS, ChallengeSource.BADGE, "150000"));
+
+        assertThat(forecast.status()).isEqualTo(ForecastStatus.LATE);
+        assertThat(forecast.atRisk()).isTrue();
+    }
+
+    @Test
+    void withFewDaysKnownAGoalNoDayReachedIsUnrealistic() {
+        threeDays(3000, 3100, 3500);
+
+        Forecast forecast = forecast(challenge(ChallengeUnit.SECONDS, ChallengeSource.BADGE, "200000"));
+
+        assertThat(forecast.status()).isEqualTo(ForecastStatus.UNREALISTIC);
+        assertThat(forecast.atRisk()).isFalse();
+    }
+
+    @Test
+    void withoutAnyProgressSoFarItIsNoProgressNotUnrealistic() {
+        threeDays(0, 0, 0);
+
+        Forecast forecast = forecast(challenge(ChallengeUnit.SECONDS, ChallengeSource.BADGE, "150000"));
+
+        assertThat(forecast.status()).isEqualTo(ForecastStatus.NO_PROGRESS);
+        assertThat(forecast.atRisk()).isTrue();
+    }
+
+    @Test
     void restDaysDoNotMakeAGoalUnrealistic() {
         int[] runs = new int[19];
         for (int day : new int[] {3, 8, 13, 16}) {
@@ -249,6 +279,14 @@ class ForecastCalculatorTest {
         System.arraycopy(first, 0, all, 0, first.length);
         System.arraycopy(second, 0, all, first.length, second.length);
         return all;
+    }
+
+    /** A baseline reading on 16 December, then three whole days. */
+    private void threeDays(int first, int second, int third) {
+        reading(16, 100000);
+        reading(17, 100000 + first);
+        reading(18, 100000 + first + second);
+        reading(19, 100000 + first + second + third);
     }
 
     private void closedDays(int[] perDay) {
