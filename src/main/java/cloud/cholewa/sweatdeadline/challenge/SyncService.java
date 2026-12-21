@@ -41,15 +41,13 @@ import reactor.util.retry.Retry;
 public class SyncService {
 
     private static final int ERROR_LENGTH = 500;
-    /** The outcomes that count as an attempt to read the list of challenges not joined. */
-    private static final List<SourceStatus> ATTEMPTED = List.of(SourceStatus.OK, SourceStatus.FAILED);
     private static final int BUSY_ATTEMPTS = 60;
     private static final Duration BUSY_WAIT = Duration.ofSeconds(2);
 
     private final GarminChallengeClient garmin;
     private final ChallengeRepository challenges;
     private final SnapshotWriter snapshots;
-    private final AvailableChallengeService availableChallenges;
+    private final AvailableSync availableSync;
     private final SyncRunRepository runs;
     private final TransactionalOperator transaction;
     private final SyncProperties properties;
@@ -64,7 +62,7 @@ public class SyncService {
         GarminChallengeClient garmin,
         ChallengeRepository challenges,
         SnapshotWriter snapshots,
-        AvailableChallengeService availableChallenges,
+        AvailableSync availableSync,
         SyncRunRepository runs,
         TransactionalOperator transaction,
         SyncProperties properties,
@@ -76,7 +74,7 @@ public class SyncService {
         this.garmin = garmin;
         this.challenges = challenges;
         this.snapshots = snapshots;
-        this.availableChallenges = availableChallenges;
+        this.availableSync = availableSync;
         this.runs = runs;
         this.transaction = transaction;
         this.properties = properties;
@@ -229,54 +227,8 @@ public class SyncService {
     }
 
     private Mono<Pass> withAvailable(SyncRun run, List<SourceRead> reads, Instant now, LocalDate today) {
-        return readAvailable(reads.getLast(), now)
+        return availableSync.read(stopsFurtherReads(reads.getLast()), now)
             .map(available -> Pass.of(run, reads, available, now, today));
-    }
-
-    /**
-     * The badge challenges the owner has not joined: at most every {@code available-interval}, and never after a
-     * failure that makes further requests pointless. Its failure changes nothing else: the joined challenges are
-     * complete without it.
-     */
-    private Mono<AvailableRead> readAvailable(SourceRead earlier, Instant now) {
-        if (stopsFurtherReads(earlier)) {
-            return Mono.just(AvailableRead.skipped());
-        }
-        return availableDue(now)
-            .flatMap(this::fetchWhenDue);
-    }
-
-    private Mono<Boolean> availableDue(Instant now) {
-        return runs.findFirstByAvailableStatusInOrderByStartedAtDesc(ATTEMPTED)
-            .map(last -> dueSince(last, now))
-            .defaultIfEmpty(true);
-    }
-
-    private boolean dueSince(SyncRun lastRead, Instant now) {
-        return !lastRead.getStartedAt().plus(properties.availableInterval()).isAfter(now);
-    }
-
-    private Mono<AvailableRead> fetchWhenDue(boolean due) {
-        return due ? fetchAvailable() : Mono.just(AvailableRead.notDue());
-    }
-
-    private Mono<AvailableRead> fetchAvailable() {
-        return garmin.availableBadgeChallenges()
-            .doOnNext(items -> log.info("Garmin lists {} badge challenges not joined", items.size()))
-            .map(AvailableRead::ok)
-            .onErrorResume(GarminException.class, SyncService::failedAvailable);
-    }
-
-    private static Mono<AvailableRead> failedAvailable(GarminException e) {
-        log.warn("Reading the badge challenges not joined failed: {} ({})", e.getMessage(), e.getFailure());
-        return Mono.just(AvailableRead.failed(e));
-    }
-
-    private Mono<Void> storeAvailable(Pass pass) {
-        if (pass.available().status() != SourceStatus.OK) {
-            return Mono.empty();
-        }
-        return availableChallenges.store(pass.available().items(), pass.now());
     }
 
     /** Garmin's ids of the ended weeks whose final place is still to be read. */
@@ -335,7 +287,7 @@ public class SyncService {
 
     private Mono<SyncRun> apply(Pass pass) {
         if (pass.succeeded().isEmpty()) {
-            return storeAvailable(pass).then(Mono.defer(() -> failedRun(pass)));
+            return availableSync.store(pass.available(), pass.now()).then(Mono.defer(() -> failedRun(pass)));
         }
         return Flux.fromIterable(pass.succeeded())
             .map(SourceRead::source)
@@ -511,7 +463,7 @@ public class SyncService {
             }
         }
         if (pass.available().status() == SourceStatus.OK) {
-            steps.add(availableChallenges.store(pass.available().items(), pass.now()).thenReturn(Written.NOTHING));
+            steps.add(availableSync.store(pass.available(), pass.now()).thenReturn(Written.NOTHING));
         }
         if (resolution.failure() == null) {
             known.vanished().forEach(c -> steps.add(close(pass, c, resolution)));
@@ -730,30 +682,6 @@ public class SyncService {
 
         static Pass of(SyncRun run, List<SourceRead> reads, AvailableRead available, Instant now, LocalDate today) {
             return new Pass(run, reads, reads.stream().filter(SourceRead::succeeded).toList(), available, now, today);
-        }
-    }
-
-    /** The list of challenges not joined; a null status means it was not due. */
-    private record AvailableRead(SourceStatus status, List<GarminChallenge> items, GarminException failure) {
-
-        static AvailableRead ok(List<GarminChallenge> items) {
-            return new AvailableRead(SourceStatus.OK, items, null);
-        }
-
-        static AvailableRead failed(GarminException failure) {
-            return new AvailableRead(SourceStatus.FAILED, List.of(), failure);
-        }
-
-        static AvailableRead skipped() {
-            return new AvailableRead(SourceStatus.SKIPPED, List.of(), null);
-        }
-
-        static AvailableRead notDue() {
-            return new AvailableRead(null, List.of(), null);
-        }
-
-        String errorCode() {
-            return failure == null ? null : failure.getFailure().name();
         }
     }
 
