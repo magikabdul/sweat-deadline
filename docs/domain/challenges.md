@@ -211,7 +211,17 @@ visible. `GarminHealth` computes it from `sync_run` (nothing else is stored) and
 - **What counts as a changed answer**: whatever raises `BAD_RESPONSE` while a list is read, such as a body that
   is not a list, a missing profile id or an unreadable response. Not counted (open): the answer for ended
   weeks (`challenge/previous`, the final ranking), which is only logged because the running week is still stored.
-- The light watch check is not recorded in `sync_run`, so its failures do not count.
+- **Not counted**: the light watch check is not recorded in `sync_run`. When it fails (Garmin changed or
+  removed `mylastused`) the checks pause, but the full synchronisation still runs every `full-interval` without
+  it, so the data stays fresh; only the watch's upload time is unknown (no "watch silent" warning, the e-mails
+  wait for the watch only up to `watch-wait`). A run that ends as `INTERNAL` leaves the source statuses empty, so an
+  error of the application itself is never reported as Garmin's. A failure before any list is read (token refresh)
+  fails every list (`UNAVAILABLE`, or `BAD_RESPONSE` for an unreadable answer), it is not skipped. A body that cannot
+  be decoded is `BAD_RESPONSE` for all three sources.
+- **Spacing of the two attempts**: not guaranteed by the pause (held in memory, so a restart starts afresh). Manual
+  and start-up runs are at least `min-interval` (10 minutes) apart and automatic ones an hour unless the watch
+  uploaded, but the scheduled and e-mail runs are not limited, so two quick runs (even two manual ones 10 minutes
+  apart) can raise the warning. That is accepted: it clears itself with the next good read.
 
 ### Schedule
 

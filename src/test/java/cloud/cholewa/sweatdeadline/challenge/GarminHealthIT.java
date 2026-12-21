@@ -7,6 +7,7 @@ import static cloud.cholewa.sweatdeadline.support.GarminSamples.VIRTUAL;
 import static cloud.cholewa.sweatdeadline.support.GarminSamples.list;
 import static cloud.cholewa.sweatdeadline.support.GarminSamples.steps;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 import cloud.cholewa.sweatdeadline.garmin.GarminProblem;
 import cloud.cholewa.sweatdeadline.support.GarminSamples;
@@ -29,6 +30,8 @@ class GarminHealthIT extends IntegrationTest {
     private SyncService sync;
     @Autowired
     private ChallengeQueryService queries;
+    @Autowired
+    private SyncRunRepository runs;
 
     @BeforeEach
     void garminAnswers() {
@@ -111,6 +114,90 @@ class GarminHealthIT extends IntegrationTest {
         synchronise();
 
         assertThat(problems()).isEmpty();
+    }
+
+    @Test
+    void aTokenRefreshThatFailsBeforeAnyListIsReadFailsEveryListInsteadOfSkippingThem() {
+        GARMIN.respond(TOKEN, 500, "{}");
+
+        synchronise();
+        synchronise();
+
+        assertThat(problems()).extracting(SourceProblem::source, SourceProblem::problem)
+            .containsExactly(tuple(ChallengeSource.BADGE, GarminProblem.REFUSED),
+                tuple(ChallengeSource.VIRTUAL, GarminProblem.REFUSED),
+                tuple(ChallengeSource.AD_HOC, GarminProblem.REFUSED));
+    }
+
+    @Test
+    void aTokenAnswerWithoutAnAccessTokenIsAChangedAnswer() {
+        GARMIN.respond(TOKEN, 200, "{}");
+
+        synchronise();
+        synchronise();
+
+        assertThat(problems()).isNotEmpty().allSatisfy(problem -> assertThat(problem.problem()).isEqualTo(GarminProblem.CHANGED));
+    }
+
+    @Test
+    void aBadgeListThatCannotBeDecodedIsAChangedAnswer() {
+        GARMIN.respond(NON_COMPLETED, 200, "[{\"badgeProgressValue\": [1]}]");
+
+        synchronise();
+        synchronise();
+
+        assertThat(problems()).singleElement().satisfies(problem -> {
+            assertThat(problem.source()).isEqualTo(ChallengeSource.BADGE);
+            assertThat(problem.problem()).isEqualTo(GarminProblem.CHANGED);
+        });
+    }
+
+    @Test
+    void aVirtualListThatCannotBeDecodedIsAChangedAnswer() {
+        GARMIN.respond(NON_COMPLETED, 200, list());
+        GARMIN.respond(VIRTUAL, 200, "[{\"badgeProgressValue\": [1]}]");
+
+        synchronise();
+        synchronise();
+
+        assertThat(problems()).singleElement().satisfies(problem -> {
+            assertThat(problem.source()).isEqualTo(ChallengeSource.VIRTUAL);
+            assertThat(problem.problem()).isEqualTo(GarminProblem.CHANGED);
+        });
+    }
+
+    @Test
+    void aWeeklyAnswerThatCannotBeDecodedIsAChangedAnswer() {
+        GARMIN.respond(NON_COMPLETED, 200, list());
+        GARMIN.respond(ACTIVE_AD_HOC, 200, "{\"challengeDTOs\": \"not a list\"}");
+
+        synchronise();
+        synchronise();
+
+        assertThat(problems()).singleElement().satisfies(problem -> {
+            assertThat(problem.source()).isEqualTo(ChallengeSource.AD_HOC);
+            assertThat(problem.problem()).isEqualTo(GarminProblem.CHANGED);
+        });
+    }
+
+    @Test
+    void anInternalErrorOfTheApplicationIsNeverReportedAsGarminsAndOldRunsKeepTheirRunCode() {
+        runs.save(SyncRun.builder().trigger(SyncTrigger.SCHEDULED).startedAt(CLOCK.instant()).status(SyncStatus.FAILED)
+            .errorCode("INTERNAL").build()).block();
+        runs.save(SyncRun.builder().trigger(SyncTrigger.SCHEDULED).startedAt(CLOCK.instant().plusSeconds(1))
+            .status(SyncStatus.FAILED).errorCode("INTERNAL").build()).block();
+        assertThat(problems()).isEmpty();
+
+        // a run from before migration V8: the list failed, only the run's own code is known
+        runs.save(SyncRun.builder().trigger(SyncTrigger.SCHEDULED).startedAt(CLOCK.instant().plusSeconds(2))
+            .status(SyncStatus.FAILED).badgeStatus(SourceStatus.FAILED).errorCode("BAD_RESPONSE").build()).block();
+        runs.save(SyncRun.builder().trigger(SyncTrigger.SCHEDULED).startedAt(CLOCK.instant().plusSeconds(3))
+            .status(SyncStatus.FAILED).badgeStatus(SourceStatus.FAILED).errorCode("BAD_RESPONSE").build()).block();
+
+        assertThat(problems()).singleElement().satisfies(problem -> {
+            assertThat(problem.source()).isEqualTo(ChallengeSource.BADGE);
+            assertThat(problem.problem()).isEqualTo(GarminProblem.CHANGED);
+        });
     }
 
     private void synchronise() {

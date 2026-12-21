@@ -15,6 +15,11 @@ import reactor.core.publisher.Mono;
  *
  * <p>A source has a problem when its {@value #FAILED_RUNS} latest attempts both failed; a skipped read is no attempt.
  * One good read ends it. A needed login is a problem at once, for the whole access, and replaces the per-source ones.
+ *
+ * <p>Only list reads count. The light watch check is not recorded in {@code sync_run}: when it fails the checks pause
+ * ({@link GarminBackoff}) but the hourly full synchronisation still runs without it, so the data stays fresh and
+ * only the watch's upload time is unknown. A run that ends as {@code INTERNAL} leaves the source statuses null, so an
+ * error of the application itself is never reported as Garmin's.
  */
 @Component
 @RequiredArgsConstructor
@@ -82,8 +87,12 @@ public class GarminHealth {
     }
 
     private static List<SyncRun> failures(ChallengeSource source, List<SyncRun> attempts) {
-        boolean allFailed = attempts.stream().allMatch(run -> status(source, run) == SourceStatus.FAILED);
+        boolean allFailed = attempts.stream().allMatch(run -> failed(source, run));
         return allFailed ? attempts : List.of();
+    }
+
+    private static boolean failed(ChallengeSource source, SyncRun run) {
+        return status(source, run) == SourceStatus.FAILED;
     }
 
     private Mono<Instant> lastGoodRead(ChallengeSource source) {
