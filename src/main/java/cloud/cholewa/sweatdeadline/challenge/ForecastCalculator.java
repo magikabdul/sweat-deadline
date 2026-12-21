@@ -101,9 +101,11 @@ public final class ForecastCalculator {
     }
 
     /**
-     * The pace still needed is above what the owner has shown: on the k best whole days so far, where k is the days
-     * left, at most {@link #REPEAT_DAYS} and at most the whole days known, they made less in total than k days at the
-     * needed pace. Rest days do not count against them: a few strong days make up for the others.
+     * The pace still needed is above what the owner has shown. Without any progress so far nothing has been shown, so
+     * that is no case for this (it is {@code NO_PROGRESS}). With fewer whole days known than k, the days left or at
+     * most {@link #REPEAT_DAYS}, a repeat cannot be judged: the goal is unrealistic only when not even the best day
+     * reached the needed pace. Otherwise the k best whole days made less in total than k days at the needed pace; rest
+     * days do not count against the owner, a few strong days make up for the others.
      */
     private static boolean unrealistic(Pace pace, List<DayProgress> history) {
         List<BigDecimal> best = history.stream()
@@ -111,9 +113,15 @@ public final class ForecastCalculator {
             .map(DayProgress::delta)
             .sorted(Comparator.reverseOrder())
             .toList();
-        int repeat = (int) Math.min(Math.min(pace.daysLeft(), REPEAT_DAYS), best.size());
+        if (best.isEmpty() || best.getFirst().signum() <= 0) {
+            return false;
+        }
+        int repeat = (int) Math.min(pace.daysLeft(), REPEAT_DAYS);
+        if (best.size() < repeat) {
+            return best.getFirst().compareTo(pace.requiredPerDay()) < 0;
+        }
         BigDecimal made = best.stream().limit(repeat).reduce(BigDecimal.ZERO, BigDecimal::add);
-        return repeat > 0 && made.compareTo(pace.requiredPerDay().multiply(BigDecimal.valueOf(repeat))) < 0;
+        return made.compareTo(pace.requiredPerDay().multiply(BigDecimal.valueOf(repeat))) < 0;
     }
 
     private static List<Observation> window(List<DayProgress> history, LocalDate today) {
