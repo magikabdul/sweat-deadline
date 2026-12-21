@@ -33,6 +33,8 @@ class GarminHealthIT extends IntegrationTest {
     @Autowired
     private SyncRunRepository runs;
 
+    private int runCount;
+
     @BeforeEach
     void garminAnswers() {
         GARMIN.respond(TOKEN, 200, GarminSamples.tokenResponse(ACCESS, "cmVmcmVzaC0x"));
@@ -200,7 +202,9 @@ class GarminHealthIT extends IntegrationTest {
         });
     }
 
+    /** Every run starts a minute after the previous one: the test clock is frozen, and equal start times have no order. */
     private void synchronise() {
+        CLOCK.set(START.plusMinutes(++runCount));
         sync.synchronise(SyncTrigger.SCHEDULED).block();
     }
 
