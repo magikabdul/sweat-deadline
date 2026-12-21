@@ -123,6 +123,7 @@ class GarminHealthIT extends IntegrationTest {
         GARMIN.respond(TOKEN, 500, "{}");
 
         synchronise();
+        runCount += MINUTES_IN_THE_AVAILABLE_INTERVAL;
         synchronise();
 
         assertThat(problems()).extracting(SourceProblem::source, SourceProblem::problem)
@@ -202,6 +203,9 @@ class GarminHealthIT extends IntegrationTest {
             assertThat(problem.problem()).isEqualTo(GarminProblem.CHANGED);
         });
     }
+
+    /** The list of challenges not joined is read at most this often, so the second failed attempt waits for it. */
+    private static final int MINUTES_IN_THE_AVAILABLE_INTERVAL = 360;
 
     /** Every run starts a minute after the previous one: the test clock is frozen, and equal start times have no order. */
     private void synchronise() {

@@ -20,7 +20,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -42,6 +41,8 @@ import reactor.util.retry.Retry;
 public class SyncService {
 
     private static final int ERROR_LENGTH = 500;
+    /** The outcomes that count as an attempt to read the list of challenges not joined. */
+    private static final List<SourceStatus> ATTEMPTED = List.of(SourceStatus.OK, SourceStatus.FAILED);
     private static final int BUSY_ATTEMPTS = 60;
     private static final Duration BUSY_WAIT = Duration.ofSeconds(2);
 
@@ -246,7 +247,7 @@ public class SyncService {
     }
 
     private Mono<Boolean> availableDue(Instant now) {
-        return runs.findFirstByAvailableStatusOrderByStartedAtDesc(SourceStatus.OK)
+        return runs.findFirstByAvailableStatusInOrderByStartedAtDesc(ATTEMPTED)
             .map(last -> dueSince(last, now))
             .defaultIfEmpty(true);
     }
@@ -378,7 +379,7 @@ public class SyncService {
     }
 
     private static Map<String, Challenge> byKey(List<Challenge> all) {
-        return all.stream().collect(Collectors.toMap(SyncService::key, Function.identity()));
+        return all.stream().collect(Collectors.toMap(SyncService::key, challenge -> challenge));
     }
 
     private static List<Challenge> vanished(List<SourceRead> succeeded, Map<String, Challenge> known) {

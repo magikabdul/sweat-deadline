@@ -240,6 +240,30 @@ class AvailableChallengeIT extends IntegrationTest {
     }
 
     @Test
+    void aFailedReadIsNotRetriedByTheNextSynchronisationsInsideTheInterval() {
+        CLOCK.set(START);
+        sync.synchronise(SyncTrigger.SCHEDULED).block();
+        GARMIN.respond(AVAILABLE, 404, "{}");
+        CLOCK.set(START.plusHours(6));
+        sync.synchronise(SyncTrigger.SCHEDULED).block();
+        assertThat(lastRun().getAvailableStatus()).isEqualTo(SourceStatus.FAILED);
+        int attempts = GARMIN.requests(AVAILABLE).size();
+
+        CLOCK.set(START.plusHours(7));
+        sync.synchronise(SyncTrigger.SCHEDULED).block();
+        CLOCK.set(START.plusHours(11));
+        sync.synchronise(SyncTrigger.SCHEDULED).block();
+
+        assertThat(GARMIN.requests(AVAILABLE)).hasSize(attempts);
+        assertThat(lastRun().getAvailableStatus()).isNull();
+
+        CLOCK.set(START.plusHours(12));
+        sync.synchronise(SyncTrigger.SCHEDULED).block();
+
+        assertThat(GARMIN.requests(AVAILABLE)).hasSize(attempts + 1);
+    }
+
+    @Test
     void aRefusalStopsTheReadOfTheList() {
         GARMIN.respond(NON_COMPLETED, 429, "{}");
 

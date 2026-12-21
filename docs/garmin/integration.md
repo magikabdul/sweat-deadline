@@ -289,7 +289,7 @@ application reads the field `lastUsedDeviceUploadTime` (epoch milliseconds) and 
 
 One synchronisation: the watch check, `non-completed`, `virtualChallenge/inProgress`, the owner's
 profile and `challenge/active`, plus a token refresh about once a day. In addition `badgeChallenge/available`, **at most
-once every 6 hours** (`sweat-deadline.sync.available-interval`; counted from the start of the latest run that read it,
+once every 6 hours** (`sweat-deadline.sync.available-interval`; counted from the start of the latest run that attempted it, a failed attempt included,
 so about 3-4 requests a day, the 06:40 synchronisation before the morning e-mail among them) and never after a refusal
 (403, 429, login) that skipped the other lists. The log says `Garmin lists N badge challenges not joined` (a count only). While an ended week waits for its final
 result and `challenge/active` no longer lists it, each synchronisation adds one `challenge/previous`: normally

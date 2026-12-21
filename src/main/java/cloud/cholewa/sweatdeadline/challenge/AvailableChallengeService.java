@@ -64,13 +64,21 @@ public class AvailableChallengeService {
     Mono<Void> store(List<GarminChallenge> items, Instant now) {
         Map<String, GarminChallenge> offered = offered(items);
         return available.findAll().collectMap(AvailableChallenge::getGarminUuid)
-            .flatMap(known -> available.saveAll(rows(known, offered, now)).then());
+            .flatMap(known -> save(known, offered, now));
+    }
+
+    private Mono<Void> save(Map<String, AvailableChallenge> known, Map<String, GarminChallenge> offered, Instant now) {
+        return available.saveAll(rows(known, offered, now)).then();
+    }
+
+    private static boolean changed(long updated) {
+        return updated > 0;
     }
 
     private Mono<AvailableView> change(long id, Instant hiddenAt) {
         LocalDate today = LocalDate.now(clock);
         return available.setHiddenAt(id, hiddenAt)
-            .filter(updated -> updated > 0)
+            .filter(AvailableChallengeService::changed)
             .flatMap(updated -> available.findById(id))
             .map(row -> view(row, today));
     }
@@ -164,9 +172,17 @@ public class AvailableChallengeService {
         Stream<AvailableChallenge> listed = offered.values().stream()
             .map(item -> listed(known.get(item.uuid()), item, now));
         Stream<AvailableChallenge> gone = known.values().stream()
-            .filter(row -> row.isListed() && !offered.containsKey(row.getGarminUuid()))
-            .map(row -> row.toBuilder().listed(false).build());
+            .filter(row -> noLongerOffered(row, offered))
+            .map(AvailableChallengeService::unlisted);
         return Stream.concat(listed, gone).toList();
+    }
+
+    private static boolean noLongerOffered(AvailableChallenge row, Map<String, GarminChallenge> offered) {
+        return row.isListed() && !offered.containsKey(row.getGarminUuid());
+    }
+
+    private static AvailableChallenge unlisted(AvailableChallenge row) {
+        return row.toBuilder().listed(false).build();
     }
 
     private static AvailableChallenge listed(AvailableChallenge existing, GarminChallenge item, Instant now) {

@@ -1,6 +1,7 @@
 package cloud.cholewa.sweatdeadline.challenge;
 
 import java.time.Instant;
+import java.util.Collection;
 import org.springframework.data.repository.reactive.ReactiveCrudRepository;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -22,6 +23,8 @@ public interface SyncRunRepository extends ReactiveCrudRepository<SyncRun, Long>
     Mono<SyncRun> findFirstByAvailableStatusOrderByStartedAtDesc(SourceStatus status);
 
     Flux<SyncRun> findFirst2ByAvailableStatusNotOrderByStartedAtDesc(SourceStatus status);
+
+    Mono<SyncRun> findFirstByAvailableStatusInOrderByStartedAtDesc(Collection<SourceStatus> statuses);
 
     /** The two latest runs that attempted the badge list (not skipped), newest first. */
     Flux<SyncRun> findFirst2ByBadgeStatusNotOrderByStartedAtDesc(SourceStatus status);

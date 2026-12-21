@@ -401,7 +401,8 @@ no virtual trails, no weekly step challenge. The application only reads; joining
 Connect and nothing is ever written to the Garmin account.
 
 - **Reading.** After the three joined lists, in the same synchronisation, at most **every 6 hours**
-  (`sweat-deadline.sync.available-interval`, counted from the latest run with `available_status` `OK`). A run that was
+  (`sweat-deadline.sync.available-interval`, counted from the latest run that attempted it, `available_status` `OK` or `FAILED`, so a failing endpoint is not
+  retried more often than a working one). A run that was
   not due leaves `available_status` null; one that stops after a refusal records `SKIPPED`. The result is stored
   in the same transaction as the other lists.
 - **Table `available_challenge`** (migration V9), apart from `challenge`: such a challenge has no progress and is not
@@ -420,7 +421,8 @@ Connect and nothing is ever written to the Garmin account.
   if joined today) and `plannedPerDay` (`goal / all days`), so the cost of waiting is visible; an upcoming one has
   `daysToStart`. They are ordered running first, then by start date.
 - **Garmin health:** the fourth source `AVAILABLE`, warned about after two failed reads in a row like the others
-  ([above](#garmin-health)). The e-mails word it as "nowe wyzwania do dołączenia".
+  ([above](#garmin-health)); the reads are at least 6 hours apart even while failing, so the warning appears about
+  6-12 hours after the first failure, not on the next synchronisation. The e-mails word it as "nowe wyzwania do dołączenia".
 - **E-mail:** the morning one only ([reports/morning-email.md](../reports/morning-email.md#content)).
 - **Not verified:** whether `available` returns the exclusive (Connect+) challenges with `includeExclusive=true` and
   whether it lists challenges before they start; the first read in the cluster shows it and the owner compares the

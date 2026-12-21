@@ -59,7 +59,11 @@ class ReportComposer {
     }
 
     private static List<Report.Offer> offered(List<AvailableView> available, ChallengePhase phase) {
-        return available.stream().filter(view -> view.phase() == phase).map(ReportComposer::offer).toList();
+        return available.stream().filter(view -> inPhase(view, phase)).map(ReportComposer::offer).toList();
+    }
+
+    private static boolean inPhase(AvailableView view, ChallengePhase phase) {
+        return view.phase() == phase;
     }
 
     private static Report.Offer offer(AvailableView view) {
