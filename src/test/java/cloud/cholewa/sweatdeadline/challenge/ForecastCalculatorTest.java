@@ -150,6 +150,31 @@ class ForecastCalculatorTest {
     }
 
     @Test
+    void todaysReadingThatAlsoHoldsEarlierDaysIsNotCountedAsTodaysProgress() {
+        closedDays(repeat(10000, 17));
+        snapshots.add(ChallengeSnapshot.builder()
+            .challengeId(1L)
+            .syncedAt(Instant.parse("2026-12-20T05:40:00Z"))
+            .progressDate(TODAY)
+            .progress(BigDecimal.valueOf(195000))
+            .closesDay(false)
+            .build());
+
+        Forecast forecast = forecast(challenge(ChallengeUnit.STEPS, ChallengeSource.BADGE, "210000", TODAY.plusDays(1)));
+
+        assertThat(forecast.status()).isEqualTo(ForecastStatus.ON_TIME);
+        assertThat(forecast.finishDate()).isEqualTo(TODAY.plusDays(1));
+    }
+
+    @Test
+    void aChallengeThatWasLeftIsNotForecast() {
+        closedDays(repeat(10000, 19));
+        Challenge left = challenge(ChallengeUnit.STEPS, ChallengeSource.BADGE).toBuilder().state(ChallengeState.LEFT).build();
+
+        assertThat(forecast(left)).isNull();
+    }
+
+    @Test
     void aSpanReachingBeforeTheWindowIsCutToIt() {
         closedDays(repeat(10000, 5));
         reading(19, 5 * 10000 + 14 * 10000);

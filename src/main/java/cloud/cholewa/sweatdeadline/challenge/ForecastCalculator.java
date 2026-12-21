@@ -58,10 +58,15 @@ public final class ForecastCalculator {
         return forecast(status, challenge, remainingAtDayStart, rate, today);
     }
 
+    /** A delta that also holds earlier days is not known to be today's, so it is not counted as such. */
+    private static boolean madeWithinToday(DayProgress day, LocalDate today) {
+        return day.date().equals(today) && !day.includesEarlierDays();
+    }
+
     /** What is already made today: the forecast counts today as a whole day, so it starts from the day's start. */
     private static BigDecimal progressOf(List<DayProgress> history, LocalDate today) {
         return history.stream()
-            .filter(day -> day.date().equals(today))
+            .filter(day -> madeWithinToday(day, today))
             .map(DayProgress::delta)
             .filter(Objects::nonNull)
             .findFirst()
@@ -71,6 +76,7 @@ public final class ForecastCalculator {
 
     private static boolean eligible(Challenge challenge, Pace pace) {
         return challenge.getSource() != ChallengeSource.AD_HOC
+            && challenge.getState() == ChallengeState.ACTIVE
             && challenge.getKind() == ChallengeKind.CUMULATIVE
             && challenge.getGoal() != null && challenge.getGoal().signum() > 0
             && challenge.getStartDate() != null && challenge.getEndDate() != null
