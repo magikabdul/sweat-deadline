@@ -13,7 +13,7 @@ import java.time.LocalDate;
  * @param daysLate     days between the end date and {@code finishDate}: positive after the end, negative (or 0)
  *                     when the goal is reached in time; {@code null} without a finish date
  * @param recentPerDay the recent pace, in the challenge's base unit per day; {@code null} with too few days
- * @param dataDays     measured days behind the pace, at most the window
+ * @param dataDays     measured days behind the pace, at most the 7-day window (a span reaching before it is cut)
  * @param approximate  the unit counts in jumps (activities, likes), so the date is only a rough guide
  */
 public record Forecast(

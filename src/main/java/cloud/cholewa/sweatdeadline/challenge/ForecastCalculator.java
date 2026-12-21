@@ -6,6 +6,7 @@ import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
@@ -48,11 +49,24 @@ public final class ForecastCalculator {
         }
         BigDecimal total = window.stream().map(Observation::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal perDay = total.divide(BigDecimal.valueOf(dataDays), SCALE, RoundingMode.HALF_UP);
+        Rate rate = new Rate(perDay, dataDays, approximate);
+        BigDecimal remainingAtDayStart = pace.remaining().add(progressOf(history, today));
         if (unrealistic(pace, history)) {
-            return forecast(ForecastStatus.UNREALISTIC, challenge, pace, perDay, dataDays, approximate, today);
+            return forecast(ForecastStatus.UNREALISTIC, challenge, remainingAtDayStart, rate, today);
         }
         ForecastStatus status = perDay.signum() <= 0 ? ForecastStatus.NO_PROGRESS : ForecastStatus.ON_TIME;
-        return forecast(status, challenge, pace, perDay, dataDays, approximate, today);
+        return forecast(status, challenge, remainingAtDayStart, rate, today);
+    }
+
+    /** What is already made today: the forecast counts today as a whole day, so it starts from the day's start. */
+    private static BigDecimal progressOf(List<DayProgress> history, LocalDate today) {
+        return history.stream()
+            .filter(day -> day.date().equals(today))
+            .map(DayProgress::delta)
+            .filter(Objects::nonNull)
+            .findFirst()
+            .orElse(BigDecimal.ZERO)
+            .max(BigDecimal.ZERO);
     }
 
     private static boolean eligible(Challenge challenge, Pace pace) {
@@ -64,22 +78,26 @@ public final class ForecastCalculator {
             && (pace.status() == PaceStatus.ON_TRACK || pace.status() == PaceStatus.BEHIND);
     }
 
-    private static Forecast forecast(ForecastStatus draft, Challenge challenge, Pace pace, BigDecimal perDay,
-                                     int dataDays, boolean approximate, LocalDate today) {
-        if (perDay.signum() <= 0) {
-            return new Forecast(draft, draft.atRisk(), null, null, perDay, dataDays, approximate);
+    /**
+     * Day 1 is today: with {@code remainingAtDayStart} left when today began, the goal falls on today plus the whole
+     * days needed minus one.
+     */
+    private static Forecast forecast(ForecastStatus draft, Challenge challenge, BigDecimal remainingAtDayStart,
+                                     Rate rate, LocalDate today) {
+        if (rate.perDay().signum() <= 0) {
+            return new Forecast(draft, draft.atRisk(), null, null, rate.perDay(), rate.dataDays(), rate.approximate());
         }
-        long daysNeeded = pace.remaining().divide(perDay, 0, RoundingMode.CEILING).longValueExact();
-        LocalDate finish = today.plusDays(daysNeeded);
+        long daysNeeded = remainingAtDayStart.divide(rate.perDay(), 0, RoundingMode.CEILING).longValueExact();
+        LocalDate finish = today.plusDays(Math.max(daysNeeded - 1, 0));
         long late = ChronoUnit.DAYS.between(challenge.getEndDate(), finish);
         ForecastStatus status = draft == ForecastStatus.ON_TIME && late > 0 ? ForecastStatus.LATE : draft;
-        return new Forecast(status, status.atRisk(), finish, late, perDay, dataDays, approximate);
+        return new Forecast(status, status.atRisk(), finish, late, rate.perDay(), rate.dataDays(), rate.approximate());
     }
 
     /**
-     * The pace still needed has not been reached on as many days as it would have to be repeated: the k-th best
-     * whole day so far is below it, where k is the days left, at most {@link #REPEAT_DAYS}, and at most the whole
-     * days known.
+     * The pace still needed is above what the owner has shown: on the k best whole days so far, where k is the days
+     * left, at most {@link #REPEAT_DAYS} and at most the whole days known, they made less in total than k days at the
+     * needed pace. Rest days do not count against them: a few strong days make up for the others.
      */
     private static boolean unrealistic(Pace pace, List<DayProgress> history) {
         List<BigDecimal> best = history.stream()
@@ -88,31 +106,44 @@ public final class ForecastCalculator {
             .sorted(Comparator.reverseOrder())
             .toList();
         int repeat = (int) Math.min(Math.min(pace.daysLeft(), REPEAT_DAYS), best.size());
-        return repeat > 0 && best.get(repeat - 1).compareTo(pace.requiredPerDay()) < 0;
+        BigDecimal made = best.stream().limit(repeat).reduce(BigDecimal.ZERO, BigDecimal::add);
+        return repeat > 0 && made.compareTo(pace.requiredPerDay().multiply(BigDecimal.valueOf(repeat))) < 0;
     }
 
     private static List<Observation> window(List<DayProgress> history, LocalDate today) {
         LocalDate from = today.minusDays(WINDOW_DAYS);
         return history.stream()
-            .filter(day -> !day.date().isBefore(from) && day.date().isBefore(today))
-            .map(ForecastCalculator::observation)
+            .filter(day -> inWindow(day, from, today))
+            .map(day -> observation(day, from))
             .flatMap(Optional::stream)
             .toList();
     }
 
+    private static boolean inWindow(DayProgress day, LocalDate from, LocalDate today) {
+        return !day.date().isBefore(from) && day.date().isBefore(today);
+    }
+
     /** A whole day counts as one day; a closed delta spanning earlier days counts as the days it spans. */
-    private static Optional<Observation> observation(DayProgress day) {
+    private static Optional<Observation> observation(DayProgress day, LocalDate from) {
         return switch (day.quality()) {
             case COMPLETE, FROM_START -> Optional.of(new Observation(day.delta(), 1));
-            case SPANS_DAYS -> Optional.of(new Observation(day.delta(), spanned(day)));
+            case SPANS_DAYS -> Optional.of(spanned(day, from));
             case IN_PROGRESS, NOT_CLOSED, PARTIAL, BASELINE, NO_DATA -> Optional.empty();
         };
     }
 
-    private static int spanned(DayProgress day) {
-        return (int) Math.max(1, ChronoUnit.DAYS.between(day.baseDate(), day.date()));
+    /** The part of a span that lies in the window, with the same share of the amount. */
+    private static Observation spanned(DayProgress day, LocalDate from) {
+        long span = Math.max(1, ChronoUnit.DAYS.between(day.baseDate(), day.date()));
+        long inside = Math.min(span, ChronoUnit.DAYS.between(from.minusDays(1), day.date()));
+        BigDecimal share = day.delta().multiply(BigDecimal.valueOf(inside))
+            .divide(BigDecimal.valueOf(span), SCALE, RoundingMode.HALF_UP);
+        return new Observation(share, (int) inside);
     }
 
     private record Observation(BigDecimal amount, int days) {
+    }
+
+    private record Rate(BigDecimal perDay, int dataDays, boolean approximate) {
     }
 }

@@ -102,10 +102,12 @@ final class HtmlLayout extends ReportLayout {
     }
 
     private static String forecast(Report.Forecast forecast) {
-        return forecast == null
-            ? ""
-            : BLOCK + "margin-top:4px;color:" + (forecast.warn() ? WARN : MUTED) + ";"
-            + (forecast.warn() ? "font-weight:600;" : "") + "\">" + escape(forecast.text()) + END;
+        if (forecast == null) {
+            return "";
+        }
+        String color = forecast.warn() ? WARN : MUTED;
+        String weight = forecast.warn() ? "font-weight:600;" : "";
+        return BLOCK + "margin-top:4px;color:" + color + ";" + weight + "\">" + escape(forecast.text()) + END;
     }
 
     private static String titleRow(String icon, String name, String demand) {

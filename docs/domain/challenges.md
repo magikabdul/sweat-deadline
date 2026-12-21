@@ -332,7 +332,7 @@ challenges, and the units `DAYS`, `COUNT` and `NONE`, where a linear pace says n
 
 **Recent pace.** The mean per day over the last **7 days before today** (today is still open). A whole day
 (`COMPLETE`, `FROM_START`) counts as one day; a closed delta that spans earlier days (`SPANS_DAYS`) counts as the
-days it spans; days with no data, not closed, partial and baseline days do not count. A day without progress
+days it spans, cut to the window together with the same share of its amount, so `dataDays` is at most 7; days with no data, not closed, partial and baseline days do not count. A day without progress
 that has data counts as zero.
 
 **Status** (`forecast.status`; `atRisk` is true for `LATE` and `NO_PROGRESS`, the ones that can still be saved):
@@ -340,14 +340,18 @@ that has data counts as zero.
 | Status | When |
 |--------|------|
 | `TOO_FEW_DAYS` | fewer than **3** measured days in the window: no date, no flag |
-| `UNREALISTIC` | the pace still needed (`requiredPerDay`) is more than the owner has shown they can repeat: the *k*-th best whole day of the challenge so far is below it, where *k* is the days left, at most 7, at most the whole days known. Such a goal is practically lost (owner's rule: no 18 km a day or 15 000 steps for two weeks in winter). It is named "nierealne" and is **not** flagged at risk and not on the evening list: only what can still be saved is a reason to hurry |
+| `UNREALISTIC` | the pace still needed (`requiredPerDay`) is more than the owner has shown they can repeat: on the *k* best whole days of the challenge so far the owner made less in total than *k* days at that pace, where *k* is the days left, at most 7, at most the whole days known (a total, not the *k*-th best day, so rest days do not count against a challenge done on a non-daily rhythm). Such a goal is practically lost (owner's rule: no 18 km a day or 15 000 steps for two weeks in winter). It is named "nierealne" and is **not** flagged at risk and not on the evening list: only what can still be saved is a reason to hurry |
 | `NO_PROGRESS` | the recent pace is 0: no date |
 | `LATE` | finish date after the end date |
 | `ON_TIME` | finish date on or before the end date |
 
-Finish date = today + remaining / recent pace, rounded up to whole days; `daysLate` is its distance to the end
+Finish date: day 1 is today, and the remaining amount counted is the one **at the start of today** (the remaining now plus today's progress so far), so `today + (ceil(remaining at the start of today / recent pace) - 1)`; a goal that needs exactly today and tomorrow ends tomorrow; `daysLate` is its distance to the end
 date (positive after it, zero or negative in time). The unrealistic check comes first, so a goal nobody can
 reach is called that and not merely late (21 December 2026, after the first preview). The numbers (7, 3, 7) are constants in `ForecastCalculator`.
+
+**Known cost:** the forecast needs the whole snapshot history of every listed challenge, so each
+`/api/challenges` call (the page polls it every minute) loads all of it. At today's size (about two rows per
+challenge and day) this is cheap; virtual challenges run for months, so it is to be watched.
 
 ## Not stored for the MVP
 

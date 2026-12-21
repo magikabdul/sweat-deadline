@@ -323,11 +323,13 @@ class ReportComposerTest {
         Report.Morning morning = composer.morning(SampleData.TODAY, SampleData.yesterday(), current,
             SampleData.fresh(), List.of());
 
-        assertThat(evening.atRisk()).extracting(Report.Risk::name).doesNotContain("Bieg na 50 mil");
+        assertThat(evening.atRisk()).extracting(Report.Risk::name)
+            .contains("Spalanie kalorii").doesNotContain("Bieg na 50 mil");
         Report.Forecast note = morning.today().lost().getFirst().forecast();
         assertThat(note.warn()).isFalse();
         assertThat(note.text()).startsWith("Nierealne: potrzeba");
-        assertThat(morning.today().behind()).extracting(Report.Card::name).doesNotContain("Bieg na 50 mil");
+        assertThat(morning.today().behind()).extracting(Report.Card::name)
+            .contains("Spalanie kalorii").doesNotContain("Bieg na 50 mil");
         assertThat(morning.today().lost()).extracting(Report.Row::name).containsExactly("Bieg na 50 mil");
     }
 

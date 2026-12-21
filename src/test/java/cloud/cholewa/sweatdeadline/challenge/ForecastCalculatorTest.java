@@ -26,8 +26,8 @@ class ForecastCalculatorTest {
 
         assertThat(forecast.status()).isEqualTo(ForecastStatus.ON_TIME);
         assertThat(forecast.atRisk()).isFalse();
-        assertThat(forecast.finishDate()).isEqualTo(DEC_31);
-        assertThat(forecast.daysLate()).isZero();
+        assertThat(forecast.finishDate()).isEqualTo(LocalDate.of(2026, 12, 30));
+        assertThat(forecast.daysLate()).isEqualTo(-1);
         assertThat(forecast.recentPerDay()).isEqualByComparingTo("10000");
         assertThat(forecast.dataDays()).isEqualTo(7);
     }
@@ -40,8 +40,8 @@ class ForecastCalculatorTest {
 
         assertThat(forecast.status()).isEqualTo(ForecastStatus.LATE);
         assertThat(forecast.atRisk()).isTrue();
-        assertThat(forecast.finishDate()).isEqualTo(LocalDate.of(2027, 1, 6));
-        assertThat(forecast.daysLate()).isEqualTo(6);
+        assertThat(forecast.finishDate()).isEqualTo(LocalDate.of(2027, 1, 5));
+        assertThat(forecast.daysLate()).isEqualTo(5);
     }
 
     @Test
@@ -98,6 +98,69 @@ class ForecastCalculatorTest {
     }
 
     @Test
+    void restDaysDoNotMakeAGoalUnrealistic() {
+        int[] runs = new int[19];
+        for (int day : new int[] {3, 8, 13, 16}) {
+            runs[day - 1] = 10000;
+        }
+        closedDays(runs);
+
+        Forecast forecast = forecast(challenge(ChallengeUnit.DISTANCE_M, ChallengeSource.BADGE, "60000", DEC_31));
+
+        assertThat(forecast.status()).isEqualTo(ForecastStatus.ON_TIME);
+        assertThat(forecast.finishDate()).isEqualTo(LocalDate.of(2026, 12, 26));
+    }
+
+    @Test
+    void aGoalEndingTodayIsOnTimeWhenTodayIsEnoughAtTheRecentPace() {
+        closedDays(repeat(10000, 19));
+
+        Forecast forecast = forecast(challenge(ChallengeUnit.STEPS, ChallengeSource.BADGE, "200000", TODAY));
+
+        assertThat(forecast.status()).isEqualTo(ForecastStatus.ON_TIME);
+        assertThat(forecast.finishDate()).isEqualTo(TODAY);
+        assertThat(forecast.daysLate()).isZero();
+    }
+
+    @Test
+    void aGoalEndingTomorrowIsOnTimeWhenTodayAndTomorrowAreEnough() {
+        closedDays(repeat(10000, 19));
+
+        Forecast forecast = forecast(challenge(ChallengeUnit.STEPS, ChallengeSource.BADGE, "210000", TODAY.plusDays(1)));
+
+        assertThat(forecast.status()).isEqualTo(ForecastStatus.ON_TIME);
+        assertThat(forecast.finishDate()).isEqualTo(TODAY.plusDays(1));
+    }
+
+    @Test
+    void whatIsMadeTodayDoesNotMoveTheFinishLater() {
+        closedDays(repeat(10000, 19));
+        snapshots.add(ChallengeSnapshot.builder()
+            .challengeId(1L)
+            .syncedAt(Instant.parse("2026-12-20T05:40:00Z"))
+            .progressDate(TODAY)
+            .progress(BigDecimal.valueOf(195000))
+            .closesDay(false)
+            .build());
+
+        Forecast forecast = forecast(challenge(ChallengeUnit.STEPS, ChallengeSource.BADGE, "210000", TODAY.plusDays(1)));
+
+        assertThat(forecast.status()).isEqualTo(ForecastStatus.ON_TIME);
+        assertThat(forecast.finishDate()).isEqualTo(TODAY.plusDays(1));
+    }
+
+    @Test
+    void aSpanReachingBeforeTheWindowIsCutToIt() {
+        closedDays(repeat(10000, 5));
+        reading(19, 5 * 10000 + 14 * 10000);
+
+        Forecast forecast = forecast(challenge(ChallengeUnit.STEPS, ChallengeSource.BADGE));
+
+        assertThat(forecast.dataDays()).isEqualTo(7);
+        assertThat(forecast.recentPerDay()).isEqualByComparingTo("10000");
+    }
+
+    @Test
     void jumpyUnitsAreForecastButMarkedApproximate() {
         closedDays(repeat(1, 19));
 
@@ -134,6 +197,10 @@ class ForecastCalculatorTest {
     }
 
     private static Challenge challenge(ChallengeUnit unit, ChallengeSource source, String goal) {
+        return challenge(unit, source, goal, DEC_31);
+    }
+
+    private static Challenge challenge(ChallengeUnit unit, ChallengeSource source, String goal, LocalDate end) {
         return Challenge.builder()
             .id(1L)
             .source(source)
@@ -141,7 +208,7 @@ class ForecastCalculatorTest {
             .unit(unit)
             .goal(new BigDecimal(goal))
             .startDate(DEC_1)
-            .endDate(DEC_31)
+            .endDate(end)
             .state(ChallengeState.ACTIVE)
             .build();
     }
