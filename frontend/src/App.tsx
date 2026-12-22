@@ -10,6 +10,7 @@ import type { Loaded } from './useAsync.ts'
 import { DataVersion, useAsync } from './useAsync.ts'
 import { useRefreshTick } from './useRefreshTick.ts'
 import { AvailableView } from './views/AvailableView.tsx'
+import { BadgesView } from './views/BadgesView.tsx'
 import { ChallengesView } from './views/ChallengesView.tsx'
 import { DayView } from './views/DayView.tsx'
 import { HistoryView } from './views/HistoryView.tsx'
@@ -19,6 +20,7 @@ const MENU: { name: Route['name']; label: string; href: string }[] = [
   { name: 'challenges', label: 'Wyzwania', href: links.challenges() },
   { name: 'day', label: 'Dziś i wczoraj', href: links.day('today') },
   { name: 'available', label: 'Nowe wyzwania', href: links.available },
+  { name: 'badges', label: 'Serie i odznaki', href: links.badges },
   { name: 'sync', label: 'Garmin i synchronizacja', href: links.sync },
 ]
 
@@ -34,6 +36,8 @@ function Page({
       return <DayView day={route.day} />
     case 'available':
       return <AvailableView state={available} />
+    case 'badges':
+      return <BadgesView />
     case 'history':
       return <HistoryView id={route.id} />
     case 'sync':

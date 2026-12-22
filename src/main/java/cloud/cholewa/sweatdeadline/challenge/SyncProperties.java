@@ -20,6 +20,7 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * @param backoffInitial     first pause of the automatic refresh after a Garmin failure, doubled each time
  * @param backoffMax         longest such pause
  * @param availableInterval  the list of challenges not joined is read at most this often (it changes a few times a month)
+ * @param badgeProgressInterval the badge lists of the streaks and badges are read at most this often
  * @param rankingSettledAt   time of the day after a week from which its ranking is taken as final
  */
 @ConfigurationProperties("sweat-deadline.sync")
@@ -36,6 +37,7 @@ public record SyncProperties(
     @DefaultValue("15m") Duration backoffInitial,
     @DefaultValue("4h") Duration backoffMax,
     @DefaultValue("12:30") LocalTime rankingSettledAt,
-    @DefaultValue("6h") Duration availableInterval
+    @DefaultValue("6h") Duration availableInterval,
+    @DefaultValue("20h") Duration badgeProgressInterval
 ) {
 }

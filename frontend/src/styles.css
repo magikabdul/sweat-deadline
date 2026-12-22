@@ -356,6 +356,7 @@ h3 {
 
 .cards .bar {
   height: 0.4rem;
+  margin: 0.4rem 0;
 }
 
 .cards .bar__expected {
@@ -880,6 +881,19 @@ h3 {
   margin-top: 0.5rem;
   padding: 0.25rem 0.65rem;
   font-size: 0.78rem;
+}
+
+.card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.group-subtitle {
+  font-size: 0.95rem;
+  margin: 1.25rem 0 0.5rem;
+  color: var(--muted);
+  font-weight: 600;
 }
 
 .hidden-list {

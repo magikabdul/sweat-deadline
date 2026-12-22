@@ -109,6 +109,8 @@ export type SyncRunView = {
   adHocStatus: 'OK' | 'FAILED' | 'SKIPPED' | null
   /** null: the list was not due in that run (it is read every 6 hours at most) */
   availableStatus: 'OK' | 'FAILED' | 'SKIPPED' | null
+  /** null: the badge lists were not due in that run (they are read once a day at most) */
+  badgeProgressStatus: 'OK' | 'FAILED' | 'SKIPPED' | null
   errorCode: string | null
   error: string | null
   challenges: number | null
@@ -131,7 +133,7 @@ export type DayChanges = {
 export type ChallengeHistory = { challenge: ChallengeView; days: DayProgress[] }
 
 export type SourceProblem = {
-  source: 'BADGE' | 'VIRTUAL' | 'AD_HOC' | 'AVAILABLE' | 'WATCH' | null
+  source: 'BADGE' | 'VIRTUAL' | 'AD_HOC' | 'AVAILABLE' | 'BADGE_PROGRESS' | 'WATCH' | null
   problem: 'LOGIN' | 'REFUSED' | 'CHANGED'
   code: string | null
   lastGoodRead: string | null
@@ -178,5 +180,28 @@ export type AvailableChallenge = {
 }
 
 export type AvailableChallenges = { available: AvailableChallenge[]; hidden: AvailableChallenge[] }
+
+/** A streak or badge with a target (docs/api/rest.md, "BadgeView"). */
+export type Badge = {
+  id: number
+  name: string
+  badgeKey: string | null
+  categoryId: number | null
+  unit: ChallengeUnit
+  unitId: number | null
+  target: number
+  /** null while not known: an earned badge is read only once it is followed */
+  progress: number | null
+  percent: number | null
+  remaining: number | null
+  repeatable: boolean
+  earnedNumber: number
+  earnedDate: string | null
+  progressReadAt: string | null
+  trackedAt: string | null
+  hiddenAt: string | null
+}
+
+export type BadgeList = { tracked: Badge[]; candidates: Badge[]; hidden: Badge[] }
 
 export type AppStatus = { application: string; version: string }

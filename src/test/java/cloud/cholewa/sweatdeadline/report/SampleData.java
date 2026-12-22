@@ -184,7 +184,7 @@ final class SampleData {
     }
 
     private static SyncRunView run(Instant startedAt, SyncStatus status) {
-        return new SyncRunView(1, SyncTrigger.SCHEDULED, startedAt, startedAt, status, null, null, null, null, null, null,
+        return new SyncRunView(1, SyncTrigger.SCHEDULED, startedAt, startedAt, status, null, null, null, null, null, null, null,
             null, null, null, null);
     }
 

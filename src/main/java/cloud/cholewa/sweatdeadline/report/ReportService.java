@@ -2,6 +2,8 @@ package cloud.cholewa.sweatdeadline.report;
 
 import cloud.cholewa.sweatdeadline.challenge.AvailableChallengeService;
 import cloud.cholewa.sweatdeadline.challenge.AvailableView;
+import cloud.cholewa.sweatdeadline.challenge.BadgeService;
+import cloud.cholewa.sweatdeadline.challenge.BadgeView;
 import cloud.cholewa.sweatdeadline.challenge.ChallengeQueryService;
 import cloud.cholewa.sweatdeadline.challenge.ChallengeView;
 import cloud.cholewa.sweatdeadline.challenge.DayChanges;
@@ -22,6 +24,7 @@ import org.springframework.mail.MailException;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
+import reactor.util.function.Tuple6;
 
 /**
  * Sends each kind of e-mail at most once per day: the day and kind are claimed in the database first, so a restart or
@@ -38,6 +41,7 @@ public class ReportService {
     private final ReportDeliveryRepository deliveries;
     private final ChallengeQueryService queries;
     private final AvailableChallengeService availableChallenges;
+    private final BadgeService badges;
     private final SyncService sync;
     private final ReportComposer composer;
     private final ReportRenderer renderer;
@@ -170,15 +174,17 @@ public class ReportService {
 
     private Mono<Report> compose(LocalDate date, ReportKind kind) {
         return Mono.zip(queries.day(kind.summarised(date)), queries.current(), queries.syncState(), queries.endedWeeks(),
-                availableChallenges.reminders())
-            .map(t -> compose(date, kind, t.getT1(), t.getT2(), t.getT3(), t.getT4(), t.getT5()));
+                availableChallenges.reminders(), badges.reported())
+            .map(sources -> compose(date, kind, sources));
     }
 
-    private Report compose(LocalDate date, ReportKind kind, DayChanges day, List<ChallengeView> current,
-                           SyncState state, List<ChallengeView> endedWeeks, List<AvailableView> available) {
+    private Report compose(LocalDate date, ReportKind kind,
+                           Tuple6<DayChanges, List<ChallengeView>, SyncState, List<ChallengeView>, List<AvailableView>,
+                               List<BadgeView>> sources) {
         return switch (kind) {
-            case MORNING -> composer.morning(date, day, current, state, endedWeeks, available);
-            case EVENING -> composer.evening(date, day, current, state, endedWeeks);
+            case MORNING -> composer.morning(date, sources.getT1(), sources.getT2(), sources.getT3(), sources.getT4(),
+                sources.getT5(), sources.getT6());
+            case EVENING -> composer.evening(date, sources.getT1(), sources.getT2(), sources.getT3(), sources.getT4());
         };
     }
 

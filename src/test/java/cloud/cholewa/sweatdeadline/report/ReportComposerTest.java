@@ -4,10 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
 import cloud.cholewa.sweatdeadline.challenge.AvailableView;
+import cloud.cholewa.sweatdeadline.challenge.BadgeView;
 import cloud.cholewa.sweatdeadline.challenge.ChallengePhase;
 import cloud.cholewa.sweatdeadline.challenge.ChallengeUnit;
 import cloud.cholewa.sweatdeadline.challenge.ChallengeView;
 import cloud.cholewa.sweatdeadline.challenge.DayChanges;
+import cloud.cholewa.sweatdeadline.challenge.GarminSource;
+import cloud.cholewa.sweatdeadline.challenge.SourceProblem;
+import cloud.cholewa.sweatdeadline.garmin.GarminProblem;
 import cloud.cholewa.sweatdeadline.challenge.SyncState;
 import cloud.cholewa.sweatdeadline.challenge.DeltaQuality;
 import cloud.cholewa.sweatdeadline.challenge.Forecast;
@@ -32,13 +36,13 @@ class ReportComposerTest {
 
     private Report.Morning morning(LocalDate date, DayChanges yesterday, List<ChallengeView> current, SyncState sync,
                                    List<ChallengeView> endedWeeks) {
-        return composer.morning(date, yesterday, current, sync, endedWeeks, List.of());
+        return composer.morning(date, yesterday, current, sync, endedWeeks, List.of(), List.of());
     }
 
     @Test
     void remindsAboutChallengesNotJoinedWithTheRunningOnesFirstAndWhatWaitingCosts() {
         Report.Morning report = composer.morning(SampleData.TODAY, SampleData.yesterday(), SampleData.current(),
-            SampleData.fresh(), List.of(), SampleData.available());
+            SampleData.fresh(), List.of(), SampleData.available(), List.of());
 
         assertThat(report.offers().running()).singleElement().satisfies(offer -> {
             assertThat(offer.name()).isEqualTo("Bieganie – etap 4");
@@ -63,10 +67,90 @@ class ReportComposerTest {
             null, null, null, null);
 
         Report.Morning report = composer.morning(SampleData.TODAY, SampleData.yesterday(), SampleData.current(),
-            SampleData.fresh(), List.of(), List.of(open));
+            SampleData.fresh(), List.of(), List.of(open), List.of());
 
         assertThat(report.offers().upcoming()).singleElement()
             .satisfies(offer -> assertThat(offer.detail()).isEqualTo("od 1 stycznia"));
+    }
+
+    @Test
+    void sumsUpTheFollowedStreaksInOneLineAndSaysNothingWhenThereAreNone() {
+        Report.Morning with = composer.morning(SampleData.TODAY, SampleData.yesterday(), SampleData.current(),
+            SampleData.fresh(), List.of(), List.of(), streaks());
+        Report.Morning without = morning(SampleData.TODAY, SampleData.yesterday(), SampleData.current(),
+            SampleData.fresh(), List.of());
+        ReportRenderer renderer = new ReportRenderer(SampleData.properties());
+
+        assertThat(with.streaks()).extracting(Report.Streak::name, Report.Streak::progress)
+            .containsExactly(tuple("Thirty Good Nights", "9 z 30 dni (30%)"),
+                tuple("Hundred Yoga Sessions", "40 z 100 aktywności (40%)"));
+        assertThat(with.streaks()).extracting(Report.Streak::icon).containsExactly("😴", "🧘");
+        assertThat(BadgeIcons.icon("unknown_thing", 3)).isEqualTo("🚴");
+        assertThat(BadgeIcons.icon(null, null)).isEqualTo("🏅");
+        assertThat(renderer.render(without).text()).doesNotContain("SERIE I ODZNAKI");
+        assertThat(renderer.render(without).html()).doesNotContain("Serie i odznaki");
+    }
+
+    @Test
+    void aFailingBadgeReadWarnsAboutItselfWithoutClaimingTheChallengesAreIncomplete() {
+        SyncState fresh = SampleData.fresh();
+        SourceProblem problem = new SourceProblem(GarminSource.BADGE_PROGRESS, GarminProblem.REFUSED, "FORBIDDEN",
+            fresh.lastRun().startedAt());
+        SyncState sync = new SyncState(null, false, false, fresh.lastRun(), fresh.lastSuccessfulRun(), false,
+            List.of(problem), null, null, null);
+
+        Report.Morning report = morning(SampleData.TODAY, SampleData.yesterday(), SampleData.current(), sync, List.of());
+
+        assertThat(report.stale()).isFalse();
+        assertThat(report.warnings()).singleElement().asString()
+            .contains("serie i odznaki").doesNotContain("starsze dane", "niepełn");
+    }
+
+    @Test
+    void theEveningSaysNothingAboutStreaks() {
+        Report.Evening report = evening().evening(SampleData.TODAY, SampleData.today(), SampleData.current(),
+            SampleData.readAt(20, 59), List.of());
+
+        ReportMessage message = new ReportRenderer(SampleData.properties()).render(report);
+
+        assertThat(message.text()).doesNotContain("SERIE I ODZNAKI");
+    }
+
+    @Test
+    void saysTheUnitOnceWhenProgressAndTargetShareIt() {
+        assertThat(PolishFormat.progress(BigDecimal.valueOf(9), BigDecimal.valueOf(30), ChallengeUnit.DAYS))
+            .isEqualTo("9 z 30 dni");
+        assertThat(PolishFormat.progress(BigDecimal.valueOf(40), BigDecimal.valueOf(100), ChallengeUnit.ACTIVITIES))
+            .isEqualTo("40 z 100 aktywności");
+        assertThat(PolishFormat.progress(BigDecimal.valueOf(12500), BigDecimal.valueOf(50000), ChallengeUnit.DISTANCE_M))
+            .isEqualTo("12,5 z 50 km");
+    }
+
+    @Test
+    void keepsEachUnitWordWhenTheyDiffer() {
+        assertThat(PolishFormat.progress(BigDecimal.ONE, BigDecimal.valueOf(30), ChallengeUnit.DAYS))
+            .isEqualTo("1 dzień z 30 dni");
+        assertThat(PolishFormat.progress(BigDecimal.valueOf(9000), BigDecimal.valueOf(36000), ChallengeUnit.SECONDS))
+            .isEqualTo("2 h 30 min z 10 h");
+        assertThat(PolishFormat.progress(BigDecimal.valueOf(800), BigDecimal.valueOf(1500), ChallengeUnit.SWIM_M))
+            .isEqualTo("800 m z 1,5 km");
+    }
+
+    @Test
+    void aUnitWithoutAWordAndAnUnknownUnitDoNotBreakTheLine() {
+        assertThat(PolishFormat.progress(BigDecimal.valueOf(3), BigDecimal.TEN, ChallengeUnit.COUNT)).isEqualTo("3 z 10");
+        assertThat(PolishFormat.progress(BigDecimal.valueOf(3), BigDecimal.TEN, ChallengeUnit.NONE)).isEqualTo("3 z 10");
+        assertThat(PolishFormat.progress(BigDecimal.valueOf(3), BigDecimal.TEN, ChallengeUnit.UNKNOWN))
+            .isEqualTo("3 z 10 (jednostka nieznana)");
+    }
+
+    private static List<BadgeView> streaks() {
+        return List.of(
+            new BadgeView(1, "Thirty Good Nights", "sleep_30_days", 7, ChallengeUnit.DAYS, 4, BigDecimal.valueOf(30),
+                BigDecimal.valueOf(9), 30, BigDecimal.valueOf(21), true, 2, null, null, null, null),
+            new BadgeView(2, "Hundred Yoga Sessions", "yoga_100_times", 1, ChallengeUnit.ACTIVITIES, 3,
+                BigDecimal.valueOf(100), BigDecimal.valueOf(40), 40, BigDecimal.valueOf(60), false, 0, null, null, null,
+                null));
     }
 
     @Test
@@ -244,15 +328,16 @@ class ReportComposerTest {
     @Test
     void rendersBothBodies() throws Exception {
         Report.Morning report = composer.morning(SampleData.TODAY, SampleData.yesterday(), withForecasts(withWeekly()),
-            SampleData.fresh(), List.of(), SampleData.available());
+            SampleData.fresh(), List.of(), SampleData.available(), streaks());
         ReportRenderer renderer = new ReportRenderer(SampleData.properties());
 
         ReportMessage message = renderer.render(report);
 
         assertThat(message.subject()).isEqualTo("Sweat Deadline · 18 grudnia: do nadrobienia: 3");
         assertThat(message.text()).contains("PLAN NA DZIŚ", "Bieg na 50 mil", "Brak danych (to nie znaczy zero): Medytacje",
-            "RANKING KROKÓW", "do podium");
-        assertThat(message.html()).contains("Plan na dziś", "Miesiąc kroków", "https://app.example.test");
+            "RANKING KROKÓW", "do podium", "SERIE I ODZNAKI",
+            "Thirty Good Nights: 9 z 30 dni (30%) · ");
+        assertThat(message.html()).contains("Plan na dziś", "Miesiąc kroków", "https://app.example.test", "Serie i odznaki");
         Path sample = Files.createDirectories(Path.of("target", "report-sample"));
         Files.writeString(sample.resolve("report.html"), message.html(), StandardCharsets.UTF_8);
         Files.writeString(sample.resolve("report.txt"), message.subject() + "\n\n" + message.text(), StandardCharsets.UTF_8);

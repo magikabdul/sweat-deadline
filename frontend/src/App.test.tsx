@@ -43,6 +43,17 @@ test('the menu counts the challenges waiting to be joined and opens them', async
   expect(await screen.findByRole('heading', { name: 'Nowe wyzwania' })).toBeDefined()
 })
 
+test('the menu opens the streaks and badges', async () => {
+  stubApi()
+  const user = userEvent.setup()
+  render(<App />)
+
+  await user.click(await screen.findByRole('link', { name: 'Serie i odznaki' }))
+
+  expect(await screen.findByRole('heading', { name: 'Serie i odznaki' })).toBeDefined()
+  expect(await screen.findByRole('region', { name: 'Do wyboru' })).toBeDefined()
+})
+
 test('a banner warns when a new Garmin login is needed', async () => {
   stubApi((path) =>
     path === '/api/sync' ? Response.json(syncState({
@@ -270,4 +281,21 @@ test('a failed background reload keeps the data on screen', async () => {
   expect(screen.getByRole('link', { name: 'Miesiąc kroków' })).toBeDefined()
   expect(screen.queryByText(/HTTP 503|Wczytuję/)).toBeNull()
   vi.useRealTimers()
+})
+
+test('a failing badge read shows a calm banner of its own', async () => {
+  stubApi((path) =>
+    path === '/api/sync'
+      ? Response.json(
+          syncState({
+            problems: [{ source: 'BADGE_PROGRESS', problem: 'REFUSED', code: 'FORBIDDEN', lastGoodRead: '2026-12-17T20:40:00Z' }],
+          }),
+        )
+      : undefined,
+  )
+  render(<App />)
+
+  const alert = await screen.findByRole('alert')
+  expect(alert.textContent).toContain('serie i odznaki')
+  expect(alert.className).toContain('banner--info')
 })

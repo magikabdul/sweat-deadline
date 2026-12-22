@@ -6,6 +6,7 @@ const SOURCE_LABELS: Record<NonNullable<SourceProblem['source']>, string> = {
   VIRTUAL: 'wyzwania wirtualne',
   AD_HOC: 'tygodniowe wyzwanie krokowe',
   AVAILABLE: 'nowe wyzwania do dołączenia',
+  BADGE_PROGRESS: 'serie i odznaki',
   WATCH: 'zegarek',
 }
 
@@ -60,14 +61,14 @@ export function problemText(problem: SourceProblem, syncBackoffUntil: string | n
   }
 }
 
-/** Whether the problem leaves the challenges old: the watch check does not. */
+/** Whether the problem leaves the challenges old: neither the watch check nor the badge lists do. */
 export function affectsLists(problem: SourceProblem): boolean {
-  return problem.source !== 'WATCH'
+  return problem.source !== 'WATCH' && problem.source !== 'BADGE_PROGRESS'
 }
 
 /** Whether the owner must act (log in, fix the code), only wait, or merely knows a refresh is slower. */
 export function problemTone(problem: SourceProblem): 'bad' | 'warn' | 'info' {
-  if (problem.source === 'WATCH' && problem.problem !== 'LOGIN') {
+  if ((problem.source === 'WATCH' || problem.source === 'BADGE_PROGRESS') && problem.problem !== 'LOGIN') {
     return 'info'
   }
   return problem.problem === 'REFUSED' ? 'warn' : 'bad'

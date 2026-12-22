@@ -21,6 +21,8 @@ final class PolishFormat {
     private static final DateTimeFormatter WEEKDAY_DAY = DateTimeFormatter.ofPattern("EEEE, d MMMM", POLISH);
     private static final DateTimeFormatter DATE_TIME = DateTimeFormatter.ofPattern("d MMM, HH:mm", POLISH);
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm", POLISH);
+    private static final String OUT_OF = " z ";
+    private static final String TWO_DECIMALS = "#,##0.##";
     private static final BigDecimal THOUSAND = BigDecimal.valueOf(1000);
     private static final BigDecimal FRACTION_LIMIT = BigDecimal.TEN;
     private static final long SECONDS_IN_MINUTE = 60;
@@ -59,8 +61,29 @@ final class PolishFormat {
             case DAYS -> counted(size, "dzień", "dni", "dni");
             case LIKES -> counted(size, "polubienie", "polubienia", "polubień");
             case COUNT, NONE -> count(size);
-            case UNKNOWN -> number(size, "#,##0.##") + " (jednostka nieznana)";
+            case UNKNOWN -> number(size, TWO_DECIMALS) + " (jednostka nieznana)";
         };
+    }
+
+    /**
+     * "9 z 30 dni": a progress towards a target, the unit said once when both end in the same word. Otherwise each
+     * keeps its own ("1 dzień z 30 dni", "2 h 30 min z 10 h"); an unknown unit is noted once, after the target.
+     */
+    static String progress(BigDecimal done, BigDecimal target, ChallengeUnit unit) {
+        String targetText = amount(target, unit);
+        if (unit == ChallengeUnit.UNKNOWN) {
+            return number(done.abs(), TWO_DECIMALS) + OUT_OF + targetText;
+        }
+        return withoutSharedWord(amount(done, unit), targetText) + OUT_OF + targetText;
+    }
+
+    private static String withoutSharedWord(String done, String target) {
+        int space = target.lastIndexOf(' ');
+        if (space < 0) {
+            return done;
+        }
+        String word = target.substring(space);
+        return done.endsWith(word) ? done.substring(0, done.length() - word.length()) : done;
     }
 
     static String signed(BigDecimal value, ChallengeUnit unit) {
@@ -117,7 +140,7 @@ final class PolishFormat {
 
     /** Whole counts as they are; a small fraction keeps up to two decimals, a large one is rounded. */
     private static String count(BigDecimal value) {
-        return integer(value) || value.compareTo(FRACTION_LIMIT) >= 0 ? whole(value) : number(value, "#,##0.##");
+        return integer(value) || value.compareTo(FRACTION_LIMIT) >= 0 ? whole(value) : number(value, TWO_DECIMALS);
     }
 
     private static boolean integer(BigDecimal value) {

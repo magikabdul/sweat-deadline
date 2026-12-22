@@ -47,7 +47,7 @@ public class SyncService {
     private final GarminChallengeClient garmin;
     private final ChallengeRepository challenges;
     private final SnapshotWriter snapshots;
-    private final AvailableSync availableSync;
+    private final ExtraSync extraSync;
     private final SyncRunRepository runs;
     private final TransactionalOperator transaction;
     private final SyncProperties properties;
@@ -62,7 +62,7 @@ public class SyncService {
         GarminChallengeClient garmin,
         ChallengeRepository challenges,
         SnapshotWriter snapshots,
-        AvailableSync availableSync,
+        ExtraSync extraSync,
         SyncRunRepository runs,
         TransactionalOperator transaction,
         SyncProperties properties,
@@ -74,7 +74,7 @@ public class SyncService {
         this.garmin = garmin;
         this.challenges = challenges;
         this.snapshots = snapshots;
-        this.availableSync = availableSync;
+        this.extraSync = extraSync;
         this.runs = runs;
         this.transaction = transaction;
         this.properties = properties;
@@ -222,13 +222,14 @@ public class SyncService {
     private Mono<SyncRun> readAdHocAndApply(SyncRun run, List<SourceRead> earlier, Instant now, LocalDate today) {
         Mono<List<GarminChallenge>> call = awaitedWeeks(today).flatMap(garmin::joinedAdHocChallenges);
         return read(ChallengeSource.AD_HOC, call, earlier.getLast())
-            .flatMap(adHoc -> withAvailable(run, withAdHoc(earlier, adHoc), now, today))
+            .flatMap(adHoc -> withExtras(run, withAdHoc(earlier, adHoc), now, today))
             .flatMap(this::apply);
     }
 
-    private Mono<Pass> withAvailable(SyncRun run, List<SourceRead> reads, Instant now, LocalDate today) {
-        return availableSync.read(stopsFurtherReads(reads.getLast()), now)
-            .map(available -> Pass.of(run, reads, available, now, today));
+    /** The challenges not joined and the streaks and badges are read last and never fail the run. */
+    private Mono<Pass> withExtras(SyncRun run, List<SourceRead> reads, Instant now, LocalDate today) {
+        return extraSync.read(stopsFurtherReads(reads.getLast()), now)
+            .map(extras -> Pass.of(run, reads, extras, now, today));
     }
 
     /** Garmin's ids of the ended weeks whose final place is still to be read. */
@@ -287,7 +288,7 @@ public class SyncService {
 
     private Mono<SyncRun> apply(Pass pass) {
         if (pass.succeeded().isEmpty()) {
-            return availableSync.store(pass.available(), pass.now()).then(Mono.defer(() -> failedRun(pass)));
+            return extraSync.storeAvailable(pass.extras(), pass.now()).then(Mono.defer(() -> failedRun(pass)));
         }
         return Flux.fromIterable(pass.succeeded())
             .map(SourceRead::source)
@@ -462,8 +463,8 @@ public class SyncService {
                 }
             }
         }
-        if (pass.available().status() == SourceStatus.OK) {
-            steps.add(availableSync.store(pass.available(), pass.now()).thenReturn(Written.NOTHING));
+        if (pass.extras().availableRead()) {
+            steps.add(extraSync.storeAvailable(pass.extras(), pass.now()).thenReturn(Written.NOTHING));
         }
         if (resolution.failure() == null) {
             known.vanished().forEach(c -> steps.add(close(pass, c, resolution)));
@@ -607,9 +608,7 @@ public class SyncService {
     }
 
     private static SyncRun.SyncRunBuilder withSources(Pass pass) {
-        SyncRun.SyncRunBuilder builder = pass.run().toBuilder()
-            .availableStatus(pass.available().status())
-            .availableErrorCode(pass.available().errorCode());
+        SyncRun.SyncRunBuilder builder = pass.extras().recordedIn(pass.run().toBuilder());
         for (SourceRead read : pass.reads()) {
             switch (read.source()) {
                 case BADGE -> builder.badgeStatus(read.status()).badgeErrorCode(read.errorCode());
@@ -677,11 +676,11 @@ public class SyncService {
     }
 
     /** One synchronisation's run, list reads and clock. */
-    private record Pass(SyncRun run, List<SourceRead> reads, List<SourceRead> succeeded, AvailableRead available,
+    private record Pass(SyncRun run, List<SourceRead> reads, List<SourceRead> succeeded, ExtraReads extras,
                         Instant now, LocalDate today) {
 
-        static Pass of(SyncRun run, List<SourceRead> reads, AvailableRead available, Instant now, LocalDate today) {
-            return new Pass(run, reads, reads.stream().filter(SourceRead::succeeded).toList(), available, now, today);
+        static Pass of(SyncRun run, List<SourceRead> reads, ExtraReads extras, Instant now, LocalDate today) {
+            return new Pass(run, reads, reads.stream().filter(SourceRead::succeeded).toList(), extras, now, today);
         }
     }
 

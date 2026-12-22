@@ -37,7 +37,7 @@ class GarminBadgeClientTest {
 
         assertThat(client.availableBadges().block()).hasSize(1);
         assertThat(client.earnedBadges().block()).hasSize(2);
-        assertThat(client.badgeDetail(2).block()).containsEntry("badgeId", 2);
+        assertThat(client.badgeDetail(2).block().badgeId()).isEqualTo(2L);
         assertThat(GARMIN.requests()).extracting(GarminStub.Request::authorization).containsOnly("Bearer access");
         assertThat(GARMIN.requests(GarminChallengeClient.BADGES_AVAILABLE).getFirst().query())
             .contains("showExclusiveBadge=true");

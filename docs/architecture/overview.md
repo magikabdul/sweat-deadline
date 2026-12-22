@@ -37,7 +37,9 @@ Garmin Connect ──(HTTPS)──> garmin ──> challenge ──> PostgreSQL
 - **Data flow of one synchronisation:** `SyncService` reads Garmin through
   `GarminChallengeClient` (which gets a fresh access token from `GarminTokenService`), then writes
   challenges, snapshots and the `sync_run` in one transaction. `ChallengeQueryService` derives
-  deltas and pace from the stored snapshots for the REST API and the e-mail report.
+  deltas and pace from the stored snapshots for the REST API and the e-mail report. Two lists are read apart from the
+  challenges and never fail the run: the challenges not joined (`AvailableSync`) and the streaks and badges
+  (`BadgeSync`, once a day, [badges.md](../domain/badges.md)); each is recorded in the run for the Garmin health warning.
 - **Database:** local PostgreSQL 17, see [kubernetes.md](../deployment/kubernetes.md#database).
   Tables `challenge`, `challenge_snapshot`, `sync_run`, `garmin_token` (migrations `V1`, `V2`), `report_delivery` (`V3`, unused), `report_dispatch` (`V4`); `V5` adds the watch upload to `sync_run`.
 - **Ports:** 8080 application and UI, 8081 actuator (health probes, Prometheus).

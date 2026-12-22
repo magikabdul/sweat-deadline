@@ -80,6 +80,7 @@ final class HealthWarnings {
             case VIRTUAL -> "wyzwania wirtualne";
             case AD_HOC -> "tygodniowe wyzwanie krokowe";
             case AVAILABLE -> "nowe wyzwania do dołączenia";
+            case BADGE_PROGRESS -> "serie i odznaki";
             case WATCH -> "zegarek";
             case null -> "wyzwania";
         };

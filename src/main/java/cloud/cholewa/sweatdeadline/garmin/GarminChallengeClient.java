@@ -1,6 +1,7 @@
 package cloud.cholewa.sweatdeadline.garmin;
 
 import cloud.cholewa.sweatdeadline.garmin.model.GarminAdHocChallenges;
+import cloud.cholewa.sweatdeadline.garmin.model.GarminBadge;
 import cloud.cholewa.sweatdeadline.garmin.model.GarminChallenge;
 import cloud.cholewa.sweatdeadline.garmin.model.GarminProfile;
 import java.net.URI;
@@ -59,8 +60,11 @@ public class GarminChallengeClient {
     private static final ParameterizedTypeReference<GarminAdHocChallenges> ACTIVE_TYPE =
         ParameterizedTypeReference.forType(GarminAdHocChallenges.class);
 
-    private static final ParameterizedTypeReference<List<Map<String, Object>>> BADGES = new ParameterizedTypeReference<>() {
+    private static final ParameterizedTypeReference<List<GarminBadge>> BADGES = new ParameterizedTypeReference<>() {
     };
+
+    private static final ParameterizedTypeReference<GarminBadge> BADGE_TYPE =
+        ParameterizedTypeReference.forType(GarminBadge.class);
 
     private static final ParameterizedTypeReference<Map<String, Object>> FIELDS = new ParameterizedTypeReference<>() {
     };
@@ -197,21 +201,35 @@ public class GarminChallengeClient {
     }
 
     /**
-     * Badges the owner has not earned yet (diagnostic read of 0.12.1). Like {@link #lastWatchUpload()} a refusal never
-     * marks the token chain as needing a new login.
+     * Badges the owner has not earned yet, all of them in one answer without paging (a few hundred KB). Like
+     * {@link #lastWatchUpload()} a refusal never marks the token chain as needing a new login: the challenge reads
+     * decide that.
      */
-    public Mono<List<Map<String, Object>>> availableBadges() {
-        return light("Garmin available badges", uri -> uri.path(BADGES_AVAILABLE).queryParam("showExclusiveBadge", true).build(), BADGES);
+    public Mono<List<GarminBadge>> availableBadges() {
+        return light("Garmin available badges", GarminChallengeClient::availableBadgesUri, BADGES);
     }
 
-    /** Badges the owner has earned (diagnostic read of 0.12.1). */
-    public Mono<List<Map<String, Object>>> earnedBadges() {
-        return light("Garmin earned badges", uri -> uri.path(BADGES_EARNED).build(), BADGES);
+    /** Badges the owner has earned, in one answer without paging. */
+    public Mono<List<GarminBadge>> earnedBadges() {
+        return light("Garmin earned badges", GarminChallengeClient::earnedBadgesUri, BADGES);
     }
 
-    /** One badge with its current progress (diagnostic read of 0.12.1). */
-    public Mono<Map<String, Object>> badgeDetail(long badgeId) {
-        return light("Garmin badge detail", uri -> uri.path(BADGE_DETAIL).queryParam("followingLimit", 7).build(badgeId), FIELDS);
+    /** One badge with its current progress; the lists of a repeatable badge that was earned carry none. */
+    public Mono<GarminBadge> badgeDetail(long badgeId) {
+        return light("Garmin badge detail", uri -> badgeDetailUri(uri, badgeId), BADGE_TYPE);
+    }
+
+    private static URI availableBadgesUri(UriBuilder uri) {
+        return uri.path(BADGES_AVAILABLE).queryParam("showExclusiveBadge", true).build();
+    }
+
+    private static URI earnedBadgesUri(UriBuilder uri) {
+        return uri.path(BADGES_EARNED).build();
+    }
+
+    /** {@code followingLimit=7} is the value the Garmin Connect page itself sends; the friends are not read. */
+    private static URI badgeDetailUri(UriBuilder uri, long badgeId) {
+        return uri.path(BADGE_DETAIL).queryParam("followingLimit", 7).build(badgeId);
     }
 
     private <T> Mono<T> light(String call, Function<UriBuilder, URI> uri, ParameterizedTypeReference<T> type) {

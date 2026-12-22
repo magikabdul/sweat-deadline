@@ -196,7 +196,7 @@ The application reads an unofficial API that may change without notice, so a las
 visible. `GarminHealth` computes it from `sync_run` (nothing else is stored) and `GET /api/sync` shows it as
 `problems`, the UI as a banner and the e-mails as warnings.
 
-- **When**: a source (`BADGE`, `VIRTUAL`, `AD_HOC`, `AVAILABLE`; `GarminSource`) has a problem when its **two latest attempts both failed**; a
+- **When**: a source (`BADGE`, `VIRTUAL`, `AD_HOC`, `AVAILABLE`, `BADGE_PROGRESS`; `GarminSource`) has a problem when its **two latest attempts both failed**; a
   `SKIPPED` read is no attempt. One failure in between is a blip and shows nothing. It disappears by itself with
   the first good read of that source. A needed login is the exception: it shows at once, for the whole access
   (source null), and replaces the per-source problems.

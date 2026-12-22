@@ -100,6 +100,7 @@ Read only the file for the domain you are working on.
 | Architecture, modules, data flow        | [docs/architecture/overview.md](docs/architecture/overview.md) |
 | Garmin Connect access, MFA, tokens      | [docs/garmin/integration.md](docs/garmin/integration.md)    |
 | Challenge model and daily snapshots     | [docs/domain/challenges.md](docs/domain/challenges.md)      |
+| Streaks and badges (not challenges)     | [docs/domain/badges.md](docs/domain/badges.md)              |
 | Morning e-mail report, delivery rules   | [docs/reports/morning-email.md](docs/reports/morning-email.md) |
 | Evening e-mail report                   | [docs/reports/evening-email.md](docs/reports/evening-email.md) |
 | REST API                                | [docs/api/rest.md](docs/api/rest.md)                        |

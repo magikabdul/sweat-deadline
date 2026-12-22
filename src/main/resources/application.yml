@@ -38,8 +38,6 @@ sweat-deadline:
     refresh-margin: 15m
     refresh-max-age: 20h
     timeout: 30s
-    # temporary read-only diagnostic of 0.12.1 (GarminBadgeProbe); removed with the badges feature
-    badge-probe: true
   sync:
     scheduling-enabled: true
     # shortly before the 07:00 report, so it has fresh data

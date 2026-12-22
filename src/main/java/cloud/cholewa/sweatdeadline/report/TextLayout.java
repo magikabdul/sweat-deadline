@@ -64,6 +64,14 @@ final class TextLayout extends ReportLayout {
         line("").line("Dołączasz w Garmin Connect. Niechciane wyzwanie ukryjesz w aplikacji: Nowe wyzwania, Nie interesuje mnie.");
     }
 
+    @Override
+    void streaks(List<Report.Streak> streaks) {
+        if (!streaks.isEmpty()) {
+            section("SERIE I ODZNAKI");
+            line(StreakLine.of(streaks));
+        }
+    }
+
     private void offerGroup(String title, List<Report.Offer> offers) {
         if (!offers.isEmpty()) {
             line(title);
