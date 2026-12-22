@@ -21,6 +21,7 @@ final class PolishFormat {
     private static final DateTimeFormatter WEEKDAY_DAY = DateTimeFormatter.ofPattern("EEEE, d MMMM", POLISH);
     private static final DateTimeFormatter DATE_TIME = DateTimeFormatter.ofPattern("d MMM, HH:mm", POLISH);
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm", POLISH);
+    private static final String OUT_OF = " z ";
     private static final BigDecimal THOUSAND = BigDecimal.valueOf(1000);
     private static final BigDecimal FRACTION_LIMIT = BigDecimal.TEN;
     private static final long SECONDS_IN_MINUTE = 60;
@@ -70,9 +71,9 @@ final class PolishFormat {
     static String progress(BigDecimal done, BigDecimal target, ChallengeUnit unit) {
         String targetText = amount(target, unit);
         if (unit == ChallengeUnit.UNKNOWN) {
-            return number(done.abs(), "#,##0.##") + " z " + targetText;
+            return number(done.abs(), "#,##0.##") + OUT_OF + targetText;
         }
-        return withoutSharedWord(amount(done, unit), targetText) + " z " + targetText;
+        return withoutSharedWord(amount(done, unit), targetText) + OUT_OF + targetText;
     }
 
     private static String withoutSharedWord(String done, String target) {
