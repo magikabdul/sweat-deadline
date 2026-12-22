@@ -237,7 +237,7 @@ public class SyncService {
     /** The streaks and badges are read after the challenges and never fail the run: their own status says how it went. */
     private Mono<Pass> withBadges(SyncRun run, List<SourceRead> reads, AvailableRead available, Instant now,
                                   LocalDate today) {
-        return badgeSync.run(stopsFurtherReads(reads.getLast()), now)
+        return badgeSync.run(stopsFurtherReads(reads.getLast()) || stopsFurtherReads(available), now)
             .map(badges -> Pass.of(run, reads, available, badges, now, today));
     }
 
@@ -284,6 +284,12 @@ public class SyncService {
             return true;
         }
         return earlier.failure() != null && earlier.failure().getFailure().stopsSynchronisation();
+    }
+
+    /** A refused list of challenges not joined (403, 429) makes the badge requests pointless too. */
+    private static boolean stopsFurtherReads(AvailableRead available) {
+        return available.status() == SourceStatus.SKIPPED
+            || (available.failure() != null && available.failure().getFailure().stopsSynchronisation());
     }
 
     private static Mono<SourceRead> failedRead(ChallengeSource source, GarminException e) {

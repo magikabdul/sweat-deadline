@@ -282,3 +282,20 @@ test('a failed background reload keeps the data on screen', async () => {
   expect(screen.queryByText(/HTTP 503|Wczytuję/)).toBeNull()
   vi.useRealTimers()
 })
+
+test('a failing badge read shows a calm banner of its own', async () => {
+  stubApi((path) =>
+    path === '/api/sync'
+      ? Response.json(
+          syncState({
+            problems: [{ source: 'BADGE_PROGRESS', problem: 'REFUSED', code: 'FORBIDDEN', lastGoodRead: '2026-12-17T20:40:00Z' }],
+          }),
+        )
+      : undefined,
+  )
+  render(<App />)
+
+  const alert = await screen.findByRole('alert')
+  expect(alert.textContent).toContain('serie i odznaki')
+  expect(alert.className).toContain('banner--info')
+})

@@ -14,8 +14,8 @@ import java.time.Instant;
  */
 public record SourceProblem(GarminSource source, GarminProblem problem, String code, Instant lastGoodRead) {
 
-    /** Whether the problem leaves the stored challenges old; the watch check does not, nor does a missing source. */
+    /** Whether the problem leaves the stored challenges old; the watch check and the badge lists do not. */
     public boolean affectsLists() {
-        return source == null || source.isList();
+        return source == null || source.leavesChallengesOld();
     }
 }

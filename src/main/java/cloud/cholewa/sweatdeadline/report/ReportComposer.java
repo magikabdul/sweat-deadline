@@ -58,9 +58,16 @@ class ReportComposer {
 
     private static Report.Streak streak(BadgeView view) {
         return new Report.Streak(BadgeIcons.icon(view.badgeKey(), view.categoryId()),
-            ChallengeTitles.title(view.badgeKey(), view.name()), "%s z %s (%d%%)"
-            .formatted(PolishFormat.amount(view.progress(), view.unit()), PolishFormat.amount(view.target(), view.unit()),
-                view.percent()));
+            ChallengeTitles.title(view.badgeKey(), view.name()), progress(view));
+    }
+
+    /** "9 z 30 dni (30%)": the unit is said once, when the progress and the target end in the same word. */
+    private static String progress(BadgeView view) {
+        String done = PolishFormat.amount(view.progress(), view.unit());
+        String target = PolishFormat.amount(view.target(), view.unit());
+        String unit = target.substring(target.lastIndexOf(' '));
+        String shown = done.endsWith(unit) ? done.substring(0, done.length() - unit.length()) : done;
+        return "%s z %s (%d%%)".formatted(shown, target, view.percent());
     }
 
     /** Running challenges first, the longest running (the most expensive to wait for) at the top. */

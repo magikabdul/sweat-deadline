@@ -131,7 +131,7 @@ One-time challenges never have readings and are left out of the per-challenge li
    while it fails the section shows the list as last read.
 6. **"Serie i odznaki"** (morning only, since 0.13.0), after the offers: **one line** with up to three streaks and
    badges the owner follows ([badges.md](../domain/badges.md)), the closest to their target first, for example
-   `😴 Thirty Good Nights: 9 dni z 30 dni (30%) · 🧘 Hundred Yoga Sessions: 40 aktywności z 100 aktywności (40%)`
+   `😴 Thirty Good Nights: 9 z 30 dni (30%) · 🧘 Hundred Yoga Sessions: 40 z 100 aktywności (40%)`
    (illustrative). Left out when nothing is followed or no followed badge has a known progress. The evening e-mail never
    mentions it.
 

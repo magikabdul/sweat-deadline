@@ -13,6 +13,7 @@ import java.util.function.Predicate;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.reactive.TransactionalOperator;
 import reactor.core.publisher.Mono;
 
 /**
@@ -34,6 +35,7 @@ public class BadgeService {
 
     private final BadgeRepository badges;
     private final Clock clock;
+    private final TransactionalOperator transaction;
 
     /** What the owner follows, may still choose from, and hid. */
     public Mono<BadgeList> list() {
@@ -81,13 +83,17 @@ public class BadgeService {
     }
 
     /**
-     * Stores one successful read: what Garmin lists is listed, what it no longer lists is not, the decisions of the
-     * owner stay.
+     * Stores one successful read in a transaction of its own, so that a failing row leaves nothing half written: what
+     * Garmin lists is listed, what it no longer lists is not, the decisions of the owner stay.
      */
     Mono<Void> store(BadgeLists lists, Instant now) {
         Map<Long, Badge> read = read(lists, now);
-        return badges.findAll().collectMap(Badge::getGarminBadgeId)
-            .flatMap(known -> badges.saveAll(rows(known, read, now)).then());
+        return transaction.transactional(badges.findAll().collectMap(Badge::getGarminBadgeId)
+            .flatMap(known -> save(known, read, now)));
+    }
+
+    private Mono<Void> save(Map<Long, Badge> known, Map<Long, Badge> read, Instant now) {
+        return badges.saveAll(rows(known, read, now)).then();
     }
 
     private Mono<BadgeView> change(Mono<Long> update, long id) {
@@ -181,9 +187,13 @@ public class BadgeService {
             .toList();
     }
 
+    private static boolean progressKnown(BadgeView view) {
+        return view.percent() != null;
+    }
+
     private static List<BadgeView> closest(List<BadgeView> tracked) {
         return tracked.stream()
-            .filter(view -> view.percent() != null)
+            .filter(BadgeService::progressKnown)
             .limit(REPORTED)
             .toList();
     }

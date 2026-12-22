@@ -17,8 +17,13 @@ public enum GarminSource {
     /** The light watch check ({@code mylastused}), not a list: nothing is stored from it but the upload time. */
     WATCH;
 
-    /** Whether the source is a list of challenges, whose failure leaves the stored data old. */
+    /** Whether the source is a list (not the watch check), so that its failure is a health problem of its own. */
     public boolean isList() {
         return this != WATCH;
+    }
+
+    /** Whether a failure leaves the stored challenges old: neither the watch check nor the badge lists do. */
+    public boolean leavesChallengesOld() {
+        return this != WATCH && this != BADGE_PROGRESS;
     }
 }

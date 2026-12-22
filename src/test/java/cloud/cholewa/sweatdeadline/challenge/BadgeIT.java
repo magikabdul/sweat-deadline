@@ -2,6 +2,7 @@ package cloud.cholewa.sweatdeadline.challenge;
 
 import static cloud.cholewa.sweatdeadline.support.GarminSamples.BADGES_AVAILABLE;
 import static cloud.cholewa.sweatdeadline.support.GarminSamples.BADGES_EARNED;
+import static cloud.cholewa.sweatdeadline.support.GarminSamples.AVAILABLE;
 import static cloud.cholewa.sweatdeadline.support.GarminSamples.NON_COMPLETED;
 import static cloud.cholewa.sweatdeadline.support.GarminSamples.TOKEN;
 import static cloud.cholewa.sweatdeadline.support.GarminSamples.VIRTUAL;
@@ -152,13 +153,13 @@ class BadgeIT extends IntegrationTest {
     void theListsAreReadAtMostOnceADay() {
         CLOCK.set(START);
         sync.synchronise(SyncTrigger.SCHEDULED).block();
-        CLOCK.set(START.plusHours(23));
+        CLOCK.set(START.plusHours(19));
         sync.synchronise(SyncTrigger.SCHEDULED).block();
 
         assertThat(GARMIN.requests(BADGES_AVAILABLE)).hasSize(1);
         assertThat(lastRun().getBadgeProgressStatus()).isNull();
 
-        CLOCK.set(START.plusHours(24));
+        CLOCK.set(START.plusHours(20));
         sync.synchronise(SyncTrigger.SCHEDULED).block();
 
         assertThat(GARMIN.requests(BADGES_AVAILABLE)).hasSize(2);
@@ -191,6 +192,7 @@ class BadgeIT extends IntegrationTest {
             assertThat(problem.source()).isEqualTo(GarminSource.BADGE_PROGRESS);
             assertThat(problem.problem()).isEqualTo(GarminProblem.REFUSED);
             assertThat(problem.code()).isEqualTo("FORBIDDEN");
+            assertThat(problem.affectsLists()).isFalse();
         });
 
         GARMIN.respond(BADGES_AVAILABLE, 200, list());
@@ -207,6 +209,37 @@ class BadgeIT extends IntegrationTest {
 
         assertThat(GARMIN.requests(BADGES_AVAILABLE)).isEmpty();
         assertThat(lastRun().getBadgeProgressStatus()).isEqualTo(SourceStatus.SKIPPED);
+    }
+
+    @Test
+    void aRefusalOfTheListOfChallengesNotJoinedStopsTheReadOfTheBadges() {
+        GARMIN.respond(AVAILABLE, 429, "{}");
+
+        synchronise();
+
+        assertThat(GARMIN.requests(BADGES_AVAILABLE)).isEmpty();
+        assertThat(lastRun().getBadgeProgressStatus()).isEqualTo(SourceStatus.SKIPPED);
+        assertThat(lastRun().getAvailableStatus()).isEqualTo(SourceStatus.FAILED);
+    }
+
+    @Test
+    void aBadgeTheDatabaseRefusesFailsTheReadOnlyAndLeavesNothingHalfWritten() {
+        synchronise();
+        GARMIN.respond(BADGES_AVAILABLE, 200, list(
+            badge(WALK, "walk_30_days_goal", "Thirty Days Walking", "[4]", "30.0", "13.0", 0),
+            badge(YOGA, "yoga_100_times", "Hundred Yoga Sessions", "[4]", "100.0", "41.0", 0),
+            badge(WELL_RESTED, "never_fits", "Too Big", "[4]", "10000000000000000.0", "1.0", 0)));
+
+        synchronise();
+
+        assertThat(lastRun().getBadgeProgressStatus()).isEqualTo(SourceStatus.FAILED);
+        assertThat(lastRun().getBadgeProgressErrorCode()).isEqualTo(BadgeRead.INTERNAL);
+        assertThat(lastRun().getStatus()).isEqualTo(SyncStatus.OK);
+        assertThat(service.list().block().candidates()).extracting(BadgeView::progress)
+            .filteredOn(progress -> progress != null).extracting(java.math.BigDecimal::intValue)
+            .containsExactlyInAnyOrder(12, 40);
+        assertThat(rows.findAll().filter(row -> row.getGarminBadgeId() == WELL_RESTED).count().block()).isZero();
+        assertThat(challenges.findAll().collectList().block()).hasSize(1);
     }
 
     @Test

@@ -9,6 +9,9 @@ import cloud.cholewa.sweatdeadline.challenge.ChallengePhase;
 import cloud.cholewa.sweatdeadline.challenge.ChallengeUnit;
 import cloud.cholewa.sweatdeadline.challenge.ChallengeView;
 import cloud.cholewa.sweatdeadline.challenge.DayChanges;
+import cloud.cholewa.sweatdeadline.challenge.GarminSource;
+import cloud.cholewa.sweatdeadline.challenge.SourceProblem;
+import cloud.cholewa.sweatdeadline.garmin.GarminProblem;
 import cloud.cholewa.sweatdeadline.challenge.SyncState;
 import cloud.cholewa.sweatdeadline.challenge.DeltaQuality;
 import cloud.cholewa.sweatdeadline.challenge.Forecast;
@@ -79,13 +82,28 @@ class ReportComposerTest {
         ReportRenderer renderer = new ReportRenderer(SampleData.properties());
 
         assertThat(with.streaks()).extracting(Report.Streak::name, Report.Streak::progress)
-            .containsExactly(tuple("Thirty Good Nights", "9 dni z 30 dni (30%)"),
-                tuple("Hundred Yoga Sessions", "40 aktywności z 100 aktywności (40%)"));
+            .containsExactly(tuple("Thirty Good Nights", "9 z 30 dni (30%)"),
+                tuple("Hundred Yoga Sessions", "40 z 100 aktywności (40%)"));
         assertThat(with.streaks()).extracting(Report.Streak::icon).containsExactly("😴", "🧘");
         assertThat(BadgeIcons.icon("unknown_thing", 3)).isEqualTo("🚴");
         assertThat(BadgeIcons.icon(null, null)).isEqualTo("🏅");
         assertThat(renderer.render(without).text()).doesNotContain("SERIE I ODZNAKI");
         assertThat(renderer.render(without).html()).doesNotContain("Serie i odznaki");
+    }
+
+    @Test
+    void aFailingBadgeReadWarnsAboutItselfWithoutClaimingTheChallengesAreIncomplete() {
+        SyncState fresh = SampleData.fresh();
+        SourceProblem problem = new SourceProblem(GarminSource.BADGE_PROGRESS, GarminProblem.REFUSED, "FORBIDDEN",
+            fresh.lastRun().startedAt());
+        SyncState sync = new SyncState(null, false, false, fresh.lastRun(), fresh.lastSuccessfulRun(), false,
+            List.of(problem), null, null, null);
+
+        Report.Morning report = morning(SampleData.TODAY, SampleData.yesterday(), SampleData.current(), sync, List.of());
+
+        assertThat(report.stale()).isFalse();
+        assertThat(report.warnings()).singleElement().asString()
+            .contains("serie i odznaki").doesNotContain("starsze dane", "niepełn");
     }
 
     @Test
@@ -290,7 +308,7 @@ class ReportComposerTest {
         assertThat(message.subject()).isEqualTo("Sweat Deadline · 18 grudnia: do nadrobienia: 3");
         assertThat(message.text()).contains("PLAN NA DZIŚ", "Bieg na 50 mil", "Brak danych (to nie znaczy zero): Medytacje",
             "RANKING KROKÓW", "do podium", "SERIE I ODZNAKI",
-            "Thirty Good Nights: 9 dni z 30 dni (30%) · ");
+            "Thirty Good Nights: 9 z 30 dni (30%) · ");
         assertThat(message.html()).contains("Plan na dziś", "Miesiąc kroków", "https://app.example.test", "Serie i odznaki");
         Path sample = Files.createDirectories(Path.of("target", "report-sample"));
         Files.writeString(sample.resolve("report.html"), message.html(), StandardCharsets.UTF_8);

@@ -59,7 +59,8 @@ class BadgeSync {
             .flatMap(this::withEarned)
             .flatMap(lists -> badges.store(lists, now))
             .thenReturn(BadgeRead.ok())
-            .onErrorResume(GarminException.class, BadgeSync::failed);
+            .onErrorResume(GarminException.class, BadgeSync::failed)
+            .onErrorResume(BadgeSync::failedInternally);
     }
 
     private Mono<BadgeLists> withEarned(List<GarminBadge> available) {
@@ -75,6 +76,12 @@ class BadgeSync {
             .map(details -> new BadgeLists(available, earned, details))
             .doOnNext(lists -> log.info("Garmin lists {} badges not earned and {} earned, {} progress read",
                 available.size(), earned.size(), lists.details().size()));
+    }
+
+    /** Whatever else went wrong (the database, an unexpected answer) ends as a recorded failure, never as a failed run. */
+    private static Mono<BadgeRead> failedInternally(Throwable e) {
+        log.warn("Storing the streaks and badges failed: {}", e.toString());
+        return Mono.just(BadgeRead.failedInternally());
     }
 
     private static Mono<BadgeRead> failed(GarminException e) {

@@ -38,6 +38,6 @@ public record SyncProperties(
     @DefaultValue("4h") Duration backoffMax,
     @DefaultValue("12:30") LocalTime rankingSettledAt,
     @DefaultValue("6h") Duration availableInterval,
-    @DefaultValue("24h") Duration badgeProgressInterval
+    @DefaultValue("20h") Duration badgeProgressInterval
 ) {
 }

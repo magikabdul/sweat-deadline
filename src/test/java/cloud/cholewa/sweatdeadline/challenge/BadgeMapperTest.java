@@ -32,6 +32,15 @@ class BadgeMapperTest {
     }
 
     @Test
+    void aBadgeWithNeitherANameNorAKeyIsLeftOut() {
+        GarminBadge nameless = new GarminBadge(5L, null, " ", 7, List.of(4), 4, BigDecimal.TEN, BigDecimal.ONE, null, null);
+        GarminBadge keyOnly = new GarminBadge(6L, "sleep_30", null, 7, List.of(4), 4, BigDecimal.TEN, BigDecimal.ONE, null, null);
+
+        assertThat(BadgeMapper.worthFollowing(nameless, false)).isFalse();
+        assertThat(BadgeMapper.worthFollowing(keyOnly, false)).isTrue();
+    }
+
+    @Test
     void badgesThatDuplicateChallengesOrHaveNoIdAreLeftOut() {
         assertThat(BadgeMapper.worthFollowing(badge("challenge_total_step_300k", List.of(4), "300000.0", "5.0"), false))
             .isFalse();

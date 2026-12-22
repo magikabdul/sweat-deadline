@@ -22,9 +22,17 @@ final class BadgeMapper {
      * repeatable (a streak that starts again). One-time badges have no progress, and the challenges are read elsewhere.
      */
     static boolean worthFollowing(GarminBadge badge, boolean earned) {
-        boolean measurable = badge.badgeId() != null && badge.badgeTargetValue() != null
+        boolean measurable = badge.badgeId() != null && named(badge) && badge.badgeTargetValue() != null
             && badge.badgeTargetValue().signum() > 0 && !duplicatesChallenge(badge);
         return measurable && (earned ? repeatable(badge) : badge.badgeProgressValue() != null);
+    }
+
+    private static boolean named(GarminBadge badge) {
+        return hasText(badge.badgeName()) || hasText(badge.badgeKey());
+    }
+
+    private static boolean hasText(String text) {
+        return text != null && !text.isBlank();
     }
 
     static boolean repeatable(GarminBadge badge) {
