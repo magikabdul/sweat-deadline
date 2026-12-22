@@ -100,6 +100,15 @@ final class HtmlLayout extends ReportLayout {
         add(MUTED_BLOCK + MUTED + ";\">Dołączasz w Garmin Connect. Niechciane wyzwanie ukryjesz w aplikacji: Nowe wyzwania, Nie interesuje mnie." + END);
     }
 
+    @Override
+    void streaks(List<Report.Streak> streaks) {
+        if (streaks.isEmpty()) {
+            return;
+        }
+        add(SPACED_CARD + BLOCK + "font-weight:600;\">Serie i odznaki" + END
+            + DIV + escape(StreakLine.of(streaks)) + END + END);
+    }
+
     private void subheading(String text, List<Report.Offer> offers) {
         if (!offers.isEmpty()) {
             add(MUTED_BLOCK + MUTED + ";font-weight:600;margin-top:6px;\">" + escape(text) + END);

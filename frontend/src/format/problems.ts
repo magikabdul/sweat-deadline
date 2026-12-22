@@ -6,6 +6,7 @@ const SOURCE_LABELS: Record<NonNullable<SourceProblem['source']>, string> = {
   VIRTUAL: 'wyzwania wirtualne',
   AD_HOC: 'tygodniowe wyzwanie krokowe',
   AVAILABLE: 'nowe wyzwania do dołączenia',
+  BADGE_PROGRESS: 'serie i odznaki',
   WATCH: 'zegarek',
 }
 

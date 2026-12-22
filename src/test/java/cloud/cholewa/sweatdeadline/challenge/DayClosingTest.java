@@ -58,7 +58,7 @@ class DayClosingTest {
     private static DayClosing closing(String eveningCron) {
         SyncProperties properties = new SyncProperties(true, "0 40 6 * * *", eveningCron, "0 15 3 * * *", true,
             Duration.ofMinutes(10), Duration.ofHours(18), "30 */5 6-23 * * *", Duration.ofHours(1),
-            Duration.ofMinutes(15), Duration.ofHours(4), LocalTime.of(12, 30), Duration.ofHours(6));
+            Duration.ofMinutes(15), Duration.ofHours(4), LocalTime.of(12, 30), Duration.ofHours(6), Duration.ofHours(24));
         return new DayClosing(properties, new MutableClock(LocalDateTime.of(2026, 12, 10, 12, 0)));
     }
 }

@@ -882,6 +882,23 @@ h3 {
   font-size: 0.78rem;
 }
 
+.card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.group-subtitle {
+  font-size: 0.95rem;
+  margin: 1.25rem 0 0.5rem;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.cards .bar {
+  margin: 0.4rem 0;
+}
+
 .hidden-list {
   margin-top: 1.75rem;
 }

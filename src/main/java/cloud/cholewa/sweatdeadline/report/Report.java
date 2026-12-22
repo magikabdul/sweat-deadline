@@ -24,7 +24,7 @@ public sealed interface Report {
 
     /** Yesterday's progress and today's plan. */
     record Morning(LocalDate date, boolean stale, List<String> warnings, String watch, Changes yesterday, Today today,
-                   List<Ranking> ranking, Offers offers) implements Report {
+                   List<Ranking> ranking, Offers offers, List<Streak> streaks) implements Report {
 
         @Override
         public ReportKind kind() {
@@ -123,6 +123,13 @@ public sealed interface Report {
 
     /** One challenge to join: {@code detail} is its goal and dates, {@code note} what waiting costs or when it starts. */
     record Offer(String icon, String name, String detail, String note) {
+    }
+
+    /**
+     * A followed streak or badge for the one line of the morning e-mail: {@code progress} is where it stands against
+     * its target, in words.
+     */
+    record Streak(String icon, String name, String progress) {
     }
 
     /** The weekly step challenge: {@code place} is the owner's place and steps, {@code gap} the way to the podium. */

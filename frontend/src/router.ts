@@ -4,6 +4,7 @@ export type Route =
   | { name: 'challenges'; month: string | null }
   | { name: 'day'; day: 'today' | 'yesterday' }
   | { name: 'available' }
+  | { name: 'badges' }
   | { name: 'history'; id: number }
   | { name: 'sync' }
 
@@ -25,6 +26,8 @@ export function parseRoute(hash: string): Route {
       return { name: 'day', day: 'today' }
     case path === '/nowe':
       return { name: 'available' }
+    case path === '/serie':
+      return { name: 'badges' }
     case path === '/garmin':
       return { name: 'sync' }
     default:
@@ -36,6 +39,7 @@ export const links = {
   challenges: (month?: string) => (month ? `#/miesiac/${month}` : '#/'),
   day: (day: 'today' | 'yesterday') => (day === 'today' ? '#/dzis' : '#/wczoraj'),
   available: '#/nowe',
+  badges: '#/serie',
   history: (id: number) => `#/wyzwanie/${id}`,
   sync: '#/garmin',
 }

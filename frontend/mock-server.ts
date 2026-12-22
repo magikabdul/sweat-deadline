@@ -1,7 +1,7 @@
 import type { Plugin } from 'vite'
 import { warsawToday } from './src/format/time.ts'
 import type { SourceProblem } from './src/api/types.ts'
-import { availableChallenges, challenges, dayChanges, history, syncRun, syncState } from './src/mock/fixtures.ts'
+import { availableChallenges, badges, challenges, dayChanges, history, syncRun, syncState } from './src/mock/fixtures.ts'
 
 const SYNC_ANSWERS = [202, 409, 429] as const
 const SYNC_DURATION_MS = 5_000
@@ -26,10 +26,31 @@ function mockPause(startedAt: number) {
   return { backoffUntil: until, syncBackoffUntil: until }
 }
 
+/** Follows, unfollows, hides or restores a badge the way the backend does: following undoes hiding, hiding unfollows. */
+function changeBadge(id: number, action: string, tracked: Set<number>, hidden: Set<number>) {
+  switch (action) {
+    case 'track':
+      hidden.delete(id)
+      tracked.add(id)
+      break
+    case 'hide':
+      tracked.delete(id)
+      hidden.add(id)
+      break
+    case 'untrack':
+      tracked.delete(id)
+      break
+    default:
+      hidden.delete(id)
+  }
+}
+
 /** Dev-only API: `npm run dev:mock` serves synthetic data on /api, so the UI can be built without the backend. */
 export function mockApi(): Plugin {
   let posts = 0
   const hidden = new Set<number>()
+  const trackedBadges = new Set<number>()
+  const hiddenBadges = new Set<number>()
   let runId = syncRun.id
   let startedAt = Date.now() - 12 * MINUTE_MS
   let finishesAt = startedAt
@@ -64,6 +85,7 @@ export function mockApi(): Plugin {
         }
         const historyMatch = /^\/challenges\/(\d+)\/history$/.exec(url.pathname)
         const availableAction = /^\/available-challenges\/(\d+)\/(hide|restore)$/.exec(url.pathname)
+        const badgeAction = /^\/badges\/(\d+)\/(track|untrack|hide|restore)$/.exec(url.pathname)
         const dayMatch = /^\/days\/([\w-]+)$/.exec(url.pathname)
         switch (true) {
           case url.pathname === '/status':
@@ -83,6 +105,13 @@ export function mockApi(): Plugin {
             } else {
               hidden.delete(id)
             }
+            return send(200, {})
+          }
+          case url.pathname === '/badges':
+            return send(200, badges(today, trackedBadges, hiddenBadges, process.env.MOCK_BADGES === 'empty'))
+          case badgeAction !== null && request.method === 'POST': {
+            const id = Number(badgeAction?.[1])
+            changeBadge(id, badgeAction?.[2] ?? '', trackedBadges, hiddenBadges)
             return send(200, {})
           }
           case url.pathname === '/sync' && request.method === 'POST': {

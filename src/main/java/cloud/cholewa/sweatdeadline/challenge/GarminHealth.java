@@ -96,6 +96,7 @@ public class GarminHealth {
             case VIRTUAL -> run.getVirtualErrorCode();
             case AD_HOC -> run.getAdHocErrorCode();
             case AVAILABLE -> run.getAvailableErrorCode();
+            case BADGE_PROGRESS -> run.getBadgeProgressErrorCode();
             case WATCH -> throw notAList(source);
         };
         return GarminFailure.parse(own)
@@ -110,6 +111,7 @@ public class GarminHealth {
             case VIRTUAL -> runs.findFirst2ByVirtualStatusNotOrderByStartedAtDesc(SourceStatus.SKIPPED);
             case AD_HOC -> runs.findFirst2ByAdHocStatusNotOrderByStartedAtDesc(SourceStatus.SKIPPED);
             case AVAILABLE -> runs.findFirst2ByAvailableStatusNotOrderByStartedAtDesc(SourceStatus.SKIPPED);
+            case BADGE_PROGRESS -> runs.findFirst2ByBadgeProgressStatusNotOrderByStartedAtDesc(SourceStatus.SKIPPED);
             case WATCH -> throw notAList(source);
         };
         return latest.collectList().map(list -> failures(source, list));
@@ -130,6 +132,7 @@ public class GarminHealth {
             case VIRTUAL -> runs.findFirstByVirtualStatusOrderByStartedAtDesc(SourceStatus.OK);
             case AD_HOC -> runs.findFirstByAdHocStatusOrderByStartedAtDesc(SourceStatus.OK);
             case AVAILABLE -> runs.findFirstByAvailableStatusOrderByStartedAtDesc(SourceStatus.OK);
+            case BADGE_PROGRESS -> runs.findFirstByBadgeProgressStatusOrderByStartedAtDesc(SourceStatus.OK);
             case WATCH -> throw notAList(source);
         }).map(SyncRun::getStartedAt);
     }
@@ -140,6 +143,7 @@ public class GarminHealth {
             case VIRTUAL -> run.getVirtualStatus();
             case AD_HOC -> run.getAdHocStatus();
             case AVAILABLE -> run.getAvailableStatus();
+            case BADGE_PROGRESS -> run.getBadgeProgressStatus();
             case WATCH -> throw notAList(source);
         };
     }

@@ -12,6 +12,8 @@ public enum GarminSource {
     AD_HOC,
     /** {@code badgeChallenge/available}, the badge challenges the owner has not joined. */
     AVAILABLE,
+    /** {@code badge-service} lists, the badges with a target the owner may follow (streaks and others). */
+    BADGE_PROGRESS,
     /** The light watch check ({@code mylastused}), not a list: nothing is stored from it but the upload time. */
     WATCH;
 

@@ -1,6 +1,8 @@
 import type {
   AvailableChallenge,
   AvailableChallenges,
+  Badge,
+  BadgeList,
   ChallengeHistory,
   ChallengeUnit,
   ChallengeView,
@@ -123,6 +125,7 @@ const RUN_OK: SyncRunView = {
   virtualStatus: 'OK',
   adHocStatus: 'OK',
   availableStatus: 'OK',
+  badgeProgressStatus: 'OK',
   errorCode: null,
   error: null,
   challenges: 31,
@@ -269,5 +272,44 @@ export function availableChallenges(today: string, hidden: ReadonlySet<number> =
   return {
     available: all.filter((spec) => !hidden.has(spec.id)).map((spec) => availableChallenge(spec, today, null)),
     hidden: all.filter((spec) => hidden.has(spec.id)).map((spec) => availableChallenge(spec, today, `${today}T08:00:00Z`)),
+  }
+}
+
+type BadgeSpec = Pick<Badge, 'id' | 'name' | 'badgeKey' | 'categoryId' | 'unit' | 'unitId' | 'target' | 'progress' | 'repeatable' | 'earnedNumber'>
+
+/** Illustrative badges: one of each kind the owner may meet. */
+const BADGE_SPECS: BadgeSpec[] = [
+  { id: 201, name: 'Thirty Days Walking', badgeKey: 'walk_30_days_goal', categoryId: 5, unit: 'DAYS', unitId: 4, target: 30, progress: 12, repeatable: false, earnedNumber: 0 },
+  { id: 202, name: 'Hundred Yoga Sessions', badgeKey: 'yoga_100_times', categoryId: 1, unit: 'ACTIVITIES', unitId: 3, target: 100, progress: 40, repeatable: false, earnedNumber: 0 },
+  { id: 203, name: 'Thirty Good Nights', badgeKey: 'sleep_30_days', categoryId: 7, unit: 'DAYS', unitId: 4, target: 30, progress: null, repeatable: true, earnedNumber: 2 },
+  { id: 204, name: 'Week of Great Sleep', badgeKey: 'sleep_above_75_score_7_days', categoryId: 7, unit: 'DAYS', unitId: 4, target: 7, progress: 5, repeatable: true, earnedNumber: 3 },
+]
+
+function badge(spec: BadgeSpec, today: string, trackedAt: string | null, hiddenAt: string | null): Badge {
+  const percent = spec.progress === null ? null : Math.min(Math.floor((spec.progress / spec.target) * 100), 100)
+  return {
+    ...spec,
+    percent,
+    remaining: spec.progress === null ? null : Math.max(spec.target - spec.progress, 0),
+    earnedDate: spec.earnedNumber > 0 ? addDays(today, -40) : null,
+    progressReadAt: spec.progress === null ? null : `${today}T05:40:00Z`,
+    trackedAt,
+    hiddenAt,
+  }
+}
+
+/** The streaks and badges; `tracked` and `hidden` hold the ids the owner chose, `empty` an owner with no badge to offer. */
+export function badges(
+  today: string,
+  tracked: ReadonlySet<number> = new Set(),
+  hidden: ReadonlySet<number> = new Set(),
+  empty = false,
+): BadgeList {
+  const all = empty ? [] : BADGE_SPECS
+  const at = `${today}T08:00:00Z`
+  return {
+    tracked: all.filter((spec) => tracked.has(spec.id)).map((spec) => badge(spec, today, at, null)),
+    candidates: all.filter((spec) => !tracked.has(spec.id) && !hidden.has(spec.id)).map((spec) => badge(spec, today, null, null)),
+    hidden: all.filter((spec) => hidden.has(spec.id)).map((spec) => badge(spec, today, null, at)),
   }
 }

@@ -18,6 +18,7 @@ abstract class ReportLayout {
         today(report.today());
         ranking(report.ranking());
         offers(report.offers());
+        streaks(report.streaks());
         yesterday(report.yesterday());
     }
 
@@ -41,6 +42,9 @@ abstract class ReportLayout {
 
     /** Challenges not joined yet; nothing when there are none. */
     abstract void offers(Report.Offers offers);
+
+    /** The followed streaks and badges closest to their target, in one line; nothing when there are none. */
+    abstract void streaks(List<Report.Streak> streaks);
 
     /** The weekly step ranking; nothing when there is no such challenge. */
     abstract void ranking(List<Report.Ranking> ranking);

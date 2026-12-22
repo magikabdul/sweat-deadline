@@ -48,6 +48,7 @@ public class SyncService {
     private final ChallengeRepository challenges;
     private final SnapshotWriter snapshots;
     private final AvailableSync availableSync;
+    private final BadgeSync badgeSync;
     private final SyncRunRepository runs;
     private final TransactionalOperator transaction;
     private final SyncProperties properties;
@@ -63,6 +64,7 @@ public class SyncService {
         ChallengeRepository challenges,
         SnapshotWriter snapshots,
         AvailableSync availableSync,
+        BadgeSync badgeSync,
         SyncRunRepository runs,
         TransactionalOperator transaction,
         SyncProperties properties,
@@ -75,6 +77,7 @@ public class SyncService {
         this.challenges = challenges;
         this.snapshots = snapshots;
         this.availableSync = availableSync;
+        this.badgeSync = badgeSync;
         this.runs = runs;
         this.transaction = transaction;
         this.properties = properties;
@@ -228,7 +231,14 @@ public class SyncService {
 
     private Mono<Pass> withAvailable(SyncRun run, List<SourceRead> reads, Instant now, LocalDate today) {
         return availableSync.read(stopsFurtherReads(reads.getLast()), now)
-            .map(available -> Pass.of(run, reads, available, now, today));
+            .flatMap(available -> withBadges(run, reads, available, now, today));
+    }
+
+    /** The streaks and badges are read after the challenges and never fail the run: their own status says how it went. */
+    private Mono<Pass> withBadges(SyncRun run, List<SourceRead> reads, AvailableRead available, Instant now,
+                                  LocalDate today) {
+        return badgeSync.run(stopsFurtherReads(reads.getLast()), now)
+            .map(badges -> Pass.of(run, reads, available, badges, now, today));
     }
 
     /** Garmin's ids of the ended weeks whose final place is still to be read. */
@@ -609,7 +619,9 @@ public class SyncService {
     private static SyncRun.SyncRunBuilder withSources(Pass pass) {
         SyncRun.SyncRunBuilder builder = pass.run().toBuilder()
             .availableStatus(pass.available().status())
-            .availableErrorCode(pass.available().errorCode());
+            .availableErrorCode(pass.available().errorCode())
+            .badgeProgressStatus(pass.badges().status())
+            .badgeProgressErrorCode(pass.badges().errorCode());
         for (SourceRead read : pass.reads()) {
             switch (read.source()) {
                 case BADGE -> builder.badgeStatus(read.status()).badgeErrorCode(read.errorCode());
@@ -678,10 +690,12 @@ public class SyncService {
 
     /** One synchronisation's run, list reads and clock. */
     private record Pass(SyncRun run, List<SourceRead> reads, List<SourceRead> succeeded, AvailableRead available,
-                        Instant now, LocalDate today) {
+                        BadgeRead badges, Instant now, LocalDate today) {
 
-        static Pass of(SyncRun run, List<SourceRead> reads, AvailableRead available, Instant now, LocalDate today) {
-            return new Pass(run, reads, reads.stream().filter(SourceRead::succeeded).toList(), available, now, today);
+        static Pass of(SyncRun run, List<SourceRead> reads, AvailableRead available, BadgeRead badges, Instant now,
+                       LocalDate today) {
+            return new Pass(run, reads, reads.stream().filter(SourceRead::succeeded).toList(), available, badges, now,
+                today);
         }
     }
 

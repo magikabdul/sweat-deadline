@@ -1,4 +1,4 @@
-import type { AppStatus, AvailableChallenge, AvailableChallenges, ChallengeHistory, ChallengeView, DayChanges, SyncRunView, SyncState } from './types.ts'
+import type { AppStatus, AvailableChallenge, AvailableChallenges, Badge, BadgeList, ChallengeHistory, ChallengeView, DayChanges, SyncRunView, SyncState } from './types.ts'
 
 export class ApiError extends Error {
   readonly status: number
@@ -33,6 +33,11 @@ export const api = {
   availableChallenges: () => getJson<AvailableChallenges>('/api/available-challenges'),
   hideAvailable: (id: number) => postJson<AvailableChallenge>(`/api/available-challenges/${id}/hide`),
   restoreAvailable: (id: number) => postJson<AvailableChallenge>(`/api/available-challenges/${id}/restore`),
+  badges: () => getJson<BadgeList>('/api/badges'),
+  trackBadge: (id: number) => postJson<Badge>(`/api/badges/${id}/track`),
+  untrackBadge: (id: number) => postJson<Badge>(`/api/badges/${id}/untrack`),
+  hideBadge: (id: number) => postJson<Badge>(`/api/badges/${id}/hide`),
+  restoreBadge: (id: number) => postJson<Badge>(`/api/badges/${id}/restore`),
 }
 
 export type SyncOutcome =

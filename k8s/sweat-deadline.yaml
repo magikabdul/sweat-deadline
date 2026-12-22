@@ -38,7 +38,7 @@ spec:
       terminationGracePeriodSeconds: 30
       containers:
         - name: sweat-deadline
-          image: magikabdul/sweat-deadline:0.12.1
+          image: magikabdul/sweat-deadline:0.13.0
           imagePullPolicy: IfNotPresent
           ports:
             - name: http

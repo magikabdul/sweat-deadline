@@ -43,6 +43,17 @@ test('the menu counts the challenges waiting to be joined and opens them', async
   expect(await screen.findByRole('heading', { name: 'Nowe wyzwania' })).toBeDefined()
 })
 
+test('the menu opens the streaks and badges', async () => {
+  stubApi()
+  const user = userEvent.setup()
+  render(<App />)
+
+  await user.click(await screen.findByRole('link', { name: 'Serie i odznaki' }))
+
+  expect(await screen.findByRole('heading', { name: 'Serie i odznaki' })).toBeDefined()
+  expect(await screen.findByRole('region', { name: 'Do wyboru' })).toBeDefined()
+})
+
 test('a banner warns when a new Garmin login is needed', async () => {
   stubApi((path) =>
     path === '/api/sync' ? Response.json(syncState({

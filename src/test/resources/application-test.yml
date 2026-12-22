@@ -5,9 +5,6 @@ spring:
     enabled: false
 
 sweat-deadline:
-  garmin:
-    # the temporary diagnostic of 0.12.1 never runs in tests
-    badge-probe: false
   sync:
     # no scheduled jobs and no start-up synchronisation in tests; tests call the services
     scheduling-enabled: false

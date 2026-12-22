@@ -26,6 +26,13 @@ public interface SyncRunRepository extends ReactiveCrudRepository<SyncRun, Long>
 
     Mono<SyncRun> findFirstByAvailableStatusInOrderByStartedAtDesc(Collection<SourceStatus> statuses);
 
+    /** The latest run that read the badge lists of the streaks and badges. */
+    Mono<SyncRun> findFirstByBadgeProgressStatusOrderByStartedAtDesc(SourceStatus status);
+
+    Flux<SyncRun> findFirst2ByBadgeProgressStatusNotOrderByStartedAtDesc(SourceStatus status);
+
+    Mono<SyncRun> findFirstByBadgeProgressStatusInOrderByStartedAtDesc(Collection<SourceStatus> statuses);
+
     /** The two latest runs that attempted the badge list (not skipped), newest first. */
     Flux<SyncRun> findFirst2ByBadgeStatusNotOrderByStartedAtDesc(SourceStatus status);
 

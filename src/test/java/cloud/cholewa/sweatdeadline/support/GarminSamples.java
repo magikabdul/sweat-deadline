@@ -125,6 +125,27 @@ public final class GarminSamples {
             .formatted(uuid, name, key, quote(start), quote(end), unit, target);
     }
 
+    public static final String BADGES_AVAILABLE = "/badge-service/badge/available";
+    public static final String BADGES_EARNED = "/badge-service/badge/earned";
+
+    public static String badgeDetailPath(long badgeId) {
+        return "/badge-service/badge/detail/v3/" + badgeId;
+    }
+
+    /**
+     * A badge of {@code badge-service}; all numbers in the tests are illustrative. {@code target} and
+     * {@code progress} are JSON numbers or {@code null}, {@code types} a JSON array (3 repeatable, 4 cumulative).
+     */
+    public static String badge(long id, String key, String name, String types, String target, String progress,
+                               int earnedNumber) {
+        return """
+            {"badgeId": %d, "badgeKey": "%s", "badgeName": "%s", "badgeCategoryId": 7, "badgeTypeIds": %s,
+             "badgeUnitId": 4, "badgeTargetValue": %s, "badgeProgressValue": %s, "badgeEarnedDate": %s,
+             "badgeEarnedNumber": %d, "badgeLimitCount": 250, "premium": false, "earnedByMe": %b}"""
+            .formatted(id, key, name, types, target, progress, earnedNumber > 0 ? "\"2026-12-01T06:00:00.0\"" : "null",
+                earnedNumber, earnedNumber > 0);
+    }
+
     public static String list(String... items) {
         return "[" + String.join(",", items) + "]";
     }

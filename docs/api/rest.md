@@ -16,6 +16,11 @@ challenge's `unit` (metres, seconds, steps, counts); the UI converts them for di
 | GET | `/api/available-challenges` | `{available: AvailableView[], hidden: AvailableView[]}` | badge challenges the owner has not joined ([challenges.md](../domain/challenges.md#available-challenges)): `available` running ones first, then upcoming, `hidden` the ones set aside with "not interested"; ended, joined and gone ones are left out |
 | POST | `/api/available-challenges/{id}/hide` | `AvailableView` | "not interested": hides it for good, until restored; 404 when unknown |
 | POST | `/api/available-challenges/{id}/restore` | `AvailableView` | shows a hidden one again; 404 when unknown |
+| GET | `/api/badges` | `{tracked: BadgeView[], candidates: BadgeView[], hidden: BadgeView[]}` | streaks and badges ([badges.md](../domain/badges.md)): the ones the owner follows, the ones to choose from and the hidden ones, each the closest to the target first |
+| POST | `/api/badges/{id}/track` | `BadgeView` | follows a badge (also undoes "not interested"); 404 when unknown |
+| POST | `/api/badges/{id}/untrack` | `BadgeView` | stops following; 404 when unknown |
+| POST | `/api/badges/{id}/hide` | `BadgeView` | "not interested": hides it for good and stops following; 404 when unknown |
+| POST | `/api/badges/{id}/restore` | `BadgeView` | shows a hidden one again; 404 when unknown |
 | GET | `/api/days/{date}` | `DayChanges` | `date` is an ISO date, `today` or `yesterday`; 400 otherwise |
 | GET | `/api/sync` | `SyncState` | Garmin connection and synchronisation state, for the banner |
 | POST | `/api/sync` | `202` + `SyncRunView` | starts a synchronisation in the background; `409` while one runs, `429` + `Retry-After` within 10 minutes of the previous one |
@@ -48,6 +53,14 @@ records below.
 | `pace` | `{status, daysLeft, remaining, requiredPerDay, plannedPerDay, expectedByToday, paceRatio}`; status `DONE`, `ON_TRACK`, `BEHIND`, `MISSED`, `UPCOMING`, `NOT_APPLICABLE` ([challenges.md](../domain/challenges.md#required-pace)); for `AD_HOC` only `status` and `daysLeft` |
 | `forecast` | `{status, atRisk, finishDate, daysLate, recentPerDay, dataDays, approximate}` or null when the challenge is not forecast; status `ON_TIME`, `LATE`, `UNREALISTIC`, `NO_PROGRESS`, `TOO_FEW_DAYS`; `finishDate` and `daysLate` (positive after the end) null without a usable pace ([challenges.md](../domain/challenges.md#finish-forecast)) |
 | `standing` | `AD_HOC` only, else null: `{rank, onPodium, rivalSteps, gap, finalAt}`. `finalAt`: when the place of an ended week was recorded as final, null while it is not ([challenges.md](../domain/challenges.md#final-result)). `rivalSteps` is the 3rd place from below the podium, the 4th from on it; `gap` the missing steps or the lead. Both null without such a player ([challenges.md](../domain/challenges.md#weekly-step-challenge)) |
+
+## BadgeView
+
+`{id, name, badgeKey, categoryId, unit, unitId, target, progress, percent, remaining, repeatable, earnedNumber,
+earnedDate, progressReadAt, trackedAt, hiddenAt}`. `id` is the application's own. `progress` is null while not known (an
+earned badge is read only while followed), then `percent` (whole percentage of the target, at most 100) and
+`remaining` are null too. `repeatable` badges can be earned again; `earnedNumber` says how many times they were.
+`trackedAt` and `hiddenAt` are the owner's choices, null otherwise. The application never earns a badge.
 
 ## AvailableView
 
@@ -112,7 +125,7 @@ level and the latest evening one as `evening` (each left out before its first on
   "backoffUntil": null,
   "syncBackoffUntil": null,
   "lastRun": {"id": 12, "trigger": "SCHEDULED", "startedAt": "...", "finishedAt": "...", "status": "OK",
-              "badgeStatus": "OK", "virtualStatus": "OK", "adHocStatus": "OK", "availableStatus": "OK", "errorCode": null, "error": null,
+              "badgeStatus": "OK", "virtualStatus": "OK", "adHocStatus": "OK", "availableStatus": "OK", "badgeProgressStatus": "OK", "errorCode": null, "error": null,
               "challenges": 8, "snapshots": 7, "changed": 2, "watchUploadedAt": "..."},
   "lastSuccessfulRun": {"...": "SyncRunView, the latest run that read the badge challenges"},
   "stale": false,
@@ -138,7 +151,7 @@ level and the latest evening one as `evening` (each left out before its first on
 - `problems`: the Garmin sources that stopped working, empty while everything reads well
   ([Garmin health](../domain/challenges.md#garmin-health)). Each entry:
   `{"source": "VIRTUAL", "problem": "REFUSED", "code": "FORBIDDEN", "lastGoodRead": "..."}`; `source` is `BADGE`,
-  `VIRTUAL`, `AD_HOC`, `AVAILABLE` (the list of challenges not joined), `WATCH` (the light watch check: the
+  `VIRTUAL`, `AD_HOC`, `AVAILABLE` (the list of challenges not joined), `BADGE_PROGRESS` (the badge lists of the streaks and badges), `WATCH` (the light watch check: the
   data is read but the refresh after an upload is lost, [see](../domain/challenges.md#the-watch-check-warning); only
   while every list reads well), or null for a login needed for the whole access (then `code` is null too); `problem` is
   `LOGIN`, `REFUSED` or `CHANGED`; `lastGoodRead` is null when the source was never read.

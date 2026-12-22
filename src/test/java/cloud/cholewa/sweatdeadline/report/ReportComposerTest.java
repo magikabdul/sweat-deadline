@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
 import cloud.cholewa.sweatdeadline.challenge.AvailableView;
+import cloud.cholewa.sweatdeadline.challenge.BadgeView;
 import cloud.cholewa.sweatdeadline.challenge.ChallengePhase;
 import cloud.cholewa.sweatdeadline.challenge.ChallengeUnit;
 import cloud.cholewa.sweatdeadline.challenge.ChallengeView;
@@ -32,13 +33,13 @@ class ReportComposerTest {
 
     private Report.Morning morning(LocalDate date, DayChanges yesterday, List<ChallengeView> current, SyncState sync,
                                    List<ChallengeView> endedWeeks) {
-        return composer.morning(date, yesterday, current, sync, endedWeeks, List.of());
+        return composer.morning(date, yesterday, current, sync, endedWeeks, List.of(), List.of());
     }
 
     @Test
     void remindsAboutChallengesNotJoinedWithTheRunningOnesFirstAndWhatWaitingCosts() {
         Report.Morning report = composer.morning(SampleData.TODAY, SampleData.yesterday(), SampleData.current(),
-            SampleData.fresh(), List.of(), SampleData.available());
+            SampleData.fresh(), List.of(), SampleData.available(), List.of());
 
         assertThat(report.offers().running()).singleElement().satisfies(offer -> {
             assertThat(offer.name()).isEqualTo("Bieganie – etap 4");
@@ -63,10 +64,47 @@ class ReportComposerTest {
             null, null, null, null);
 
         Report.Morning report = composer.morning(SampleData.TODAY, SampleData.yesterday(), SampleData.current(),
-            SampleData.fresh(), List.of(), List.of(open));
+            SampleData.fresh(), List.of(), List.of(open), List.of());
 
         assertThat(report.offers().upcoming()).singleElement()
             .satisfies(offer -> assertThat(offer.detail()).isEqualTo("od 1 stycznia"));
+    }
+
+    @Test
+    void sumsUpTheFollowedStreaksInOneLineAndSaysNothingWhenThereAreNone() {
+        Report.Morning with = composer.morning(SampleData.TODAY, SampleData.yesterday(), SampleData.current(),
+            SampleData.fresh(), List.of(), List.of(), streaks());
+        Report.Morning without = morning(SampleData.TODAY, SampleData.yesterday(), SampleData.current(),
+            SampleData.fresh(), List.of());
+        ReportRenderer renderer = new ReportRenderer(SampleData.properties());
+
+        assertThat(with.streaks()).extracting(Report.Streak::name, Report.Streak::progress)
+            .containsExactly(tuple("Thirty Good Nights", "9 dni z 30 dni (30%)"),
+                tuple("Hundred Yoga Sessions", "40 aktywności z 100 aktywności (40%)"));
+        assertThat(with.streaks()).extracting(Report.Streak::icon).containsExactly("😴", "🧘");
+        assertThat(BadgeIcons.icon("unknown_thing", 3)).isEqualTo("🚴");
+        assertThat(BadgeIcons.icon(null, null)).isEqualTo("🏅");
+        assertThat(renderer.render(without).text()).doesNotContain("SERIE I ODZNAKI");
+        assertThat(renderer.render(without).html()).doesNotContain("Serie i odznaki");
+    }
+
+    @Test
+    void theEveningSaysNothingAboutStreaks() {
+        Report.Evening report = evening().evening(SampleData.TODAY, SampleData.today(), SampleData.current(),
+            SampleData.readAt(20, 59), List.of());
+
+        ReportMessage message = new ReportRenderer(SampleData.properties()).render(report);
+
+        assertThat(message.text()).doesNotContain("SERIE I ODZNAKI");
+    }
+
+    private static List<BadgeView> streaks() {
+        return List.of(
+            new BadgeView(1, "Thirty Good Nights", "sleep_30_days", 7, ChallengeUnit.DAYS, 4, BigDecimal.valueOf(30),
+                BigDecimal.valueOf(9), 30, BigDecimal.valueOf(21), true, 2, null, null, null, null),
+            new BadgeView(2, "Hundred Yoga Sessions", "yoga_100_times", 1, ChallengeUnit.ACTIVITIES, 3,
+                BigDecimal.valueOf(100), BigDecimal.valueOf(40), 40, BigDecimal.valueOf(60), false, 0, null, null, null,
+                null));
     }
 
     @Test
@@ -244,15 +282,16 @@ class ReportComposerTest {
     @Test
     void rendersBothBodies() throws Exception {
         Report.Morning report = composer.morning(SampleData.TODAY, SampleData.yesterday(), withForecasts(withWeekly()),
-            SampleData.fresh(), List.of(), SampleData.available());
+            SampleData.fresh(), List.of(), SampleData.available(), streaks());
         ReportRenderer renderer = new ReportRenderer(SampleData.properties());
 
         ReportMessage message = renderer.render(report);
 
         assertThat(message.subject()).isEqualTo("Sweat Deadline · 18 grudnia: do nadrobienia: 3");
         assertThat(message.text()).contains("PLAN NA DZIŚ", "Bieg na 50 mil", "Brak danych (to nie znaczy zero): Medytacje",
-            "RANKING KROKÓW", "do podium");
-        assertThat(message.html()).contains("Plan na dziś", "Miesiąc kroków", "https://app.example.test");
+            "RANKING KROKÓW", "do podium", "SERIE I ODZNAKI",
+            "Thirty Good Nights: 9 dni z 30 dni (30%) · ");
+        assertThat(message.html()).contains("Plan na dziś", "Miesiąc kroków", "https://app.example.test", "Serie i odznaki");
         Path sample = Files.createDirectories(Path.of("target", "report-sample"));
         Files.writeString(sample.resolve("report.html"), message.html(), StandardCharsets.UTF_8);
         Files.writeString(sample.resolve("report.txt"), message.subject() + "\n\n" + message.text(), StandardCharsets.UTF_8);

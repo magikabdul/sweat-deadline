@@ -239,10 +239,12 @@ progress: only `badgeEarnedDate` tells whether they are done.
 
 ### Badges that are not challenges
 
-Spike of 21 December 2026, read from the owner's Garmin Connect page (`/app/badges`) in a signed-in browser, via the
-requests the page itself sends to `https://connect.garmin.com/gc-api/badge-service/...`. A replay of one of them
-from the page without its own headers was answered 403 and not repeated. **Not verified:** that the same paths
-answer on `connectapi.garmin.com` with the application's Bearer token.
+Spike of 21 December 2026, read from the owner's Garmin Connect page (`/app/badges`) in a signed-in browser. A replay of
+one of the requests from the page without its own headers was answered 403. **Verified with the application's own
+Bearer token** (version 0.12.1, a temporary read-only diagnostic that logged only status, number of entries and field
+names, 22 December 2026): `badge/available?showExclusiveBadge=true`, `badge/earned` and `badge/detail/v3/{badgeId}?followingLimit=7`
+answer **HTTP 200 on `connectapi.garmin.com`**, each with the same field set as in the page. The application reads them
+([domain/badges.md](../domain/badges.md)).
 
 | Endpoint | Returns (verified) |
 |----------|--------------------|
@@ -280,11 +282,18 @@ What the lists carry (the numbers below are illustrative, not the owner's):
   ("Well Rested"), `activity_sleep_100_score` ("Mythical Sleep"), `activity_temperature_under32f`; only
   `badgeEarnedDate` says whether they are done.
 
-**Access check (0.12.1).** A temporary read-only diagnostic (`GarminBadgeProbe`, switched by `sweat-deadline.garmin.badge-probe`) asks `badge/available`, `badge/earned` and one `badge/detail/v3/{badgeId}` once, two minutes after the start, with the application's own Bearer token on `connectapi.garmin.com`. It logs the status, the number of entries and the field names, never a value, and a refusal never marks the token chain as needing a login. The result is recorded here after the first deployment.
+**Access check (0.12.1) and its outcome.** A temporary read-only diagnostic asked the three endpoints once with the
+application's own token and logged only the status, the number of entries and the field names. All three answered 200,
+the lists with a few hundred entries each, and `detail` of a repeatable earned badge carried `badgeProgressValue`.
+`detail` is asked with `followingLimit=7` (the value the page sends); the friends in its answer are not read. A list
+is one answer of a few hundred KB, above the 256 KiB default of the HTTP client, so the shared client allows 4 MiB.
+The diagnostic was removed with 0.13.0.
 
-Cost: one request for `available`, one for `earned` (both are only needed to find what to track), and one `detail`
-per earned repeatable badge to read. **Not verified:** how fresh the progress is (one read each), and whether
-`available` lists Connect+ badges without `showExclusiveBadge=true`.
+Cost of one read in the application: one request for `available`, one for `earned`, and one `detail` for each earned
+badge the owner follows (at most 10), at most once a day. A refusal of these endpoints never marks the token chain as
+needing a new login (as for the watch check): the challenge reads decide that. **Not verified:** how fresh the progress
+is, whether the counter of a repeatable badge restarts after it is earned, and whether `available` lists Connect+
+badges without `showExclusiveBadge=true`; the application always sends it.
 
 ### Ad-hoc challenge fields (verified, out of scope)
 

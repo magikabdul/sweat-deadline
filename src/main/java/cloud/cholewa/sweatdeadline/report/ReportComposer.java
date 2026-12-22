@@ -1,6 +1,7 @@
 package cloud.cholewa.sweatdeadline.report;
 
 import cloud.cholewa.sweatdeadline.challenge.AvailableView;
+import cloud.cholewa.sweatdeadline.challenge.BadgeView;
 import cloud.cholewa.sweatdeadline.challenge.ChallengeKind;
 import cloud.cholewa.sweatdeadline.challenge.ChallengePhase;
 import cloud.cholewa.sweatdeadline.challenge.ChallengeSource;
@@ -46,12 +47,20 @@ class ReportComposer {
     private final ReportProperties properties;
 
     Report.Morning morning(LocalDate date, DayChanges yesterday, List<ChallengeView> current, SyncState sync,
-                           List<ChallengeView> endedWeeks, List<AvailableView> available) {
+                           List<ChallengeView> endedWeeks, List<AvailableView> available, List<BadgeView> streaks) {
         boolean stale = notReadToday(date, sync);
         return new Report.Morning(date, stale, warnings(ReportKind.MORNING, stale, "dziś", sync), watch(date, sync),
             changes(yesterday, joined(date, yesterday, current), List.of(), titles(yesterday.ended().stream()
                 .filter(ReportComposer::missed).toList())),
-            today(withoutRanked(current)), ranking(current, reported(endedWeeks, date.minusDays(1))), offers(available));
+            today(withoutRanked(current)), ranking(current, reported(endedWeeks, date.minusDays(1))), offers(available),
+            streaks.stream().map(ReportComposer::streak).toList());
+    }
+
+    private static Report.Streak streak(BadgeView view) {
+        return new Report.Streak(BadgeIcons.icon(view.badgeKey(), view.categoryId()),
+            ChallengeTitles.title(view.badgeKey(), view.name()), "%s z %s (%d%%)"
+            .formatted(PolishFormat.amount(view.progress(), view.unit()), PolishFormat.amount(view.target(), view.unit()),
+                view.percent()));
     }
 
     /** Running challenges first, the longest running (the most expensive to wait for) at the top. */

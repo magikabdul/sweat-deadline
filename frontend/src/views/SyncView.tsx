@@ -34,7 +34,8 @@ function Run({ title, run }: Readonly<{ title: string; run: SyncRunView | null }
       </p>
       <p className="muted">
         {sourceText('wyzwania Garmin', run.badgeStatus)} · {sourceText('wirtualne', run.virtualStatus)} ·{' '}
-        {sourceText('tygodniowe', run.adHocStatus)} · {sourceText('nowe do dołączenia', run.availableStatus)}
+        {sourceText('tygodniowe', run.adHocStatus)} · {sourceText('nowe do dołączenia', run.availableStatus)} ·{' '}
+        {sourceText('serie i odznaki', run.badgeProgressStatus)}
       </p>
       {run.challenges !== null && (
         <p className="muted">

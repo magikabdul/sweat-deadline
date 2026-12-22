@@ -1,5 +1,5 @@
 import { vi } from 'vitest'
-import { availableChallenges, dayChanges, history, syncState, challenges } from './fixtures.ts'
+import { availableChallenges, badges, dayChanges, history, syncState, challenges } from './fixtures.ts'
 import { warsawToday } from '../format/time.ts'
 
 type Handler = (path: string, init?: RequestInit) => Response | undefined
@@ -25,6 +25,8 @@ export function stubApi(override: Handler = () => undefined) {
         return Promise.resolve(Response.json(dayChanges(day[1], today)))
       case path === '/api/available-challenges':
         return Promise.resolve(Response.json(availableChallenges(today)))
+      case path === '/api/badges':
+        return Promise.resolve(Response.json(badges(today)))
       case path === '/api/sync':
         return Promise.resolve(Response.json(syncState()))
       default:
