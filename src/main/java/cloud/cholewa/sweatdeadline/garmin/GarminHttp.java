@@ -5,6 +5,7 @@ import org.springframework.core.codec.CodecException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
+import org.springframework.http.codec.ClientCodecConfigurer;
 import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClientRequestException;
 
@@ -12,6 +13,9 @@ import org.springframework.web.reactive.function.client.WebClientRequestExceptio
  * Shared HTTP rules of both Garmin clients. Messages name the call and the status only, never a body.
  */
 final class GarminHttp {
+
+    /** The badge lists are unpaged arrays of a few hundred KB, above the 256 KiB default of WebClient. */
+    private static final int MAX_IN_MEMORY_BYTES = 4 * 1024 * 1024;
 
     private GarminHttp() {
     }
@@ -22,7 +26,12 @@ final class GarminHttp {
             .defaultHeader(HttpHeaders.USER_AGENT, properties.userAgent())
             .defaultHeader("X-Garmin-Client-Platform", "Android")
             .defaultHeader(HttpHeaders.ACCEPT, "application/json")
+            .codecs(GarminHttp::allowLargeBodies)
             .build();
+    }
+
+    private static void allowLargeBodies(ClientCodecConfigurer codecs) {
+        codecs.defaultCodecs().maxInMemorySize(MAX_IN_MEMORY_BYTES);
     }
 
     static GarminException failureFor(HttpStatusCode status, String call) {
