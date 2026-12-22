@@ -356,6 +356,7 @@ h3 {
 
 .cards .bar {
   height: 0.4rem;
+  margin: 0.4rem 0;
 }
 
 .cards .bar__expected {
@@ -893,10 +894,6 @@ h3 {
   margin: 1.25rem 0 0.5rem;
   color: var(--muted);
   font-weight: 600;
-}
-
-.cards .bar {
-  margin: 0.4rem 0;
 }
 
 .hidden-list {

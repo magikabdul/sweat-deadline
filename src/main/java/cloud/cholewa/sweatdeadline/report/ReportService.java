@@ -24,6 +24,7 @@ import org.springframework.mail.MailException;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
+import reactor.util.function.Tuple6;
 
 /**
  * Sends each kind of e-mail at most once per day: the day and kind are claimed in the database first, so a restart or
@@ -174,15 +175,16 @@ public class ReportService {
     private Mono<Report> compose(LocalDate date, ReportKind kind) {
         return Mono.zip(queries.day(kind.summarised(date)), queries.current(), queries.syncState(), queries.endedWeeks(),
                 availableChallenges.reminders(), badges.reported())
-            .map(t -> compose(date, kind, t.getT1(), t.getT2(), t.getT3(), t.getT4(), t.getT5(), t.getT6()));
+            .map(sources -> compose(date, kind, sources));
     }
 
-    private Report compose(LocalDate date, ReportKind kind, DayChanges day, List<ChallengeView> current,
-                           SyncState state, List<ChallengeView> endedWeeks, List<AvailableView> available,
-                           List<BadgeView> streaks) {
+    private Report compose(LocalDate date, ReportKind kind,
+                           Tuple6<DayChanges, List<ChallengeView>, SyncState, List<ChallengeView>, List<AvailableView>,
+                               List<BadgeView>> sources) {
         return switch (kind) {
-            case MORNING -> composer.morning(date, day, current, state, endedWeeks, available, streaks);
-            case EVENING -> composer.evening(date, day, current, state, endedWeeks);
+            case MORNING -> composer.morning(date, sources.getT1(), sources.getT2(), sources.getT3(), sources.getT4(),
+                sources.getT5(), sources.getT6());
+            case EVENING -> composer.evening(date, sources.getT1(), sources.getT2(), sources.getT3(), sources.getT4());
         };
     }
 
