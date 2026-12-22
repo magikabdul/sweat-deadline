@@ -40,6 +40,9 @@ public class GarminChallengeClient {
     static final String ACTIVE_AD_HOC = "/challenge-service/challenge/active";
     static final String PREVIOUS_AD_HOC = "/challenge-service/challenge/previous";
     static final String PROFILE = "/userprofile-service/socialProfile";
+    static final String BADGES_AVAILABLE = "/badge-service/badge/available";
+    static final String BADGES_EARNED = "/badge-service/badge/earned";
+    static final String BADGE_DETAIL = "/badge-service/badge/detail/v3/{badgeId}";
     static final String LAST_USED_DEVICE = "/device-service/deviceservice/mylastused";
     /** Not verified against the real account yet (docs/garmin/integration.md, "Last watch upload"). */
     static final String UPLOAD_TIME = "lastUsedDeviceUploadTime";
@@ -54,6 +57,9 @@ public class GarminChallengeClient {
         ParameterizedTypeReference.forType(GarminProfile.class);
     private static final ParameterizedTypeReference<GarminAdHocChallenges> ACTIVE_TYPE =
         ParameterizedTypeReference.forType(GarminAdHocChallenges.class);
+
+    private static final ParameterizedTypeReference<List<Map<String, Object>>> BADGES = new ParameterizedTypeReference<>() {
+    };
 
     private static final ParameterizedTypeReference<Map<String, Object>> FIELDS = new ParameterizedTypeReference<>() {
     };
@@ -187,6 +193,39 @@ public class GarminChallengeClient {
             .flatMap(token -> requestLight(call, token))
             .switchIfEmpty(Mono.error(() -> noBody(call)))
             .flatMap(this::uploadTime);
+    }
+
+    /**
+     * Badges the owner has not earned yet (diagnostic read of 0.12.1). Like {@link #lastWatchUpload()} a refusal never
+     * marks the token chain as needing a new login.
+     */
+    public Mono<List<Map<String, Object>>> availableBadges() {
+        return light("Garmin available badges", uri -> uri.path(BADGES_AVAILABLE).queryParam("showExclusiveBadge", true).build(), BADGES);
+    }
+
+    /** Badges the owner has earned (diagnostic read of 0.12.1). */
+    public Mono<List<Map<String, Object>>> earnedBadges() {
+        return light("Garmin earned badges", uri -> uri.path(BADGES_EARNED).build(), BADGES);
+    }
+
+    /** One badge with its current progress (diagnostic read of 0.12.1). */
+    public Mono<Map<String, Object>> badgeDetail(long badgeId) {
+        return light("Garmin badge detail", uri -> uri.path(BADGE_DETAIL).queryParam("followingLimit", 0).build(badgeId), FIELDS);
+    }
+
+    private <T> Mono<T> light(String call, Function<UriBuilder, URI> uri, ParameterizedTypeReference<T> type) {
+        return tokens.accessToken()
+            .flatMap(token -> exchange(call, uri, type, token)
+                .onErrorResume(Unauthorized.class, first -> lightRetry(call, uri, type, token)))
+            .switchIfEmpty(Mono.error(() -> noBody(call)));
+    }
+
+    private <T> Mono<T> lightRetry(String call, Function<UriBuilder, URI> uri, ParameterizedTypeReference<T> type,
+                                   String rejectedToken) {
+        return tokens.refreshAfterUnauthorized(rejectedToken)
+            .flatMap(fresh -> exchange(call, uri, type, fresh))
+            .onErrorMap(Unauthorized.class, second -> new GarminException(GarminFailure.BAD_RESPONSE,
+                call + " answered 401 after a token refresh"));
     }
 
     private Mono<Map<String, Object>> requestLight(String call, String token) {
