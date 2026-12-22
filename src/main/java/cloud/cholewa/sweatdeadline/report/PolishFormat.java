@@ -63,6 +63,27 @@ final class PolishFormat {
         };
     }
 
+    /**
+     * "9 z 30 dni": a progress towards a target, the unit said once when both end in the same word. Otherwise each
+     * keeps its own ("1 dzień z 30 dni", "2 h 30 min z 10 h"); an unknown unit is noted once, after the target.
+     */
+    static String progress(BigDecimal done, BigDecimal target, ChallengeUnit unit) {
+        String targetText = amount(target, unit);
+        if (unit == ChallengeUnit.UNKNOWN) {
+            return number(done.abs(), "#,##0.##") + " z " + targetText;
+        }
+        return withoutSharedWord(amount(done, unit), targetText) + " z " + targetText;
+    }
+
+    private static String withoutSharedWord(String done, String target) {
+        int space = target.lastIndexOf(' ');
+        if (space < 0) {
+            return done;
+        }
+        String word = target.substring(space);
+        return done.endsWith(word) ? done.substring(0, done.length() - word.length()) : done;
+    }
+
     static String signed(BigDecimal value, ChallengeUnit unit) {
         String sign = switch (value.signum()) {
             case 1 -> "+";

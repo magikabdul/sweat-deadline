@@ -116,6 +116,34 @@ class ReportComposerTest {
         assertThat(message.text()).doesNotContain("SERIE I ODZNAKI");
     }
 
+    @Test
+    void saysTheUnitOnceWhenProgressAndTargetShareIt() {
+        assertThat(PolishFormat.progress(BigDecimal.valueOf(9), BigDecimal.valueOf(30), ChallengeUnit.DAYS))
+            .isEqualTo("9 z 30 dni");
+        assertThat(PolishFormat.progress(BigDecimal.valueOf(40), BigDecimal.valueOf(100), ChallengeUnit.ACTIVITIES))
+            .isEqualTo("40 z 100 aktywności");
+        assertThat(PolishFormat.progress(BigDecimal.valueOf(12500), BigDecimal.valueOf(50000), ChallengeUnit.DISTANCE_M))
+            .isEqualTo("12,5 z 50 km");
+    }
+
+    @Test
+    void keepsEachUnitWordWhenTheyDiffer() {
+        assertThat(PolishFormat.progress(BigDecimal.ONE, BigDecimal.valueOf(30), ChallengeUnit.DAYS))
+            .isEqualTo("1 dzień z 30 dni");
+        assertThat(PolishFormat.progress(BigDecimal.valueOf(9000), BigDecimal.valueOf(36000), ChallengeUnit.SECONDS))
+            .isEqualTo("2 h 30 min z 10 h");
+        assertThat(PolishFormat.progress(BigDecimal.valueOf(800), BigDecimal.valueOf(1500), ChallengeUnit.SWIM_M))
+            .isEqualTo("800 m z 1,5 km");
+    }
+
+    @Test
+    void aUnitWithoutAWordAndAnUnknownUnitDoNotBreakTheLine() {
+        assertThat(PolishFormat.progress(BigDecimal.valueOf(3), BigDecimal.TEN, ChallengeUnit.COUNT)).isEqualTo("3 z 10");
+        assertThat(PolishFormat.progress(BigDecimal.valueOf(3), BigDecimal.TEN, ChallengeUnit.NONE)).isEqualTo("3 z 10");
+        assertThat(PolishFormat.progress(BigDecimal.valueOf(3), BigDecimal.TEN, ChallengeUnit.UNKNOWN))
+            .isEqualTo("3 z 10 (jednostka nieznana)");
+    }
+
     private static List<BadgeView> streaks() {
         return List.of(
             new BadgeView(1, "Thirty Good Nights", "sleep_30_days", 7, ChallengeUnit.DAYS, 4, BigDecimal.valueOf(30),
