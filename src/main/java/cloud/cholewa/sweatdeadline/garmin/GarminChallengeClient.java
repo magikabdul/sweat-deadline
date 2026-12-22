@@ -46,6 +46,7 @@ public class GarminChallengeClient {
     static final String LAST_USED_DEVICE = "/device-service/deviceservice/mylastused";
     /** Not verified against the real account yet (docs/garmin/integration.md, "Last watch upload"). */
     static final String UPLOAD_TIME = "lastUsedDeviceUploadTime";
+    private static final String UNAUTHORIZED_AFTER_REFRESH = " answered 401 after a token refresh";
     private static final String START = "start";
     private static final String LIMIT = "limit";
     private static final String INCLUDE_EXCLUSIVE = "includeExclusive";
@@ -210,14 +211,19 @@ public class GarminChallengeClient {
 
     /** One badge with its current progress (diagnostic read of 0.12.1). */
     public Mono<Map<String, Object>> badgeDetail(long badgeId) {
-        return light("Garmin badge detail", uri -> uri.path(BADGE_DETAIL).queryParam("followingLimit", 0).build(badgeId), FIELDS);
+        return light("Garmin badge detail", uri -> uri.path(BADGE_DETAIL).queryParam("followingLimit", 7).build(badgeId), FIELDS);
     }
 
     private <T> Mono<T> light(String call, Function<UriBuilder, URI> uri, ParameterizedTypeReference<T> type) {
         return tokens.accessToken()
-            .flatMap(token -> exchange(call, uri, type, token)
-                .onErrorResume(Unauthorized.class, first -> lightRetry(call, uri, type, token)))
+            .flatMap(token -> lightOnce(call, uri, type, token))
             .switchIfEmpty(Mono.error(() -> noBody(call)));
+    }
+
+    private <T> Mono<T> lightOnce(String call, Function<UriBuilder, URI> uri, ParameterizedTypeReference<T> type,
+                                  String token) {
+        return exchange(call, uri, type, token)
+            .onErrorResume(Unauthorized.class, first -> lightRetry(call, uri, type, token));
     }
 
     private <T> Mono<T> lightRetry(String call, Function<UriBuilder, URI> uri, ParameterizedTypeReference<T> type,
@@ -225,7 +231,7 @@ public class GarminChallengeClient {
         return tokens.refreshAfterUnauthorized(rejectedToken)
             .flatMap(fresh -> exchange(call, uri, type, fresh))
             .onErrorMap(Unauthorized.class, second -> new GarminException(GarminFailure.BAD_RESPONSE,
-                call + " answered 401 after a token refresh"));
+                call + UNAUTHORIZED_AFTER_REFRESH));
     }
 
     private Mono<Map<String, Object>> requestLight(String call, String token) {
@@ -237,7 +243,7 @@ public class GarminChallengeClient {
         return tokens.refreshAfterUnauthorized(rejectedToken)
             .flatMap(fresh -> exchange(call, GarminChallengeClient::lastUsedDeviceUri, FIELDS, fresh))
             .onErrorMap(Unauthorized.class, second -> new GarminException(GarminFailure.BAD_RESPONSE,
-                call + " answered 401 after a token refresh"));
+                call + UNAUTHORIZED_AFTER_REFRESH));
     }
 
     private static URI lastUsedDeviceUri(UriBuilder uri) {
@@ -334,7 +340,7 @@ public class GarminChallengeClient {
 
     private <T> Mono<T> loginRequired(String call) {
         return tokens.markLoginRequired("UNAUTHORIZED_AFTER_REFRESH")
-            .then(Mono.error(new GarminException(GarminFailure.LOGIN_REQUIRED, call + " answered 401 after a token refresh")));
+            .then(Mono.error(new GarminException(GarminFailure.LOGIN_REQUIRED, call + UNAUTHORIZED_AFTER_REFRESH)));
     }
 
     private <T> Mono<T> exchange(String call, Function<UriBuilder, URI> uri, ParameterizedTypeReference<T> type,

@@ -47,4 +47,27 @@ class GarminBadgeProbeTest {
 
         verify(garmin, never()).badgeDetail(7L);
     }
+
+    @Test
+    void anyErrorOfOneStepStillLetsTheNextOnesRun() {
+        when(garmin.availableBadges()).thenReturn(Mono.error(new IllegalStateException("not an array")));
+        when(garmin.earnedBadges()).thenReturn(Mono.error(new java.util.concurrent.TimeoutException()));
+        when(garmin.badgeDetail(9L)).thenReturn(Mono.just(Map.of("badgeId", 9)));
+
+        probe.run().block();
+
+        verify(garmin).earnedBadges();
+        verify(garmin, never()).badgeDetail(7L);
+    }
+
+    @Test
+    void asksTheDetailOfAnAvailableBadgeWhenNothingIsEarned() {
+        when(garmin.availableBadges()).thenReturn(Mono.just(List.of(Map.of("badgeId", 9, "badgeTypeIds", List.of(1)))));
+        when(garmin.earnedBadges()).thenReturn(Mono.just(List.of()));
+        when(garmin.badgeDetail(9L)).thenReturn(Mono.just(Map.of("badgeId", 9)));
+
+        probe.run().block();
+
+        verify(garmin).badgeDetail(9L);
+    }
 }
