@@ -236,7 +236,7 @@ class BadgeIT extends IntegrationTest {
         assertThat(lastRun().getBadgeProgressErrorCode()).isEqualTo(BadgeRead.INTERNAL);
         assertThat(lastRun().getStatus()).isEqualTo(SyncStatus.OK);
         assertThat(service.list().block().candidates()).extracting(BadgeView::progress)
-            .filteredOn(progress -> progress != null).extracting(java.math.BigDecimal::intValue)
+            .filteredOn(java.util.Objects::nonNull).extracting(java.math.BigDecimal::intValue)
             .containsExactlyInAnyOrder(12, 40);
         assertThat(rows.findAll().filter(row -> row.getGarminBadgeId() == WELL_RESTED).count().block()).isZero();
         assertThat(challenges.findAll().collectList().block()).hasSize(1);
