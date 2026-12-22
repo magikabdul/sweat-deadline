@@ -280,6 +280,8 @@ What the lists carry (the numbers below are illustrative, not the owner's):
   ("Well Rested"), `activity_sleep_100_score` ("Mythical Sleep"), `activity_temperature_under32f`; only
   `badgeEarnedDate` says whether they are done.
 
+**Access check (0.12.1).** A temporary read-only diagnostic (`GarminBadgeProbe`, switched by `sweat-deadline.garmin.badge-probe`) asks `badge/available`, `badge/earned` and one `badge/detail/v3/{badgeId}` once, two minutes after the start, with the application's own Bearer token on `connectapi.garmin.com`. It logs the status, the number of entries and the field names, never a value, and a refusal never marks the token chain as needing a login. The result is recorded here after the first deployment.
+
 Cost: one request for `available`, one for `earned` (both are only needed to find what to track), and one `detail`
 per earned repeatable badge to read. **Not verified:** how fresh the progress is (one read each), and whether
 `available` lists Connect+ badges without `showExclusiveBadge=true`.

@@ -60,7 +60,7 @@ To be discussed in detail once the MVP works:
   after the deployment, and whether `available` honours `includeExclusive` and lists upcoming challenges is open)_
 - Spike on Garmin's badges that are not joined challenges, such as the sleep streaks. _(done, 21 December 2026, see
   [garmin/integration.md](garmin/integration.md#badges-that-are-not-challenges): they can be read; the owner chose
-  option B, a "Streaks and badges" view with progress plus a line in the morning e-mail; not started)_
+  option B, a "Streaks and badges" view with progress plus a line in the morning e-mail; gate first: 0.12.1 only checks whether the application's token may read the badge endpoints, the view is built after that)_
   - Read: `badge/available` (a few hundred badges, only a small part with progress) and `badge/earned` in one
     request each. A
     repeatable badge that was earned leaves `available`, and `earned` keeps the value from the moment it was
