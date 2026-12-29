@@ -493,7 +493,8 @@ class ReportComposerTest {
         Report.Evening evening = evening().evening(SampleData.TODAY, SampleData.today(), current,
             SampleData.readAt(20, 59), List.of());
 
-        assertThat(evening.atRisk()).extracting(Report.Risk::name).doesNotContain("Bieg na 50 mil");
+        assertThat(evening.atRisk()).extracting(Report.Risk::name)
+            .contains("Spalanie kalorii").doesNotContain("Bieg na 50 mil");
     }
 
     private static ChallengeView withinReachRun(ChallengeView view) {
