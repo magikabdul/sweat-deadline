@@ -486,6 +486,16 @@ class ReportComposerTest {
         assertThat(note.text()).isEqualTo("W zasięgu: wystarczy jeden aktywny dzień");
     }
 
+    @Test
+    void aGoalWithinReachIsNotOnTheEveningRiskList() {
+        List<ChallengeView> current = SampleData.current().stream().map(ReportComposerTest::withinReachRun).toList();
+
+        Report.Evening evening = evening().evening(SampleData.TODAY, SampleData.today(), current,
+            SampleData.readAt(20, 59), List.of());
+
+        assertThat(evening.atRisk()).extracting(Report.Risk::name).doesNotContain("Bieg na 50 mil");
+    }
+
     private static ChallengeView withinReachRun(ChallengeView view) {
         return view.name().equals("Run 50 Miles")
             ? SampleData.withForecast(view, new Forecast(ForecastStatus.WITHIN_REACH, false, null, null,

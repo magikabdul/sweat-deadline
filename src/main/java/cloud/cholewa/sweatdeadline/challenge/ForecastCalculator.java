@@ -56,9 +56,10 @@ public final class ForecastCalculator {
         BigDecimal perDay = total.divide(BigDecimal.valueOf(dataDays), SCALE, RoundingMode.HALF_UP);
         Rate rate = new Rate(perDay, dataDays, approximate);
         BigDecimal madeToday = progressOf(history, today);
-        ForecastStatus draft = draft(challenge, pace, history, rate, madeToday, today);
+        List<DayProgress> past = history.stream().filter(day -> isBefore(day, today)).toList();
+        ForecastStatus draft = draft(challenge, pace, past, rate, madeToday, today);
         Forecast forecast = forecast(draft, pace, madeToday, rate, challenge, today);
-        return fitsOneSession(pace, history, madeToday) ? withinReach(forecast) : forecast;
+        return fitsOneSession(pace, past, madeToday) ? withinReach(forecast) : forecast;
     }
 
     /** A flagged challenge whose remainder fits one typical session is not at risk. */
@@ -106,6 +107,11 @@ public final class ForecastCalculator {
 
     private static boolean positive(BigDecimal amount) {
         return amount.signum() > 0;
+    }
+
+    /** Today is counted through {@code madeToday} only, also once the evening sync has closed it. */
+    private static boolean isBefore(DayProgress day, LocalDate today) {
+        return day.date().isBefore(today);
     }
 
     /** A delta that also holds earlier days is not known to be today's, so it is not counted as such. */
@@ -160,10 +166,12 @@ public final class ForecastCalculator {
      * counts as one more day: it shows what the owner can do in a day, even if the day is not over.
      */
     private static boolean unrealistic(Pace pace, List<DayProgress> history, BigDecimal madeToday) {
-        List<BigDecimal> best = activeDays(history, madeToday)
+        List<BigDecimal> best = Stream.concat(
+                history.stream().filter(DayProgress::fullDay).map(DayProgress::delta),
+                Stream.of(madeToday).filter(ForecastCalculator::positive))
             .sorted(Comparator.reverseOrder())
             .toList();
-        if (best.isEmpty()) {
+        if (best.isEmpty() || best.getFirst().signum() <= 0) {
             return false;
         }
         int repeat = (int) Math.min(pace.daysLeft(), REPEAT_DAYS);

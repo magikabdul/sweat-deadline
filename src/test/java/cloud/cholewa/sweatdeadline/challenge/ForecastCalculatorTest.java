@@ -251,7 +251,7 @@ class ForecastCalculatorTest {
     void aRemainderAboveOneTypicalSessionStaysFlagged() {
         closedDays(everyFewDays(10000, 19));
 
-        Forecast forecast = forecast(challenge(ChallengeUnit.DISTANCE_M, ChallengeSource.BADGE, "100000"));
+        Forecast forecast = forecast(challenge(ChallengeUnit.DISTANCE_M, ChallengeSource.BADGE, "70000"));
 
         assertThat(forecast.status()).isEqualTo(ForecastStatus.LATE);
         assertThat(forecast.atRisk()).isTrue();
@@ -307,6 +307,31 @@ class ForecastCalculatorTest {
         Forecast forecast = forecast(challenge(ChallengeUnit.STEPS, ChallengeSource.BADGE, "100000", TODAY.plusDays(2)));
 
         assertThat(forecast.status()).isNotEqualTo(ForecastStatus.UNREALISTIC);
+    }
+
+    @Test
+    void restDaysStillCountAsKnownDaysWhenJudgingWhetherAGoalIsUnrealistic() {
+        int[] days = new int[19];
+        days[8] = 2;
+        closedDays(days);
+        openToday(TODAY, 2 + 150);
+
+        Forecast forecast = forecast(challenge(ChallengeUnit.DISTANCE_M, ChallengeSource.BADGE, "452", TODAY.plusDays(2)));
+
+        assertThat(forecast.status()).isEqualTo(ForecastStatus.UNREALISTIC);
+        assertThat(forecast.atRisk()).isFalse();
+    }
+
+    @Test
+    void todaysClosedDayIsCountedOnceInTheTypicalSession() {
+        int[] days = new int[20];
+        days[2] = 1000;
+        days[19] = 10000;
+        closedDays(days);
+
+        Forecast forecast = forecast(challenge(ChallengeUnit.DISTANCE_M, ChallengeSource.BADGE, "16000", TODAY.plusDays(1)));
+
+        assertThat(forecast.status()).isNotEqualTo(ForecastStatus.WITHIN_REACH);
     }
 
     @Test
