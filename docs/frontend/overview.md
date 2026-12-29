@@ -33,10 +33,9 @@
 Cards and the history header show one line under the progress, from `forecast` (`format/forecast.ts`):
 "Prognoza: cel 29 gru, 2 dni przed końcem" (green), "Zagrożone: przy obecnym tempie cel dopiero 5 sty,
 5 dni po terminie", and "Zagrożone: brak postępu w ostatnich dniach" (red, bold), "Nierealne: potrzeba … dziennie, a tyle nie padało
-przez wystarczająco wiele dni — cel praktycznie nie do zrobienia" and "Za mało danych na prognozę" (grey). Jumpy units add
+przez wystarczająco wiele dni — cel praktycznie nie do zrobienia" and "Za mało danych na prognozę" (grey), "W zasięgu: wystarczy jeden aktywny dzień" (green; the remainder fits one typical day) and, for a challenge with no progress at all after three quarters of its time, "Nierealne: brak postępu od początku wyzwania" (grey). Jumpy units add
 "(orientacyjnie)". Challenges without a forecast show no line. A challenge whose forecast is `UNREALISTIC` is not "to catch up":
-its chip says "Nierealne" (grey, ring and bar grey too) and it sits in its own group "Nierealne" between
-"Do nadrobienia" and "Na dobrej drodze". The rules are in
+its chip says "Nierealne" (grey, ring and bar grey too) and it sits in its own group "Nierealne". The groups of the challenges page, and the counters above them, come in this order (0.13.1): "Na dobrej drodze", "Do nadrobienia", "Pozostałe", "Nierealne", "Zaliczone". The rules are in
 [../domain/challenges.md](../domain/challenges.md#finish-forecast).
 
 ## Refreshing

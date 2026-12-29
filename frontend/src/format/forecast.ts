@@ -20,14 +20,15 @@ function onTime({ finishDate, daysLate }: Forecast): string {
 }
 
 function text(challenge: ChallengeView, forecast: Forecast): string {
-  const { unit, unitId, pace } = challenge
   switch (forecast.status) {
     case 'ON_TIME':
       return onTime(forecast)
     case 'LATE':
       return `Zagrożone: przy obecnym tempie cel dopiero ${formatDayShort(forecast.finishDate ?? '')}, ${daysWord(forecast.daysLate ?? 0)} po terminie`
+    case 'WITHIN_REACH':
+      return 'W zasięgu: wystarczy jeden aktywny dzień'
     case 'UNREALISTIC':
-      return `Nierealne: potrzeba ${formatValue(pace.requiredPerDay ?? 0, unit, unitId)} dziennie, a tyle nie padało przez wystarczająco wiele dni — cel praktycznie nie do zrobienia`
+      return unrealistic(challenge)
     case 'NO_PROGRESS':
       return 'Zagrożone: brak postępu w ostatnich dniach'
     case 'TOO_FEW_DAYS':
@@ -35,11 +36,19 @@ function text(challenge: ChallengeView, forecast: Forecast): string {
   }
 }
 
+/** Nothing made at all is told apart: the other wording speaks of days that did not reach the pace. */
+function unrealistic(challenge: ChallengeView): string {
+  const { unit, unitId, pace } = challenge
+  return (challenge.progress ?? 0) === 0
+    ? 'Nierealne: brak postępu od początku wyzwania'
+    : `Nierealne: potrzeba ${formatValue(pace.requiredPerDay ?? 0, unit, unitId)} dziennie, a tyle nie padało przez wystarczająco wiele dni — cel praktycznie nie do zrobienia`
+}
+
 function tone(forecast: Forecast): ForecastLine['tone'] {
   if (forecast.atRisk) {
     return 'bad'
   }
-  return forecast.status === 'ON_TIME' ? 'good' : 'muted'
+  return forecast.status === 'ON_TIME' || forecast.status === 'WITHIN_REACH' ? 'good' : 'muted'
 }
 
 /** The forecast in words; null when the challenge is not forecast. */

@@ -37,7 +37,7 @@ Steps Podium is earned.
 4. **At risk tomorrow**: running, unfinished challenges with a pace that end today or tomorrow,
    that will be behind plan tomorrow if nothing more is done (progress below the planned amount by
    the start of tomorrow), **or that the [finish forecast](../domain/challenges.md#finish-forecast) flags**
-   (late or no progress; a goal called unrealistic is never on the list, whatever else would put it there; owner's decision of 21 December 2026). Each shows its
+   (late or no progress; a goal called unrealistic or "within reach" of one typical session is never on the list, whatever else would put it there; owner's decision of 21 December 2026). Each shows its
    forecast line too. Each with what it asks for from tomorrow (the last day: today), what is
    left and until when.
 

@@ -24,7 +24,7 @@ export type DeltaQuality =
   | 'BASELINE'
   | 'NO_DATA'
 
-export type ForecastStatus = 'ON_TIME' | 'LATE' | 'UNREALISTIC' | 'NO_PROGRESS' | 'TOO_FEW_DAYS'
+export type ForecastStatus = 'ON_TIME' | 'LATE' | 'WITHIN_REACH' | 'UNREALISTIC' | 'NO_PROGRESS' | 'TOO_FEW_DAYS'
 
 /** When the goal is reached at the recent pace; `daysLate` is positive after the end date, zero or negative in time. */
 export type Forecast = {

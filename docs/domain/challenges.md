@@ -407,19 +407,25 @@ challenges, and the units `DAYS`, `COUNT` and `NONE`, where a linear pace says n
 days it spans, cut to the window together with the same share of its amount, so `dataDays` is at most 7; days with no data, not closed, partial and baseline days do not count. A day without progress
 that has data counts as zero.
 
-**Status** (`forecast.status`; `atRisk` is true for `LATE` and `NO_PROGRESS`, the ones that can still be saved):
+**Status** (`forecast.status`; `atRisk` is true for `LATE` and `NO_PROGRESS`, the ones that can still be saved; `WITHIN_REACH`, `UNREALISTIC`, `ON_TIME` and `TOO_FEW_DAYS` are never flagged):
 
 | Status | When |
 |--------|------|
 | `TOO_FEW_DAYS` | fewer than **3** measured days in the window: no date, no flag |
 | `UNREALISTIC` | the pace still needed (`requiredPerDay`) is more than the owner has shown they can repeat: with *k* = the days left, at most 7: when at least *k* whole days are known, the *k* best of them made less in total than *k* days at that pace (a total, not the *k*-th best day, so rest days do not count against a challenge done on a non-daily rhythm); with fewer whole days known a repeat cannot be judged, so it holds only when not even the best day reached the pace. Without any progress so far it never holds (that is `NO_PROGRESS`). Found on the first real data, with 2-3 days of history (0.9.1). Such a goal is practically lost (owner's rule: no 18 km a day or 15 000 steps for two weeks in winter). It is named "nierealne" and is **not** flagged at risk and not on the evening list: only what can still be saved is a reason to hurry |
+| `UNREALISTIC` (nothing made) | the challenge's total progress is **0** once **three quarters** of its days are over (today counts as a day: for a 31-day month from day 24; owner's decision of 29 December 2026). Before that point zero progress is `NO_PROGRESS`, and as soon as anything is recorded the normal rules apply. The wording differs because nothing was ever below the pace: "Nierealne: brak postępu od początku wyzwania" (the UI and the e-mails tell the two apart by the progress being 0, which the pace rule can never produce) |
 | `NO_PROGRESS` | the recent pace is 0: no date |
 | `LATE` | finish date after the end date |
+| `WITHIN_REACH` | would be `LATE` or `NO_PROGRESS`, but what is left fits **one typical active day** (see below): "W zasięgu: wystarczy jeden aktywny dzień". Not flagged. The date, if any, is still given |
 | `ON_TIME` | finish date on or before the end date |
 
-Finish date: day 1 is today, and the remaining amount counted is the one **at the start of today** (the remaining now plus today's progress so far), so `today + (ceil(remaining at the start of today / recent pace) - 1)`; a goal that needs exactly today and tomorrow ends tomorrow; `daysLate` is its distance to the end
+Finish date (fixed in 0.13.1, 29 December 2026): **today is worth the larger of the recent pace and what is already made today**, so a big day today is not thrown away; what is left after it is spread over the days from tomorrow: `today + ceil(max(remaining now + made today - max(pace, made today), 0) / pace)`. With less than the pace made today this is the result of an average day, as before; with more it is earlier. Example (invented): 1 000 left, 3 200 made today, pace 1 000 a day: the goal is reached tomorrow, not four days later. `daysLate` is the distance to the end
 date (positive after it, zero or negative in time). The unrealistic check comes first, so a goal nobody can
-reach is called that and not merely late (21 December 2026, after the first preview). The numbers (7, 3, 7) are constants in `ForecastCalculator`.
+reach is called that and not merely late (21 December 2026, after the first preview). The numbers (7, 3, 7 and 3 of 4) are constants in `ForecastCalculator`.
+
+**One typical session** (0.13.1). Someone who trains every few days for an hour has a low daily mean, so on the last day the pace rule alone would call a goal late that one training finishes. The typical session is the **median of the whole days with progress above zero** (all whole days known, not only the 7-day window), **plus today's progress so far when it is above zero**; with an even count the lower of the two middle values (the cautious one). A challenge that is `LATE` or `NO_PROGRESS` and whose remaining amount is at most that session becomes `WITHIN_REACH`. Without any whole day above zero and without progress today there is no typical session and the flag stays.
+
+**Unrealistic and today.** What is already made today counts as one more day in the "k best days" test (it shows what can be done in a day, even if the day is not over), so a big day today can lift a goal out of `UNREALISTIC`.
 
 **Known cost:** the forecast needs the whole snapshot history of every listed challenge, so each
 `/api/challenges` call (the page polls it every minute) loads all of it. At today's size (about two rows per

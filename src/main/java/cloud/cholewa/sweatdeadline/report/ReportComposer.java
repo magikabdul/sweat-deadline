@@ -373,7 +373,8 @@ class ReportComposer {
     /** Running and not finished, ending today or tomorrow, or behind plan tomorrow without more progress. */
     private static boolean atRisk(ChallengeView view) {
         boolean open = startedWith(view, PaceStatus.BEHIND) || startedWith(view, PaceStatus.ON_TRACK);
-        return open && !lost(view) && (view.pace().daysLeft() <= 2 || behindTomorrow(view) || flagged(view));
+        return open && !lost(view) && !withinReach(view)
+            && (view.pace().daysLeft() <= 2 || behindTomorrow(view) || flagged(view));
     }
 
     /** A goal called unrealistic is not at risk: nothing is left to save, so it is no reason to hurry. */
@@ -383,6 +384,11 @@ class ReportComposer {
 
     private static boolean lost(ChallengeView view) {
         return view.forecast() != null && view.forecast().status() == ForecastStatus.UNREALISTIC;
+    }
+
+    /** One typical session finishes it, so it is no reason to hurry, whatever else would put it on the list. */
+    private static boolean withinReach(ChallengeView view) {
+        return view.forecast() != null && view.forecast().status() == ForecastStatus.WITHIN_REACH;
     }
 
     private static boolean flagged(ChallengeView view) {
@@ -412,11 +418,19 @@ class ReportComposer {
                 forecast, false);
             case LATE -> note("Zagrożone: przy obecnym tempie cel dopiero %s, %s po terminie"
                 .formatted(PolishFormat.day(forecast.finishDate()), PolishFormat.days(forecast.daysLate())), forecast, true);
-            case UNREALISTIC -> note("Nierealne: potrzeba %s dziennie, a tyle nie padało przez wystarczająco wiele dni"
-                .formatted(PolishFormat.amount(view.pace().requiredPerDay(), view.unit())), forecast, false);
+            case UNREALISTIC -> note(unrealistic(view), forecast, false);
+            case WITHIN_REACH -> note("W zasięgu: wystarczy jeden aktywny dzień", forecast, false);
             case NO_PROGRESS -> note("Zagrożone: brak postępu w ostatnich dniach", forecast, true);
             case TOO_FEW_DAYS -> null;
         };
+    }
+
+    /** Nothing made at all is told apart: the other wording speaks of days that did not reach the pace. */
+    private static String unrealistic(ChallengeView view) {
+        return view.progress() == null || view.progress().signum() == 0
+            ? "Nierealne: brak postępu od początku wyzwania"
+            : "Nierealne: potrzeba %s dziennie, a tyle nie padało przez wystarczająco wiele dni"
+            .formatted(PolishFormat.amount(view.pace().requiredPerDay(), view.unit()));
     }
 
     private static Report.Forecast note(String text, Forecast forecast, boolean warn) {

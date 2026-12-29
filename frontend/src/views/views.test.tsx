@@ -449,6 +449,26 @@ test('the cards are laid out four in a row at most', () => {
   expect(styles).toContain('minmax(min(100%, max(16rem, calc((100% - 2.25rem) / 4))), 1fr)')
 })
 
+test('one typical session in reach and nothing made at all get their own wording', async () => {
+  stubApi()
+  render(<ChallengesView month="2026-12" />)
+
+  const reach = (await screen.findByRole('link', { name: 'Long Run Month' })).closest('li')!
+  expect(within(reach).getByText('W zasięgu: wystarczy jeden aktywny dzień')).toBeDefined()
+
+  const untouched = screen.getByRole('link', { name: 'Swim Month' }).closest('li')!
+  expect(within(untouched).getByText('Nierealne: brak postępu od początku wyzwania')).toBeDefined()
+})
+
+test('the groups come in the order of what can be acted on', async () => {
+  stubApi()
+  render(<ChallengesView month="2026-12" />)
+
+  await screen.findByRole('link', { name: 'Miesiąc kroków' })
+  const titles = screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.firstChild?.textContent)
+  expect(titles).toEqual(['Na dobrej drodze', 'Do nadrobienia', 'Pozostałe', 'Nierealne', 'Zaliczone'])
+})
+
 test('the button is disabled while a synchronisation runs', async () => {
   stubApi((path) => (path === '/api/sync' ? Response.json(syncState({ running: true })) : undefined))
   renderSync()

@@ -197,6 +197,144 @@ class ForecastCalculatorTest {
     }
 
     @Test
+    void whatIsMadeTodayAboveTheAverageIsKeptNotThrownAway() {
+        closedDays(repeat(10000, 19));
+        openToday(TODAY, 19 * 10000 + 32000);
+
+        Forecast forecast = forecast(challenge(ChallengeUnit.STEPS, ChallengeSource.BADGE, "223000"));
+
+        assertThat(forecast.status()).isEqualTo(ForecastStatus.ON_TIME);
+        assertThat(forecast.finishDate()).isEqualTo(TODAY.plusDays(1));
+    }
+
+    @Test
+    void aBigDayTodayMovesTheFinishEarlier() {
+        closedDays(repeat(10000, 19));
+        openToday(TODAY, 19 * 10000 + 25000);
+
+        Forecast forecast = forecast(challenge(ChallengeUnit.STEPS, ChallengeSource.BADGE));
+
+        assertThat(forecast.finishDate()).isEqualTo(LocalDate.of(2026, 12, 29));
+    }
+
+    @Test
+    void lessThanTheAverageMadeTodayKeepsTheResultOfAnAverageDay() {
+        closedDays(repeat(10000, 19));
+        openToday(TODAY, 19 * 10000 + 5000);
+
+        Forecast forecast = forecast(challenge(ChallengeUnit.STEPS, ChallengeSource.BADGE));
+
+        assertThat(forecast.finishDate()).isEqualTo(LocalDate.of(2026, 12, 30));
+    }
+
+    @Test
+    void whatIsLeftOnTheLastDayThatFitsTheAverageIsOnTime() {
+        closedDays(repeat(10000, 30));
+
+        Forecast forecast = forecast(challenge(ChallengeUnit.STEPS, ChallengeSource.BADGE, "305000"), DEC_31);
+
+        assertThat(forecast.status()).isEqualTo(ForecastStatus.ON_TIME);
+        assertThat(forecast.finishDate()).isEqualTo(DEC_31);
+    }
+
+    @Test
+    void oneTypicalSessionIsEnoughOnTheLastDayEvenWithALowMean() {
+        closedDays(everyFewDays(10000, 30));
+
+        Forecast forecast = forecast(challenge(ChallengeUnit.DISTANCE_M, ChallengeSource.BADGE, "50000"), DEC_31);
+
+        assertThat(forecast.status()).isEqualTo(ForecastStatus.WITHIN_REACH);
+        assertThat(forecast.atRisk()).isFalse();
+    }
+
+    @Test
+    void aRemainderAboveOneTypicalSessionStaysFlagged() {
+        closedDays(everyFewDays(10000, 19));
+
+        Forecast forecast = forecast(challenge(ChallengeUnit.DISTANCE_M, ChallengeSource.BADGE, "70000"));
+
+        assertThat(forecast.status()).isEqualTo(ForecastStatus.LATE);
+        assertThat(forecast.atRisk()).isTrue();
+    }
+
+    @Test
+    void todaysSessionAloneIsATypicalOne() {
+        closedDays(repeat(0, 19));
+        openToday(TODAY, 8000);
+
+        Forecast forecast = forecast(challenge(ChallengeUnit.DISTANCE_M, ChallengeSource.BADGE, "12000"));
+
+        assertThat(forecast.status()).isEqualTo(ForecastStatus.WITHIN_REACH);
+    }
+
+    @Test
+    void withoutWholeDaysKnownThereIsNoTypicalSessionAndTheFlagStays() {
+        reading(10, 50000);
+        reading(19, 150000);
+
+        Forecast forecast = forecast(challenge(ChallengeUnit.STEPS, ChallengeSource.BADGE));
+
+        assertThat(forecast.status()).isEqualTo(ForecastStatus.LATE);
+        assertThat(forecast.atRisk()).isTrue();
+    }
+
+    @Test
+    void nothingMadeAfterThreeQuartersOfTheTimeIsUnrealistic() {
+        closedDays(repeat(0, 23));
+
+        Forecast forecast = forecast(challenge(ChallengeUnit.STEPS, ChallengeSource.BADGE), LocalDate.of(2026, 12, 24));
+
+        assertThat(forecast.status()).isEqualTo(ForecastStatus.UNREALISTIC);
+        assertThat(forecast.atRisk()).isFalse();
+        assertThat(forecast.finishDate()).isNull();
+    }
+
+    @Test
+    void nothingMadeBeforeThreeQuartersOfTheTimeIsStillNoProgress() {
+        closedDays(repeat(0, 22));
+
+        Forecast forecast = forecast(challenge(ChallengeUnit.STEPS, ChallengeSource.BADGE), LocalDate.of(2026, 12, 23));
+
+        assertThat(forecast.status()).isEqualTo(ForecastStatus.NO_PROGRESS);
+        assertThat(forecast.atRisk()).isTrue();
+    }
+
+    @Test
+    void whatIsMadeTodayCountsAsADayWhenJudgingWhetherAGoalIsUnrealistic() {
+        closedDays(repeat(3000, 19));
+        openToday(TODAY, 19 * 3000 + 20000);
+
+        Forecast forecast = forecast(challenge(ChallengeUnit.STEPS, ChallengeSource.BADGE, "100000", TODAY.plusDays(2)));
+
+        assertThat(forecast.status()).isNotEqualTo(ForecastStatus.UNREALISTIC);
+    }
+
+    @Test
+    void restDaysStillCountAsKnownDaysWhenJudgingWhetherAGoalIsUnrealistic() {
+        int[] days = new int[19];
+        days[8] = 2;
+        closedDays(days);
+        openToday(TODAY, 2 + 150);
+
+        Forecast forecast = forecast(challenge(ChallengeUnit.DISTANCE_M, ChallengeSource.BADGE, "452", TODAY.plusDays(2)));
+
+        assertThat(forecast.status()).isEqualTo(ForecastStatus.UNREALISTIC);
+        assertThat(forecast.atRisk()).isFalse();
+    }
+
+    @Test
+    void todaysClosedDayIsCountedOnceInTheTypicalSession() {
+        int[] days = new int[20];
+        days[2] = 1000;
+        days[19] = 10000;
+        closedDays(days);
+
+        Forecast forecast = forecast(challenge(ChallengeUnit.DISTANCE_M, ChallengeSource.BADGE, "16000", TODAY.plusDays(1)));
+
+        assertThat(forecast.status()).isNotEqualTo(ForecastStatus.WITHIN_REACH);
+    }
+
+    @Test
     void aChallengeThatWasLeftIsNotForecast() {
         closedDays(repeat(10000, 19));
         Challenge left = challenge(ChallengeUnit.STEPS, ChallengeSource.BADGE).toBuilder().state(ChallengeState.LEFT).build();
@@ -242,9 +380,33 @@ class ForecastCalculatorTest {
     }
 
     private Forecast forecast(Challenge challenge) {
+        return forecast(challenge, TODAY);
+    }
+
+    private Forecast forecast(Challenge challenge, LocalDate today) {
         BigDecimal progress = snapshots.getLast().getProgress();
-        Pace pace = ProgressCalculator.pace(challenge, progress, TODAY);
-        return ForecastCalculator.of(challenge, pace, ProgressCalculator.history(challenge, snapshots, TODAY), TODAY);
+        Pace pace = ProgressCalculator.pace(challenge, progress, today);
+        return ForecastCalculator.of(challenge, pace, ProgressCalculator.history(challenge, snapshots, today), today);
+    }
+
+    /** A session of the given size every seventh day starting on day 3, rest days between. */
+    private static int[] everyFewDays(int session, int days) {
+        int[] runs = new int[days];
+        for (int day = 3; day <= days; day += 7) {
+            runs[day - 1] = session;
+        }
+        return runs;
+    }
+
+    /** A reading taken during {@code date}, which does not close the day. */
+    private void openToday(LocalDate date, int progress) {
+        snapshots.add(ChallengeSnapshot.builder()
+            .challengeId(1L)
+            .syncedAt(date.atTime(5, 40).toInstant(java.time.ZoneOffset.UTC))
+            .progressDate(date)
+            .progress(BigDecimal.valueOf(progress))
+            .closesDay(false)
+            .build());
     }
 
     private static Challenge challenge(ChallengeUnit unit, ChallengeSource source) {
