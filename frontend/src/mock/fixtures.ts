@@ -65,6 +65,8 @@ const SPECS: Spec[] = [
   { id: 9, name: 'Weekend Walking', key: 'challenge_walk_3mi_2026_12', category: 5, unit: 'NONE', unitId: 0, goal: null, progress: 0, status: 'NOT_APPLICABLE', length: 31, kind: 'ONE_TIME' },
   { id: 10, name: 'Appalachian Trail', key: 'virtual_hike_appalachian_trail', category: 12, unit: 'DISTANCE_M', unitId: 1, goal: 3_500_000, progress: 1_798_822, status: 'NOT_APPLICABLE', source: 'VIRTUAL' },
   { id: 11, name: 'Mile Challenge', key: 'challenge_total_run_50miles_2026_12', category: 1, unit: 'UNKNOWN', unitId: 6, goal: 10, progress: 3, status: 'ON_TRACK', length: 31, forecast: forecast('TOO_FEW_DAYS', null, null) },
+  { id: 12, name: 'Long Run Month', key: 'challenge_total_run_50km_2026_12', category: 1, unit: 'DISTANCE_M', unitId: 1, goal: 50_000, progress: 42_000, status: 'BEHIND', length: 31, forecast: forecast('WITHIN_REACH', 6, 600) },
+  { id: 13, name: 'Swim Month', key: 'challenge_total_swim_5_hours_2026_12', category: 14, unit: 'SECONDS', unitId: 7, goal: 18_000, progress: 0, status: 'BEHIND', length: 31, forecast: forecast('UNREALISTIC', null, 0) },
 ]
 
 function challenge(spec: Spec, today: string): ChallengeView {

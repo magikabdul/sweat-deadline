@@ -131,13 +131,13 @@ type Group = { title: string; tone: string; contains: (challenge: ChallengeView)
 const inStatuses = (...statuses: PaceStatus[]) => (challenge: ChallengeView) =>
   !isLost(challenge) && statuses.includes(challenge.pace.status)
 
-/** A goal called unrealistic has its own group: there is nothing left to catch up on. */
+/** In the order of what the owner can act on; a goal called unrealistic has its own group: nothing is left to catch up. */
 const GROUPS: Group[] = [
-  { title: 'Do nadrobienia', tone: 'warn', contains: inStatuses('BEHIND', 'MISSED') },
-  { title: 'Nierealne', tone: 'muted', contains: isLost },
   { title: 'Na dobrej drodze', tone: 'good', contains: inStatuses('ON_TRACK') },
-  { title: 'Zaliczone', tone: 'good', contains: inStatuses('DONE') },
+  { title: 'Do nadrobienia', tone: 'warn', contains: inStatuses('BEHIND', 'MISSED') },
   { title: 'Pozostałe', tone: 'muted', contains: inStatuses('UPCOMING', 'NOT_APPLICABLE') },
+  { title: 'Nierealne', tone: 'muted', contains: isLost },
+  { title: 'Zaliczone', tone: 'good', contains: inStatuses('DONE') },
 ]
 
 function LastSync({ sync }: Readonly<{ sync: SyncState }>) {

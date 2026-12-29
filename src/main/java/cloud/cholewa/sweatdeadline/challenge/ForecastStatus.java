@@ -8,6 +8,8 @@ public enum ForecastStatus {
     ON_TIME(false),
     /** At the recent pace the goal is reached after the end date. */
     LATE(true),
+    /** Behind, but what is left fits one typical active day of the owner: one session is enough, so not at risk. */
+    WITHIN_REACH(false),
     /** The pace needed from now on is more than the owner has shown they can repeat: practically lost, not flagged. */
     UNREALISTIC(false),
     /** No progress in the recent days, so there is no finish date. */

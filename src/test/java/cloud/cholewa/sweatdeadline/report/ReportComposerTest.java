@@ -473,6 +473,26 @@ class ReportComposerTest {
         assertThat(morning.today().lost()).extracting(Report.Row::name).containsExactly("Bieg na 50 mil");
     }
 
+    @Test
+    void aGoalWithinReachOfOneSessionIsNotFlaggedAndSaysSo() {
+        List<ChallengeView> current = SampleData.current().stream().map(ReportComposerTest::withinReachRun).toList();
+
+        Report.Morning morning = morning(SampleData.TODAY, SampleData.yesterday(), current,
+            SampleData.fresh(), List.of());
+
+        Report.Forecast note = morning.today().behind().stream().filter(card -> card.name().equals("Bieg na 50 mil"))
+            .findFirst().orElseThrow().forecast();
+        assertThat(note.warn()).isFalse();
+        assertThat(note.text()).isEqualTo("W zasięgu: wystarczy jeden aktywny dzień");
+    }
+
+    private static ChallengeView withinReachRun(ChallengeView view) {
+        return view.name().equals("Run 50 Miles")
+            ? SampleData.withForecast(view, new Forecast(ForecastStatus.WITHIN_REACH, false, null, null,
+            new BigDecimal("900"), 7, false))
+            : view;
+    }
+
     private static ChallengeView unrealisticRun(ChallengeView view) {
         return view.name().equals("Run 50 Miles")
             ? SampleData.withForecast(view, new Forecast(ForecastStatus.UNREALISTIC, false, null, null,

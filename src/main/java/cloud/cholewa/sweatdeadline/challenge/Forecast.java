@@ -8,7 +8,7 @@ import java.time.LocalDate;
  *
  * @param status       the outcome
  * @param atRisk       true for {@code LATE} and {@code NO_PROGRESS}: still to be saved. Not for {@code UNREALISTIC}: that goal is
- *                     practically lost, so it is no reason to hurry
+ *                     practically lost, so it is no reason to hurry; nor for {@code WITHIN_REACH}: one typical session is enough
  * @param finishDate   the day the goal is reached at the recent pace; {@code null} without a usable pace
  * @param daysLate     days between the end date and {@code finishDate}: positive after the end, negative (or 0)
  *                     when the goal is reached in time; {@code null} without a finish date

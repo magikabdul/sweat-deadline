@@ -412,11 +412,19 @@ class ReportComposer {
                 forecast, false);
             case LATE -> note("Zagrożone: przy obecnym tempie cel dopiero %s, %s po terminie"
                 .formatted(PolishFormat.day(forecast.finishDate()), PolishFormat.days(forecast.daysLate())), forecast, true);
-            case UNREALISTIC -> note("Nierealne: potrzeba %s dziennie, a tyle nie padało przez wystarczająco wiele dni"
-                .formatted(PolishFormat.amount(view.pace().requiredPerDay(), view.unit())), forecast, false);
+            case UNREALISTIC -> note(unrealistic(view), forecast, false);
+            case WITHIN_REACH -> note("W zasięgu: wystarczy jeden aktywny dzień", forecast, false);
             case NO_PROGRESS -> note("Zagrożone: brak postępu w ostatnich dniach", forecast, true);
             case TOO_FEW_DAYS -> null;
         };
+    }
+
+    /** Nothing made at all is told apart: the other wording speaks of days that did not reach the pace. */
+    private static String unrealistic(ChallengeView view) {
+        return view.progress() == null || view.progress().signum() == 0
+            ? "Nierealne: brak postępu od początku wyzwania"
+            : "Nierealne: potrzeba %s dziennie, a tyle nie padało przez wystarczająco wiele dni"
+            .formatted(PolishFormat.amount(view.pace().requiredPerDay(), view.unit()));
     }
 
     private static Report.Forecast note(String text, Forecast forecast, boolean warn) {

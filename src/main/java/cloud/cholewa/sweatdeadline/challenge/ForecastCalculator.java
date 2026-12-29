@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Stream;
 
 /**
  * Finish forecast from the daily history; a pure function (docs/domain/challenges.md, "Finish forecast").
@@ -21,6 +22,10 @@ public final class ForecastCalculator {
     static final int MIN_DATA_DAYS = 3;
     /** The pace needed must have been reached on this many days, or on as many as are left if fewer. */
     static final int REPEAT_DAYS = 7;
+
+    /** Zero progress is called unrealistic once this share of the challenge's days (QUARTERS_PASSED of QUARTERS) is over. */
+    private static final int QUARTERS_PASSED = 3;
+    private static final int QUARTERS = 4;
 
     private static final int SCALE = 3;
     /** Units that count in jumps, so a linear forecast is only a rough guide. */
@@ -50,12 +55,57 @@ public final class ForecastCalculator {
         BigDecimal total = window.stream().map(Observation::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal perDay = total.divide(BigDecimal.valueOf(dataDays), SCALE, RoundingMode.HALF_UP);
         Rate rate = new Rate(perDay, dataDays, approximate);
-        BigDecimal remainingAtDayStart = pace.remaining().add(progressOf(history, today));
-        if (unrealistic(pace, history)) {
-            return forecast(ForecastStatus.UNREALISTIC, challenge, remainingAtDayStart, rate, today);
+        BigDecimal madeToday = progressOf(history, today);
+        ForecastStatus draft = draft(challenge, pace, history, rate, madeToday, today);
+        Forecast forecast = forecast(draft, pace, madeToday, rate, challenge, today);
+        return fitsOneSession(pace, history, madeToday) ? withinReach(forecast) : forecast;
+    }
+
+    /** A flagged challenge whose remainder fits one typical session is not at risk. */
+    private static Forecast withinReach(Forecast forecast) {
+        return forecast.atRisk()
+            ? new Forecast(ForecastStatus.WITHIN_REACH, false, forecast.finishDate(), forecast.daysLate(),
+            forecast.recentPerDay(), forecast.dataDays(), forecast.approximate())
+            : forecast;
+    }
+
+    private static ForecastStatus draft(Challenge challenge, Pace pace, List<DayProgress> history, Rate rate,
+                                        BigDecimal madeToday, LocalDate today) {
+        if (untouched(challenge, pace, today) || unrealistic(pace, history, madeToday)) {
+            return ForecastStatus.UNREALISTIC;
         }
-        ForecastStatus status = perDay.signum() <= 0 ? ForecastStatus.NO_PROGRESS : ForecastStatus.ON_TIME;
-        return forecast(status, challenge, remainingAtDayStart, rate, today);
+        return rate.perDay().signum() <= 0 ? ForecastStatus.NO_PROGRESS : ForecastStatus.ON_TIME;
+    }
+
+    /**
+     * Nothing at all is made and {@link #QUARTERS_PASSED} of {@link #QUARTERS} of the challenge's days are over (today
+     * counts as a day): for a 31-day month from day 24. As soon as anything is recorded the normal rules apply.
+     */
+    private static boolean untouched(Challenge challenge, Pace pace, LocalDate today) {
+        long dayNumber = ChronoUnit.DAYS.between(challenge.getStartDate(), today) + 1;
+        long totalDays = ChronoUnit.DAYS.between(challenge.getStartDate(), challenge.getEndDate()) + 1;
+        return pace.remaining().compareTo(challenge.getGoal()) >= 0
+            && dayNumber * QUARTERS >= totalDays * QUARTERS_PASSED;
+    }
+
+    /**
+     * What is left fits one typical active day: the median of the whole days with progress above zero, today's
+     * progress so far included when it is above zero (the lower of the two middle values for an even count). Someone
+     * who trains every few days for an hour has a low daily mean, but one such session still finishes the goal.
+     */
+    private static boolean fitsOneSession(Pace pace, List<DayProgress> history, BigDecimal madeToday) {
+        List<BigDecimal> active = activeDays(history, madeToday).sorted().toList();
+        return !active.isEmpty() && pace.remaining().compareTo(active.get((active.size() - 1) / 2)) <= 0;
+    }
+
+    /** The whole days known, plus today's progress so far, each above zero. */
+    private static Stream<BigDecimal> activeDays(List<DayProgress> history, BigDecimal madeToday) {
+        return Stream.concat(history.stream().filter(DayProgress::fullDay).map(DayProgress::delta), Stream.of(madeToday))
+            .filter(ForecastCalculator::positive);
+    }
+
+    private static boolean positive(BigDecimal amount) {
+        return amount.signum() > 0;
     }
 
     /** A delta that also holds earlier days is not known to be today's, so it is not counted as such. */
@@ -63,7 +113,7 @@ public final class ForecastCalculator {
         return day.date().equals(today) && !day.includesEarlierDays();
     }
 
-    /** What is already made today: the forecast counts today as a whole day, so it starts from the day's start. */
+    /** What is already made today (0 when unknown): today is worth the larger of an average day and this. */
     private static BigDecimal progressOf(List<DayProgress> history, LocalDate today) {
         return history.stream()
             .filter(day -> madeWithinToday(day, today))
@@ -85,16 +135,17 @@ public final class ForecastCalculator {
     }
 
     /**
-     * Day 1 is today: with {@code remainingAtDayStart} left when today began, the goal falls on today plus the whole
-     * days needed minus one.
+     * Today is worth the larger of an average day and what is already made (a surplus is not thrown away); what is
+     * left after it is spread over the days from tomorrow at the recent pace.
      */
-    private static Forecast forecast(ForecastStatus draft, Challenge challenge, BigDecimal remainingAtDayStart,
-                                     Rate rate, LocalDate today) {
+    private static Forecast forecast(ForecastStatus draft, Pace pace, BigDecimal madeToday, Rate rate,
+                                     Challenge challenge, LocalDate today) {
         if (rate.perDay().signum() <= 0) {
             return new Forecast(draft, draft.atRisk(), null, null, rate.perDay(), rate.dataDays(), rate.approximate());
         }
-        long daysNeeded = remainingAtDayStart.divide(rate.perDay(), 0, RoundingMode.CEILING).longValueExact();
-        LocalDate finish = today.plusDays(Math.max(daysNeeded - 1, 0));
+        BigDecimal afterToday = pace.remaining().add(madeToday).subtract(rate.perDay().max(madeToday)).max(BigDecimal.ZERO);
+        long daysAfterToday = afterToday.divide(rate.perDay(), 0, RoundingMode.CEILING).longValueExact();
+        LocalDate finish = today.plusDays(daysAfterToday);
         long late = ChronoUnit.DAYS.between(challenge.getEndDate(), finish);
         ForecastStatus status = draft == ForecastStatus.ON_TIME && late > 0 ? ForecastStatus.LATE : draft;
         return new Forecast(status, status.atRisk(), finish, late, rate.perDay(), rate.dataDays(), rate.approximate());
@@ -105,15 +156,14 @@ public final class ForecastCalculator {
      * that is no case for this (it is {@code NO_PROGRESS}). With fewer whole days known than k, the days left or at
      * most {@link #REPEAT_DAYS}, a repeat cannot be judged: the goal is unrealistic only when not even the best day
      * reached the needed pace. Otherwise the k best whole days made less in total than k days at the needed pace; rest
-     * days do not count against the owner, a few strong days make up for the others.
+     * days do not count against the owner, a few strong days make up for the others. What is already made today
+     * counts as one more day: it shows what the owner can do in a day, even if the day is not over.
      */
-    private static boolean unrealistic(Pace pace, List<DayProgress> history) {
-        List<BigDecimal> best = history.stream()
-            .filter(DayProgress::fullDay)
-            .map(DayProgress::delta)
+    private static boolean unrealistic(Pace pace, List<DayProgress> history, BigDecimal madeToday) {
+        List<BigDecimal> best = activeDays(history, madeToday)
             .sorted(Comparator.reverseOrder())
             .toList();
-        if (best.isEmpty() || best.getFirst().signum() <= 0) {
+        if (best.isEmpty()) {
             return false;
         }
         int repeat = (int) Math.min(pace.daysLeft(), REPEAT_DAYS);

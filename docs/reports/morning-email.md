@@ -86,7 +86,7 @@ Challenge titles and icons are the UI's (`ChallengeTitles` mirrors `frontend/src
      not counted in the subject's "do nadrobienia";
    - under each card and line the [finish forecast](../domain/challenges.md#finish-forecast) when there is one:
      "Prognoza: cel 29 grudnia, 2 dni przed końcem", or in red "Zagrożone: ..." when the challenge is flagged
-     (late, no progress), in grey "Nierealne: ..." when its goal is practically out of reach; nothing when there are too few days to tell;
+     (late, no progress), in grey "Nierealne: ..." when its goal is practically out of reach ("Nierealne: brak postępu od początku wyzwania" when nothing was made at all), "W zasięgu: wystarczy jeden aktywny dzień" when one typical session finishes it (not flagged); nothing when there are too few days to tell;
    - without a measurable pace and not started yet: counted only; finished ones are not mentioned.
 3. **Step ranking** ("Ranking kroków", both e-mails; only while the weekly step challenge is not hidden):
    - an ended week first ([final result](../domain/challenges.md#final-result)): place and steps, the lead or
