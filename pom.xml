@@ -5,7 +5,7 @@
 	<parent>
 		<groupId>org.springframework.boot</groupId>
 		<artifactId>spring-boot-starter-parent</artifactId>
-		<version>4.2.0</version>
+		<version>4.2.1</version>
 		<relativePath/>
 		<!-- lookup parent from a repository -->
 	</parent>
@@ -56,7 +56,7 @@
 
 		<!--  plugins versions-->
 		<frontend-maven-plugin.version>2.0.2</frontend-maven-plugin.version>
-		<greenmail.version>2.1.18</greenmail.version>
+		<greenmail.version>2.1.19</greenmail.version>
 		<tidy-maven-plugin.version>1.5.1</tidy-maven-plugin.version>
 	</properties>
 

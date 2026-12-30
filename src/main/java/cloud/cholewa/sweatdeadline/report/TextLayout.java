@@ -24,7 +24,7 @@ final class TextLayout extends ReportLayout {
     @Override
     void overnight(List<String> earned) {
         if (!earned.isEmpty()) {
-            section("ZDOBYTE W NOCY");
+            section("ZDOBYTE OD WIECZORNEGO E-MAILA");
             earned.forEach(name -> line("- 🏅 " + name));
         }
     }
@@ -40,7 +40,7 @@ final class TextLayout extends ReportLayout {
     @Override
     void earned(List<String> earned) {
         if (!earned.isEmpty()) {
-            section("ZDOBYTE DZIŚ");
+            section("ZDOBYTE OD RANA");
             earned.forEach(name -> line("- 🏅 " + name));
         }
     }
@@ -103,7 +103,9 @@ final class TextLayout extends ReportLayout {
     @Override
     void today(Report.Today today) {
         section("DO URATOWANIA DZIŚ");
-        line(today.behind().isEmpty() ? "Nic do nadrobienia." : "Do nadrobienia:");
+        if (today.behind().isEmpty()) {
+            line("Nic do nadrobienia.");
+        }
         today.behind().forEach(this::card);
         if (!today.near().isEmpty()) {
             section("PRAWIE GOTOWE");

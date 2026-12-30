@@ -38,6 +38,8 @@ public class Badge {
     private boolean repeatable;
     private int earnedNumber;
     private LocalDate earnedDate;
+    /** When the application first saw it earned (again); {@code null} for one earned before that was recorded. */
+    private Instant earnedSeenAt;
     /** Whether the latest successful read listed it; a failed read changes nothing. */
     private boolean listed;
     private Instant firstSeenAt;

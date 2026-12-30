@@ -12,6 +12,9 @@ public interface BadgeRepository extends ReactiveCrudRepository<Badge, Long> {
     /** The badges the owner follows, the ones whose progress is read even when the badge was earned. */
     Flux<Badge> findByTrackedAtNotNullAndListedTrueOrderByTrackedAt();
 
+    /** The followed badges the application first saw earned (again) after that moment, for the e-mails. */
+    Flux<Badge> findByEarnedSeenAtGreaterThanAndTrackedAtNotNullAndListedTrueOrderByEarnedSeenAt(Instant since);
+
     /** Follows (or, with {@code null}, stops following) a badge; following also undoes "not interested". */
     @Modifying
     @Query("UPDATE badge SET tracked_at = :trackedAt, hidden_at = NULL WHERE id = :id")

@@ -56,12 +56,12 @@ final class HtmlLayout extends ReportLayout {
 
     @Override
     void overnight(List<String> earned) {
-        badges("Zdobyte w nocy", earned);
+        badges("Zdobyte od wieczornego e-maila", earned);
     }
 
     @Override
     void earned(List<String> earned) {
-        badges("Zdobyte dziś", earned);
+        badges("Zdobyte od rana", earned);
     }
 
     private void badges(String title, List<String> earned) {

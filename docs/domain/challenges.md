@@ -60,6 +60,7 @@ synchronisation.
 | `ranking`, `rival_progress` | ad-hoc `players[]` | weekly step challenge only, migration `V6` ([below](#weekly-step-challenge)) |
 | `ranking_final_at` | synchronisation time | when the final place of an ended week was recorded; null while not final, migration `V7` ([below](#final-result)) |
 | `earned_at` | `badgeEarnedDate` | `LocalDateTime`, Garmin's local time |
+| `earned_seen_at` | (not from Garmin) | when the application first saw it earned; the e-mails go by it, see [reports/morning-email.md](../reports/morning-email.md#what-counts-as-earned-since-the-last-e-mail) |
 | `closed_at`, `final_source` | - | when it was seen ended or left; where the final value came from: `COMPLETED`, `DETAIL`, `LAST_SNAPSHOT` |
 
 "Upcoming", "running" and "ended" are derived from the dates (`ChallengePhase`); the status id

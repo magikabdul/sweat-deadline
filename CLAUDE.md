@@ -58,7 +58,7 @@ and waits for their yes; one approval covers only the action named.
 
 ## Stack
 
-Java 21, Spring Boot 4.2.0, WebFlux (Project Reactor), R2DBC + PostgreSQL, Flyway (JDBC only for
+Java 21, Spring Boot 4.2.1, WebFlux (Project Reactor), R2DBC + PostgreSQL, Flyway (JDBC only for
 migrations), Spring Mail, Lombok. Frontend: React 19 + TypeScript + Vite 8 in `frontend/`, built
 by `frontend-maven-plugin` into `target/classes/static`. Maven, single module.
 

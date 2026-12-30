@@ -25,7 +25,6 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.stream.IntStream;
@@ -194,18 +193,6 @@ class ReportComposerTest {
             new BadgeView(2, "Hundred Yoga Sessions", "yoga_100_times", 1, ChallengeUnit.ACTIVITIES, 3,
                 BigDecimal.valueOf(100), BigDecimal.valueOf(40), 40, BigDecimal.valueOf(60), false, 0, null, null, null,
                 null));
-    }
-
-    private static BadgeView earnedYesterday() {
-        return new BadgeView(4, "Thirty Good Nights", "sleep_30_days", 7, ChallengeUnit.DAYS, 4,
-            BigDecimal.valueOf(30), BigDecimal.valueOf(30), 100, BigDecimal.ZERO, true, 1,
-            SampleData.TODAY.minusDays(1), null, null, null);
-    }
-
-    private static BadgeView earnedBadge(LocalDate earned) {
-        return new BadgeView(3, "Hundred Yoga Sessions", "yoga_100_times", 1, ChallengeUnit.ACTIVITIES, 3,
-            BigDecimal.valueOf(100), BigDecimal.valueOf(100), 100, BigDecimal.ZERO, false, 1, earned, null, null,
-            null);
     }
 
     @Test
@@ -377,45 +364,25 @@ class ReportComposerTest {
     }
 
     @Test
-    void namesWhatWasEarnedAfterTheEveningEmailWentOut() {
-        LocalDateTime lateYesterday = SampleData.TODAY.minusDays(1).atTime(23, 30);
-        LocalDateTime earlyYesterday = SampleData.TODAY.minusDays(1).atTime(22, 0);
-        ChallengeView late = SampleData.earnedAt(SampleData.CALORIES, lateYesterday);
-        ChallengeView early = SampleData.earnedAt(SampleData.RUN, earlyYesterday);
-        ChallengeView thisNight = SampleData.earnedAt(SampleData.STEPS, SampleData.TODAY.atTime(2, 10));
-        DayChanges yesterday = new DayChanges(SampleData.TODAY.minusDays(1), List.of(), List.of(), List.of(late, early),
-            List.of(), List.of());
-
-        Report.Morning report = morning(sources(yesterday, List.of(thisNight), SampleData.fresh())
-            .eveningSentAt(SampleData.at(SampleData.TODAY.minusDays(1), 23, 10))
-            .earnedBadges(List.of(earnedBadge(SampleData.TODAY))).build());
+    void theMorningNamesWhatWasFirstSeenEarnedSinceTheEveningEmail() {
+        Report.Morning report = morning(sources(SampleData.yesterday(), SampleData.current(), SampleData.fresh())
+            .newlyEarned(List.of("Spalanie kalorii", "Hundred Yoga Sessions")).build());
         ReportMessage message = new ReportRenderer(SampleData.properties()).render(report);
 
-        assertThat(report.overnight()).containsExactly("Spalanie kalorii", "Miesiąc kroków", "Hundred Yoga Sessions");
-        assertThat(message.text()).contains("ZDOBYTE W NOCY", "🏅 Spalanie kalorii");
-        assertThat(message.html()).contains("Zdobyte w nocy");
+        assertThat(report.earned()).containsExactly("Spalanie kalorii", "Hundred Yoga Sessions");
+        assertThat(message.text()).contains("ZDOBYTE OD WIECZORNEGO E-MAILA", "🏅 Spalanie kalorii");
+        assertThat(message.html()).contains("Zdobyte od wieczornego e-maila");
     }
 
     @Test
-    void withoutAnEveningEmailEverythingEarnedYesterdayIsNamed() {
-        ChallengeView early = SampleData.earnedAt(SampleData.RUN, SampleData.TODAY.minusDays(1).atTime(9, 0));
-        DayChanges yesterday = new DayChanges(SampleData.TODAY.minusDays(1), List.of(), List.of(), List.of(early),
-            List.of(), List.of());
-
-        Report.Morning report = morning(yesterday, List.of(), SampleData.fresh());
-
-        assertThat(report.overnight()).containsExactly("Bieg na 50 mil");
-    }
-
-    @Test
-    void saysNothingOvernightWhenNothingWasEarned() {
+    void saysNothingAboutEarnedBadgesWhenNoneWasSeen() {
         Report.Morning report = morning(SampleData.day(), SampleData.current(), SampleData.fresh());
 
         ReportMessage message = new ReportRenderer(SampleData.properties()).render(report);
 
-        assertThat(report.overnight()).isEmpty();
-        assertThat(message.text()).doesNotContain("ZDOBYTE W NOCY");
-        assertThat(message.html()).doesNotContain("Zdobyte w nocy");
+        assertThat(report.earned()).isEmpty();
+        assertThat(message.text()).doesNotContain("ZDOBYTE");
+        assertThat(message.html()).doesNotContain("Zdobyte od");
     }
 
     private static String spaced(String text) {
@@ -478,8 +445,7 @@ class ReportComposerTest {
     @Test
     void sumsUpTheEveningWithTheBadgesEarnedAndTheProgressMade() {
         Report.Evening report = evening().evening(SampleData.TODAY, sources(SampleData.today(), SampleData.current(),
-            SampleData.readAt(22, 59)).earnedBadges(List.of(earnedBadge(SampleData.TODAY),
-            earnedYesterday())).build());
+            SampleData.readAt(22, 59)).newlyEarned(List.of("Intensywne cardio", "Hundred Yoga Sessions")).build());
 
         assertThat(report.stale()).isFalse();
         assertThat(report.warnings()).isEmpty();
@@ -519,14 +485,14 @@ class ReportComposerTest {
     @Test
     void rendersTheEveningBodies() throws Exception {
         Report report = evening().evening(SampleData.TODAY, sources(SampleData.today(), withForecasts(withWeekly()),
-            SampleData.readAt(22, 59)).earnedBadges(List.of(earnedBadge(SampleData.TODAY))).build());
+            SampleData.readAt(22, 59)).newlyEarned(List.of("Intensywne cardio", "Hundred Yoga Sessions")).build());
 
         ReportMessage message = new ReportRenderer(SampleData.properties()).render(report);
 
         assertThat(message.subject())
             .isEqualTo("Sweat Deadline · 18 grudnia wieczorem: 2 odznaki, ruch w 3 wyzwaniach");
-        assertThat(message.text()).contains("ZDOBYTE DZIŚ", "🏅 Intensywne cardio", "POSTĘP DZIŚ", "Stan na 23:00", "zegarek");
-        assertThat(message.html()).contains("Zdobyte dziś", "Postęp dziś", "Dziś i wczoraj");
+        assertThat(message.text()).contains("ZDOBYTE OD RANA", "🏅 Intensywne cardio", "POSTĘP DZIŚ", "Stan na 23:00", "zegarek");
+        assertThat(message.html()).contains("Zdobyte od rana", "Postęp dziś", "Dziś i wczoraj");
         Path sample = Files.createDirectories(Path.of("target", "report-sample"));
         Files.writeString(sample.resolve("evening.html"), message.html(), StandardCharsets.UTF_8);
         Files.writeString(sample.resolve("evening.txt"), message.subject() + "\n\n" + message.text(),
@@ -548,7 +514,7 @@ class ReportComposerTest {
     @Test
     void anEveningWithOnlyABadgeIsNotQuiet() {
         Report.Evening report = evening().evening(SampleData.TODAY, sources(SampleData.day(), List.of(),
-            SampleData.readAt(22, 59)).earnedBadges(List.of(earnedBadge(SampleData.TODAY))).build());
+            SampleData.readAt(22, 59)).newlyEarned(List.of("Hundred Yoga Sessions")).build());
 
         ReportMessage message = new ReportRenderer(SampleData.properties()).render(report);
 

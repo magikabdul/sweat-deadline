@@ -26,7 +26,9 @@ import java.io.UncheckedIOException;
 import java.net.ServerSocket;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -202,6 +204,81 @@ class ReportDeliveryIT extends IntegrationTest {
             .jsonPath("$.evening.kind").isEqualTo("EVENING")
             .jsonPath("$.evening.status").isEqualTo("SENT")
             .jsonPath("$.evening.attempts").isEqualTo(1);
+    }
+
+    @Test
+    void namesEachEarnedBadgeOnceInTheFirstEmailThatCanKnowIt() throws Exception {
+        reports.send(ReportKind.MORNING, ReportTrigger.SCHEDULED).block();
+        // the challenge was reached at 09:00 and a followed badge a day ago, both only learned about at noon
+        earnedChallenge("Noon Run", LocalDateTime.of(2026, 12, 11, 9, 0), warsaw(12, 0, 11));
+        earnedBadge(1, "Late Streak", LocalDate.of(2026, 12, 10), warsaw(12, 0, 11));
+        CLOCK.set(LocalDateTime.of(2026, 12, 11, 23, 0));
+        GARMIN.respond(NON_COMPLETED, 200, list(steps("99000.0", null), run("3000.0", null)));
+
+        reports.send(ReportKind.EVENING, ReportTrigger.SCHEDULED).block();
+        CLOCK.set(LocalDateTime.of(2026, 12, 12, 7, 0));
+        reports.send(ReportKind.MORNING, ReportTrigger.SCHEDULED).block();
+
+        assertThat(text(SMTP.getReceivedMessages()[1])).contains("ZDOBYTE OD RANA", "Noon Run", "Late Streak");
+        assertThat(text(SMTP.getReceivedMessages()[2])).doesNotContain("Noon Run", "Late Streak");
+    }
+
+    @Test
+    void aBadgeReachedBeforeTheEveningEmailButSeenAfterItIsInTheMorning() throws Exception {
+        reports.send(ReportKind.MORNING, ReportTrigger.SCHEDULED).block();
+        CLOCK.set(LocalDateTime.of(2026, 12, 11, 23, 0));
+        GARMIN.respond(NON_COMPLETED, 200, list(steps("99000.0", null), run("3000.0", null)));
+        reports.send(ReportKind.EVENING, ReportTrigger.SCHEDULED).block();
+        // reached at 22:30, uploaded by the watch at 23:40
+        earnedChallenge("Late Upload", LocalDateTime.of(2026, 12, 11, 22, 30), warsaw(23, 40, 11));
+
+        CLOCK.set(LocalDateTime.of(2026, 12, 12, 7, 0));
+        reports.send(ReportKind.MORNING, ReportTrigger.SCHEDULED).block();
+
+        assertThat(text(SMTP.getReceivedMessages()[1])).doesNotContain("Late Upload");
+        assertThat(text(SMTP.getReceivedMessages()[2])).contains("ZDOBYTE OD WIECZORNEGO E-MAILA", "Late Upload");
+    }
+
+    @Test
+    void nothingIsLostWhenThePreviousEmailFailed() throws Exception {
+        reports.send(ReportKind.MORNING, ReportTrigger.SCHEDULED).block();
+        earnedChallenge("Noon Run", LocalDateTime.of(2026, 12, 11, 9, 0), warsaw(12, 0, 11));
+        CLOCK.set(LocalDateTime.of(2026, 12, 11, 23, 0));
+        GARMIN.respond(NON_COMPLETED, 200, list(steps("99000.0", null), run("3000.0", null)));
+        SMTP.setUser(SENDER, SENDER, "another-password");
+        assertThat(reports.send(ReportKind.EVENING, ReportTrigger.SCHEDULED).block().getStatus())
+            .isEqualTo(DeliveryStatus.FAILED);
+
+        SMTP.setUser(SENDER, SENDER, PASSWORD);
+        CLOCK.set(LocalDateTime.of(2026, 12, 12, 7, 0));
+        reports.send(ReportKind.MORNING, ReportTrigger.SCHEDULED).block();
+
+        assertThat(SMTP.getReceivedMessages()).hasSize(2);
+        assertThat(text(SMTP.getReceivedMessages()[1])).contains("Noon Run");
+    }
+
+    private static Instant warsaw(int hour, int minute, int day) {
+        return LocalDateTime.of(2026, 12, day, hour, minute).atZone(ZoneId.of("Europe/Warsaw")).toInstant();
+    }
+
+    private void earnedChallenge(String name, LocalDateTime earned, Instant seen) {
+        db.sql("""
+                INSERT INTO challenge (source, garmin_uuid, name, badge_key, kind, unit, state, first_seen_at,
+                                       last_seen_at, earned_at, earned_seen_at)
+                VALUES ('BADGE', :name, :name, :name, 'CUMULATIVE', 'STEPS', 'ENDED', :seen, :seen, :earned, :seen)
+                """)
+            .bind("name", name).bind("seen", seen).bind("earned", earned)
+            .fetch().rowsUpdated().block();
+    }
+
+    private void earnedBadge(long id, String name, LocalDate earned, Instant seen) {
+        db.sql("""
+                INSERT INTO badge (garmin_badge_id, badge_key, name, unit, target, repeatable, earned_number,
+                                   earned_date, listed, first_seen_at, last_seen_at, tracked_at, earned_seen_at)
+                VALUES (:id, :name, :name, 'DAYS', 30, true, 1, :earned, true, :seen, :seen, :seen, :seen)
+                """)
+            .bind("id", id).bind("name", name).bind("earned", earned).bind("seen", seen)
+            .fetch().rowsUpdated().block();
     }
 
     @Test

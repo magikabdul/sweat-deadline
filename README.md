@@ -13,7 +13,7 @@
 
 ![GitHub top language](https://img.shields.io/github/languages/top/magikabdul/sweat-deadline?style=plastic)
 ![Java](https://img.shields.io/badge/java-21-yellow?style=plastic)
-![SpringBoot](https://img.shields.io/badge/SpringBoot-4.2.0-blue?style=plastic)
+![SpringBoot](https://img.shields.io/badge/SpringBoot-4.2.1-blue?style=plastic)
 ![React](https://img.shields.io/badge/React-19-61dafb?style=plastic&logo=react)
 ![Vite](https://img.shields.io/badge/Vite-8-646cff?style=plastic&logo=vite)
 [![Coverage](https://sonarcloud.io/api/project_badges/measure?project=magikabdul_sweat-deadline&metric=coverage)](https://sonarcloud.io/summary/new_code?id=magikabdul_sweat-deadline)
@@ -47,7 +47,7 @@ do each day to finish on time. This application:
 
 | Layer    | Technology                                                          |
 |----------|---------------------------------------------------------------------|
-| Backend  | Java 21, Spring Boot 4.2.0, WebFlux (Project Reactor), R2DBC, Flyway |
+| Backend  | Java 21, Spring Boot 4.2.1, WebFlux (Project Reactor), R2DBC, Flyway |
 | Database | PostgreSQL                                                          |
 | Frontend | React 19, TypeScript, Vite 8 - bundled into the same jar            |
 | Mail     | Spring Mail over SMTP                                               |

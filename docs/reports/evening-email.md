@@ -49,9 +49,9 @@ needs attention). `day(today)` and `syncState()` of `ChallengeQueryService` and 
 `ReportSources`; the weekly step challenge is hidden once Steps Podium is earned.
 
 1. Warnings, when there are any.
-2. **"Zdobyte dziś"**: the challenges earned that day and the followed streaks and badges whose earned date is that day
-   ([badges.md](../domain/badges.md#earned-badges-in-the-e-mails)). A followed badge is read at most every 20 hours, so it
-   can be named a day late, and the morning e-mail names those earned yesterday or today again.
+2. **"Zdobyte od rana"**: the challenges and followed streaks and badges the application first saw as earned since the
+   previous e-mail went out, normally the morning one ([morning-email.md](morning-email.md#what-counts-as-earned-since-the-last-e-mail)).
+   A followed badge is read at most every 20 hours, so it can be named a day after it was earned; it is named once.
 3. **"Postęp dziś"**: progress per challenge since the last reading of yesterday, qualified as below when it
    also holds earlier days; a challenge with no reading of an earlier day counts from today's first reading and says so
    (`≥`), and its zero is listed as an incomplete reading; other zeros are counted only. Finished challenges have no
@@ -60,7 +60,7 @@ needs attention). `day(today)` and `syncState()` of `ChallengeQueryService` and 
 4. When nothing is earned and nothing made: "Dziś bez odznak i bez postępu."
 5. The closing note: "Stan na 22:58 – liczy się to, co zegarek zdążył zsynchronizować z Garminem. Końcowy wynik dnia
    jest w aplikacji („Dziś i wczoraj”)." What is made or earned after the e-mail is not lost: the application shows it,
-   and the morning e-mail names a badge earned after this one.
+   and the morning e-mail names a badge first seen after this one.
 
 The subject counts them: "2 odznaki, ruch w 3 wyzwaniach", or "bez odznak i bez postępu".
 

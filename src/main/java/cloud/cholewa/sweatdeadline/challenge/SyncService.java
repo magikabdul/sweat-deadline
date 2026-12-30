@@ -536,6 +536,7 @@ public class SyncService {
             .state(ChallengeState.ACTIVE)
             .lastSeenAt(now)
             .earnedAt(earnedAt)
+            .earnedSeenAt(EarnedSeen.ofChallenge(existing, earnedAt, firstImport, now))
             .closedAt(null)
             .finalSource(null)
             .build();
@@ -599,6 +600,7 @@ public class SyncService {
         Challenge closed = challenge.toBuilder()
             .state(ChallengeState.ENDED)
             .earnedAt(earnedAt != null ? earnedAt : challenge.getEarnedAt())
+            .earnedSeenAt(EarnedSeen.ofChallenge(challenge, earnedAt, false, pass.now()))
             .closedAt(pass.now())
             .finalSource(finalSource)
             .build();

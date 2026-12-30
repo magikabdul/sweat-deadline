@@ -61,11 +61,11 @@ It is left out when nothing is followed or no followed badge has a progress yet
 
 ## Earned badges in the e-mails
 
-A followed badge whose `earnedDate` is the day counts as earned that day: the evening e-mail names it under
-"Zdobyte dziś" ([reports/evening-email.md](../reports/evening-email.md)). The morning e-mail names those earned yesterday
-or today under "Zdobyte w nocy", because the date has no time and the evening e-mail may have gone out before the
-badge was read; so a badge can be named in both. The read is at most every 20 hours, so a badge can also be named a
-day late.
+A followed badge is named when the application **first sees it earned** (`badge.earned_seen_at`, set when the read shows
+a first or a later `earnedDate` or a higher `earnedNumber`), in the first e-mail that goes out after that: "Zdobyte od
+rana" in the evening one, "Zdobyte od wieczornego e-maila" in the morning one. Garmin's earned date has no time and the
+read is at most every 20 hours, so going by the date would name a badge twice or never
+([reports/morning-email.md](../reports/morning-email.md#what-counts-as-earned-since-the-last-e-mail)).
 
 ## Open
 

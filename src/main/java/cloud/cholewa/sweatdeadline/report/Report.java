@@ -26,11 +26,11 @@ public sealed interface Report {
      * What deserves attention today (docs/reports/morning-email.md).
      *
      * @param missed   challenges that ended yesterday without their goal
-     * @param overnight challenges and followed badges earned after the evening e-mail went out
+     * @param earned   challenges and followed badges first seen earned since the evening e-mail went out
      * @param offers   one line about the challenges not joined; null when there are none
      */
     record Morning(LocalDate date, boolean stale, List<String> warnings, String watch, List<String> missed,
-                   List<String> overnight, Today today, List<Ranking> ranking, String offers, List<Streak> streaks)
+                   List<String> earned, Today today, List<Ranking> ranking, String offers, List<Streak> streaks)
         implements Report {
 
         @Override
@@ -42,7 +42,7 @@ public sealed interface Report {
     /**
      * What the day brought: the badges earned and the progress made, as far as the watch had uploaded.
      *
-     * @param earned  challenges and followed badges earned that day
+     * @param earned  challenges and followed badges first seen earned since the morning e-mail went out
      * @param closing the closing note: the time of the figures and where the final result of the day is
      */
     record Evening(LocalDate date, boolean stale, List<String> warnings, String watch, List<String> earned,

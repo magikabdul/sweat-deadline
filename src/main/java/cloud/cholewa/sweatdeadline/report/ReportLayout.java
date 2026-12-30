@@ -1,6 +1,7 @@
 package cloud.cholewa.sweatdeadline.report;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.stream.Stream;
 
 /**
@@ -16,7 +17,7 @@ abstract class ReportLayout {
     }
 
     private void morning(Report.Morning report) {
-        overnight(report.overnight());
+        overnight(report.earned());
         today(report.today());
         missed(report.missed());
         ranking(report.ranking());
@@ -36,13 +37,13 @@ abstract class ReportLayout {
     /** The challenges to save today and those close to done, then the count of the rest. */
     abstract void today(Report.Today today);
 
-    /** Badges earned after the evening e-mail went out; nothing when there are none. */
+    /** Badges first seen earned since the evening e-mail went out; nothing when there are none. */
     abstract void overnight(List<String> earned);
 
     /** Challenges that ended yesterday without their goal; nothing when there are none. */
     abstract void missed(List<String> missed);
 
-    /** The badges earned that day, in the evening; nothing when there are none. */
+    /** The badges first seen earned since the morning e-mail, in the evening; nothing when there are none. */
     abstract void earned(List<String> earned);
 
     /** The progress made that day, in the evening. */
@@ -68,7 +69,7 @@ abstract class ReportLayout {
         return Stream.of(
                 today.onTrack() > 0 ? "Na dobrej drodze: " + today.onTrack() + "." : null,
                 today.lost() > 0 ? "Poza zasięgiem: " + today.lost() + " (lista w aplikacji)." : null)
-            .filter(java.util.Objects::nonNull)
+            .filter(Objects::nonNull)
             .reduce((first, second) -> first + " " + second)
             .orElse(null);
     }

@@ -57,32 +57,9 @@ class ReportComposer {
         boolean stale = notReadToday(date, sync);
         List<ChallengeView> current = sources.current();
         return new Report.Morning(date, stale, warnings(ReportKind.MORNING, stale, "dziś", sync), watch(date, sync),
-            titles(sources.day().ended().stream().filter(ReportComposer::missed).toList()), overnight(date, sources),
+            titles(sources.day().ended().stream().filter(ReportComposer::missed).toList()), sources.newlyEarned(),
             today(withoutRanked(current)), morningRanking(date, current, sources.endedWeeks()),
             offers(sources.available()), sources.followed().stream().map(ReportComposer::streak).toList());
-    }
-
-    /** What was earned after the evening e-mail went out, which could not name it. */
-    private List<String> overnight(LocalDate date, ReportSources sources) {
-        Instant since = sources.eveningSentAt() == null ? Instant.MIN : sources.eveningSentAt();
-        Stream<ChallengeView> today = sources.current().stream().filter(view -> earnedOn(view, date));
-        Stream<String> challenges = Stream.concat(sources.day().earned().stream(), today)
-            .filter(view -> earnedAfter(view, since))
-            .map(ChallengeTitles::title);
-        Stream<String> badges = sources.earnedBadges().stream().map(ReportComposer::title);
-        return Stream.concat(challenges, badges).distinct().toList();
-    }
-
-    private boolean earnedAfter(ChallengeView view, Instant since) {
-        return view.earnedAt() != null && view.earnedAt().atZone(clock.getZone()).toInstant().isAfter(since);
-    }
-
-    private static boolean earnedOn(ChallengeView view, LocalDate date) {
-        return view.earnedAt() != null && view.earnedAt().toLocalDate().equals(date);
-    }
-
-    private static String title(BadgeView view) {
-        return ChallengeTitles.title(view.badgeKey(), view.name());
     }
 
     private static Report.Streak streak(BadgeView view) {
@@ -102,28 +79,36 @@ class ReportComposer {
         if (available.isEmpty()) {
             return null;
         }
-        long running = available.stream().filter(view -> view.phase() == ChallengePhase.RUNNING).count();
+        long running = available.stream().filter(ReportComposer::runningOffer).count();
         String count = "%d do wyboru%s.".formatted(available.size(),
             running == 0 ? "" : ", w tym już trwających: " + running);
         return available.stream()
-            .filter(view -> view.phase() == ChallengePhase.UPCOMING && view.startDate() != null)
+            .filter(ReportComposer::upcomingOffer)
             .min(Comparator.comparing(AvailableView::startDate))
-            .map(view -> "%s Najbliższy start %s: „%s”.".formatted(count, PolishFormat.day(view.startDate()),
-                ChallengeTitles.title(view.badgeKey(), view.name())))
+            .map(view -> nearestStart(count, view))
             .orElse(count);
     }
 
-    /** The badges earned that day and the progress made, as far as the watch has uploaded it. */
+    private static boolean runningOffer(AvailableView view) {
+        return view.phase() == ChallengePhase.RUNNING;
+    }
+
+    private static boolean upcomingOffer(AvailableView view) {
+        return view.phase() == ChallengePhase.UPCOMING && view.startDate() != null;
+    }
+
+    private static String nearestStart(String count, AvailableView view) {
+        return "%s Najbliższy start %s: „%s”.".formatted(count, PolishFormat.day(view.startDate()),
+            ChallengeTitles.title(view.badgeKey(), view.name()));
+    }
+
+    /** The badges first seen earned since the morning e-mail and the progress made, as far as the watch uploaded it. */
     Report.Evening evening(LocalDate date, ReportSources sources) {
         SyncState sync = sources.sync();
         boolean stale = notReadRecently(sync);
         DayChanges today = sources.day();
-        Stream<String> challenges = today.earned().stream().map(ChallengeTitles::title);
-        Stream<String> badges = sources.earnedBadges().stream()
-            .filter(view -> date.equals(view.earnedDate()))
-            .map(ReportComposer::title);
         return new Report.Evening(date, stale, warnings(ReportKind.EVENING, stale, "teraz", sync), watch(date, sync),
-            Stream.concat(challenges, badges).distinct().toList(), changes(today), closing());
+            sources.newlyEarned(), changes(today), closing());
     }
 
     private String closing() {

@@ -7,6 +7,7 @@ import cloud.cholewa.sweatdeadline.challenge.BadgeView;
 import cloud.cholewa.sweatdeadline.challenge.ChallengeQueryService;
 import cloud.cholewa.sweatdeadline.challenge.ChallengeView;
 import cloud.cholewa.sweatdeadline.challenge.DayChanges;
+import cloud.cholewa.sweatdeadline.challenge.EarnedChallenge;
 import cloud.cholewa.sweatdeadline.challenge.SyncService;
 import cloud.cholewa.sweatdeadline.challenge.SyncState;
 import cloud.cholewa.sweatdeadline.challenge.SyncTrigger;
@@ -16,6 +17,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Stream;
 import java.util.StringJoiner;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -24,7 +26,8 @@ import org.springframework.mail.MailException;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
-import reactor.util.function.Tuple8;
+import reactor.util.function.Tuple2;
+import reactor.util.function.Tuple7;
 
 /**
  * Sends each kind of e-mail at most once per day: the day and kind are claimed in the database first, so a restart or
@@ -173,26 +176,45 @@ public class ReportService {
     }
 
     private Mono<Report> compose(LocalDate date, ReportKind kind) {
-        return Mono.zip(queries.day(kind.summarised(date)), queries.current(), queries.syncState(), queries.endedWeeks(),
-                availableChallenges.reminders(), badges.reported(), badges.earnedSince(date.minusDays(1)),
-                eveningSentAt(date))
-            .map(ReportService::sourcesOf)
+        return sinceLastEmail()
+            .flatMap(since -> sources(kind, date, since))
             .map(sources -> compose(date, kind, sources));
     }
 
-    /** When the evening e-mail of the day before went out, to tell what it could not have named. */
-    private Mono<Optional<Instant>> eveningSentAt(LocalDate date) {
-        return deliveries.findByReportDateAndKind(date.minusDays(1), ReportKind.EVENING)
-            .filter(delivery -> delivery.getStatus() == DeliveryStatus.SENT)
-            .map(delivery -> Optional.ofNullable(delivery.getSentAt()))
-            .defaultIfEmpty(Optional.empty());
+    /**
+     * What an e-mail names as earned is what the application first saw earned after the previous e-mail went out, so
+     * each one is named once, in the first e-mail that can know it. When the previous e-mail failed, the one before it
+     * counts, so nothing is lost; before the first one, everything recorded counts.
+     */
+    private Mono<Instant> sinceLastEmail() {
+        return deliveries.findFirstByStatusOrderByAttemptedAtDesc(DeliveryStatus.SENT)
+            .map(ReportDelivery::getAttemptedAt)
+            .defaultIfEmpty(Instant.EPOCH);
+    }
+
+    private Mono<ReportSources> sources(ReportKind kind, LocalDate date, Instant since) {
+        return Mono.zip(queries.day(kind.summarised(date)), queries.current(), queries.syncState(),
+                queries.endedWeeks(), availableChallenges.reminders(), badges.reported(), newlyEarned(since))
+            .map(ReportService::sourcesOf);
+    }
+
+    private Mono<List<String>> newlyEarned(Instant since) {
+        return Mono.zip(queries.earnedSince(since), badges.earnedSince(since)).map(ReportService::titles);
+    }
+
+    private static List<String> titles(Tuple2<List<EarnedChallenge>, List<BadgeView>> earned) {
+        Stream<String> challenges = earned.getT1().stream()
+            .map(challenge -> ChallengeTitles.title(challenge.badgeKey(), challenge.name()));
+        Stream<String> badges = earned.getT2().stream()
+            .map(badge -> ChallengeTitles.title(badge.badgeKey(), badge.name()));
+        return Stream.concat(challenges, badges).distinct().toList();
     }
 
     private static ReportSources sourcesOf(
-        Tuple8<DayChanges, List<ChallengeView>, SyncState, List<ChallengeView>, List<AvailableView>, List<BadgeView>,
-            List<BadgeView>, Optional<Instant>> sources) {
+        Tuple7<DayChanges, List<ChallengeView>, SyncState, List<ChallengeView>, List<AvailableView>, List<BadgeView>,
+            List<String>> sources) {
         return new ReportSources(sources.getT1(), sources.getT2(), sources.getT3(), sources.getT4(), sources.getT5(),
-            sources.getT6(), sources.getT7(), sources.getT8().orElse(null));
+            sources.getT6(), sources.getT7());
     }
 
     private Report compose(LocalDate date, ReportKind kind, ReportSources sources) {

@@ -5,7 +5,6 @@ import cloud.cholewa.sweatdeadline.challenge.BadgeView;
 import cloud.cholewa.sweatdeadline.challenge.ChallengeView;
 import cloud.cholewa.sweatdeadline.challenge.DayChanges;
 import cloud.cholewa.sweatdeadline.challenge.SyncState;
-import java.time.Instant;
 import java.util.List;
 import lombok.Builder;
 
@@ -19,8 +18,8 @@ import lombok.Builder;
  * @param endedWeeks     weekly step challenges that have ended
  * @param available      Garmin challenges not joined and not hidden
  * @param followed       the followed streaks and badges closest to their target
- * @param earnedBadges   the followed badges earned yesterday or today
- * @param eveningSentAt  when the evening e-mail of the day before went out; null when it did not
+ * @param newlyEarned    the challenges and followed badges the application first saw earned since the previous e-mail
+ *                       went out, by title
  */
 @Builder(toBuilder = true)
 record ReportSources(
@@ -30,8 +29,7 @@ record ReportSources(
     List<ChallengeView> endedWeeks,
     List<AvailableView> available,
     List<BadgeView> followed,
-    List<BadgeView> earnedBadges,
-    Instant eveningSentAt
+    List<String> newlyEarned
 ) {
 
     ReportSources {
@@ -39,6 +37,6 @@ record ReportSources(
         endedWeeks = endedWeeks == null ? List.of() : endedWeeks;
         available = available == null ? List.of() : available;
         followed = followed == null ? List.of() : followed;
-        earnedBadges = earnedBadges == null ? List.of() : earnedBadges;
+        newlyEarned = newlyEarned == null ? List.of() : newlyEarned;
     }
 }

@@ -82,11 +82,9 @@ earned, as in the UI. Challenge titles and icons are the UI's (`ChallengeTitles`
 
 1. Warnings, when there are any. The ones about Garmin access that stopped and about stale data stay in both
    e-mails.
-2. **"Zdobyte w nocy"**, when there is something: the challenges earned after the evening e-mail went out (the
-   evening delivery's `sent_at` against the challenge's `earnedAt`; when no evening e-mail was sent, everything earned
-   yesterday) and today, and the followed badges earned yesterday or today
-   ([badges.md](../domain/badges.md#earned-badges-in-the-e-mails)). The evening e-mail could not name them, and the
-   morning one has no "yesterday" section to catch them.
+2. **"Zdobyte od wieczornego e-maila"**, when there is something: the challenges and followed badges the application
+   **first saw as earned** after the previous e-mail went out ([how it is told](#what-counts-as-earned-since-the-last-e-mail)).
+   The evening e-mail could not name them, and the morning one has no "yesterday" section to catch them.
 3. **"Do uratowania dziś"**: the challenges behind plan that can still be saved with what is needed today, a card
    each (today's required amount, progress bar, progress and planned percentage, what is left and until when, the
    [finish forecast](../domain/challenges.md#finish-forecast)). Not among them: a goal the forecast calls unrealistic
@@ -118,6 +116,26 @@ earned, as in the UI. Challenge titles and icons are the UI's (`ChallengeTitles`
 
 The subject counts what to save and what is close to done ("do uratowania: 2, prawie gotowe: 1"), or says "wszystko
 zgodnie z planem".
+
+## What counts as earned since the last e-mail
+
+Garmin only says **when the goal was reached**, which can be well before the watch uploaded it (reached at 22:30,
+uploaded at 23:40), and a followed badge has only a date. So the e-mails do not go by that time. The synchronisation
+records when the application **first saw** a challenge or badge as earned (`earned_seen_at` on `challenge` and `badge`,
+migration `V11`; set once, again when a repeatable badge is earned again) and each e-mail names what was first seen after
+the **previous e-mail that went out** (the latest `SENT` delivery of either kind, by the time its attempt began). So
+every earned challenge or followed badge is named exactly once, in the first e-mail that can know it:
+
+- reached before the evening e-mail but seen after it: in the morning e-mail;
+- seen before it: in the evening e-mail only;
+- a followed badge read a day late: named once, by the e-mail after the read;
+- the previous e-mail failed: the one before it counts, so nothing is lost; before the very first e-mail, everything
+  recorded counts.
+
+Rows earned before the column existed, challenges found already earned by the first import, and badges first listed long
+after they were earned (more than two days) have no moment and are never named. If the previous e-mail was not the usual
+one (it failed), the heading "Zdobyte od wieczornego e-maila" / "Zdobyte od rana" is a little imprecise; the content is
+right.
 
 ## Sample and tests
 

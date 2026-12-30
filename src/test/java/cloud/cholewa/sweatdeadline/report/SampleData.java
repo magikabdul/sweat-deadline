@@ -195,14 +195,6 @@ final class SampleData {
             view.joinedSeenAt(), view.finalSource(), view.pace(), view.standing(), view.forecast());
     }
 
-    /** The same challenge, earned at that time. */
-    static ChallengeView earnedAt(ChallengeView view, LocalDateTime earnedAt) {
-        return new ChallengeView(view.id(), view.source(), view.name(), view.badgeKey(), view.kind(), view.categoryId(),
-            view.unit(), view.unitId(), view.goal(), view.startDate(), view.endDate(), view.state(), view.phase(),
-            view.progress(), view.progressAt(), view.percent(), true, earnedAt, view.joinedSeenAt(),
-            view.finalSource(), view.pace(), view.standing(), view.forecast());
-    }
-
     /** The same challenge with a finish forecast. */
     static ChallengeView withForecast(ChallengeView view, Forecast forecast) {
         return new ChallengeView(view.id(), view.source(), view.name(), view.badgeKey(), view.kind(), view.categoryId(),

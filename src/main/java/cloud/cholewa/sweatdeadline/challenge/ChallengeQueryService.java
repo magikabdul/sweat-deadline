@@ -61,6 +61,17 @@ public class ChallengeQueryService {
      * others by end date. A challenge past its end date is left out even while it is still stored as active, until
      * the next synchronisation settles its final value.
      */
+    /** The challenges the application first saw earned after that moment, for the e-mails. */
+    public Mono<List<EarnedChallenge>> earnedSince(Instant since) {
+        return challenges.findByEarnedSeenAtGreaterThan(since)
+            .map(ChallengeQueryService::earned)
+            .collectList();
+    }
+
+    private static EarnedChallenge earned(Challenge challenge) {
+        return new EarnedChallenge(challenge.getBadgeKey(), challenge.getName());
+    }
+
     public Mono<List<ChallengeView>> current() {
         LocalDate today = today();
         // every state is read: an earned Steps Podium hides the weekly challenge even once it left the joined list
