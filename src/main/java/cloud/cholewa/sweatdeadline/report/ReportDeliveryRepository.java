@@ -15,7 +15,7 @@ public interface ReportDeliveryRepository extends ReactiveCrudRepository<ReportD
     Mono<ReportDelivery> findByReportDateAndKind(LocalDate reportDate, ReportKind kind);
 
     /** The latest e-mail that went out, of either kind. */
-    Mono<ReportDelivery> findFirstByStatusOrderByAttemptedAtDesc(DeliveryStatus status);
+    Mono<ReportDelivery> findFirstByStatusOrderBySentAtDesc(DeliveryStatus status);
 
     Flux<ReportDelivery> findByStatusAndAttemptedAtLessThan(DeliveryStatus status, Instant before);
 

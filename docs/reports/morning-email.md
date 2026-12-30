@@ -123,7 +123,9 @@ Garmin only says **when the goal was reached**, which can be well before the wat
 uploaded at 23:40), and a followed badge has only a date. So the e-mails do not go by that time. The synchronisation
 records when the application **first saw** a challenge or badge as earned (`earned_seen_at` on `challenge` and `badge`,
 migration `V11`; set once, again when a repeatable badge is earned again) and each e-mail names what was first seen after
-the **previous e-mail that went out** (the latest `SENT` delivery of either kind, by the time its attempt began). So
+the **previous e-mail that went out** (the latest `SENT` delivery of either kind, by its `sent_at`). Not the time the
+attempt began: an e-mail reads Garmin after it is claimed, so what that very read finds is named by that e-mail and not
+again by the next one. Only a read that finishes in the seconds between composing and sending an e-mail is missed. So
 every earned challenge or followed badge is named exactly once, in the first e-mail that can know it:
 
 - reached before the evening e-mail but seen after it: in the morning e-mail;

@@ -183,12 +183,14 @@ public class ReportService {
 
     /**
      * What an e-mail names as earned is what the application first saw earned after the previous e-mail went out, so
-     * each one is named once, in the first e-mail that can know it. When the previous e-mail failed, the one before it
-     * counts, so nothing is lost; before the first one, everything recorded counts.
+     * each one is named once, in the first e-mail that can know it. The moment is when it went out, not when it was
+     * claimed: an e-mail reads Garmin after it is claimed, and what that read finds is named by that very e-mail. When
+     * the previous e-mail failed, the one before it counts, so nothing is lost; before the first one, everything
+     * recorded counts.
      */
     private Mono<Instant> sinceLastEmail() {
-        return deliveries.findFirstByStatusOrderByAttemptedAtDesc(DeliveryStatus.SENT)
-            .map(ReportDelivery::getAttemptedAt)
+        return deliveries.findFirstByStatusOrderBySentAtDesc(DeliveryStatus.SENT)
+            .map(ReportDelivery::getSentAt)
             .defaultIfEmpty(Instant.EPOCH);
     }
 
@@ -203,11 +205,17 @@ public class ReportService {
     }
 
     private static List<String> titles(Tuple2<List<EarnedChallenge>, List<BadgeView>> earned) {
-        Stream<String> challenges = earned.getT1().stream()
-            .map(challenge -> ChallengeTitles.title(challenge.badgeKey(), challenge.name()));
-        Stream<String> badges = earned.getT2().stream()
-            .map(badge -> ChallengeTitles.title(badge.badgeKey(), badge.name()));
+        Stream<String> challenges = earned.getT1().stream().map(ReportService::title);
+        Stream<String> badges = earned.getT2().stream().map(ReportService::title);
         return Stream.concat(challenges, badges).distinct().toList();
+    }
+
+    private static String title(EarnedChallenge challenge) {
+        return ChallengeTitles.title(challenge.badgeKey(), challenge.name());
+    }
+
+    private static String title(BadgeView badge) {
+        return ChallengeTitles.title(badge.badgeKey(), badge.name());
     }
 
     private static ReportSources sourcesOf(

@@ -240,6 +240,23 @@ class ReportDeliveryIT extends IntegrationTest {
     }
 
     @Test
+    void whatTheEmailsOwnSynchronisationFindsIsNamedByThatEmailOnly() throws Exception {
+        reports.send(ReportKind.MORNING, ReportTrigger.SCHEDULED).block();
+        CLOCK.set(LocalDateTime.of(2026, 12, 11, 23, 0));
+        // the e-mail is claimed at 23:00:00, Garmin is read half a minute later and has the goal just reached
+        GARMIN.onRequest(NON_COMPLETED, () -> CLOCK.set(LocalDateTime.of(2026, 12, 11, 23, 0, 30)));
+        GARMIN.respond(NON_COMPLETED, 200, list(steps("301000.0", "2026-12-11T22:55:00.0"), run("3000.0", null)));
+
+        reports.send(ReportKind.EVENING, ReportTrigger.SCHEDULED).block();
+        GARMIN.reset();
+        CLOCK.set(LocalDateTime.of(2026, 12, 12, 7, 0));
+        reports.send(ReportKind.MORNING, ReportTrigger.SCHEDULED).block();
+
+        assertThat(text(SMTP.getReceivedMessages()[1])).contains("ZDOBYTE OD RANA", "Miesiąc kroków");
+        assertThat(text(SMTP.getReceivedMessages()[2])).doesNotContain("Miesiąc kroków");
+    }
+
+    @Test
     void nothingIsLostWhenThePreviousEmailFailed() throws Exception {
         reports.send(ReportKind.MORNING, ReportTrigger.SCHEDULED).block();
         earnedChallenge("Noon Run", LocalDateTime.of(2026, 12, 11, 9, 0), warsaw(12, 0, 11));
