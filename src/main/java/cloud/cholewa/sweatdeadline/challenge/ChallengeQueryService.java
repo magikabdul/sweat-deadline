@@ -56,6 +56,17 @@ public class ChallengeQueryService {
         return LocalDate.now(clock);
     }
 
+    /** The challenges the application first saw earned after that moment, for the e-mails. */
+    public Mono<List<EarnedChallenge>> earnedSince(Instant since) {
+        return challenges.findByEarnedSeenAtGreaterThan(since)
+            .map(ChallengeQueryService::earned)
+            .collectList();
+    }
+
+    private static EarnedChallenge earned(Challenge challenge) {
+        return new EarnedChallenge(challenge.getBadgeKey(), challenge.getName());
+    }
+
     /**
      * Joined challenges that are upcoming or running, most at risk first: running ones by pace ratio, then the
      * others by end date. A challenge past its end date is left out even while it is still stored as active, until

@@ -5,6 +5,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -48,6 +49,13 @@ public class BadgeService {
     /** The followed badges with a known progress that are closest to their target, for the morning e-mail. */
     public Mono<List<BadgeView>> reported() {
         return list().map(BadgeList::tracked).map(BadgeService::closest);
+    }
+
+    /** The followed badges the application first saw earned after that moment, for the e-mails. */
+    public Mono<List<BadgeView>> earnedSince(Instant since) {
+        return badges.findByEarnedSeenAtGreaterThanAndTrackedAtNotNullAndListedTrueOrderByEarnedSeenAt(since)
+            .map(BadgeService::view)
+            .collectList();
     }
 
     public Mono<BadgeView> track(long id) {
@@ -137,8 +145,9 @@ public class BadgeService {
         return BadgeMapper.describe(Badge.builder(), badge, badge.badgeProgressValue(), now).build();
     }
 
-    private static List<Badge> rows(Map<Long, Badge> known, Map<Long, Badge> read, Instant now) {
-        Stream<Badge> listed = read.values().stream().map(badge -> merged(known, badge, now));
+    private List<Badge> rows(Map<Long, Badge> known, Map<Long, Badge> read, Instant now) {
+        LocalDate today = LocalDate.ofInstant(now, clock.getZone());
+        Stream<Badge> listed = read.values().stream().map(badge -> merged(known, badge, now, today));
         Stream<Badge> gone = known.values().stream()
             .filter(row -> noLongerRead(row, read))
             .map(BadgeService::unlisted);
@@ -154,11 +163,12 @@ public class BadgeService {
     }
 
     /** The read badge on top of the stored row, which keeps its id and the day it was first seen. */
-    private static Badge merged(Map<Long, Badge> known, Badge read, Instant now) {
+    private static Badge merged(Map<Long, Badge> known, Badge read, Instant now, LocalDate today) {
         Badge existing = known.get(read.getGarminBadgeId());
+        Badge.BadgeBuilder merged = read.toBuilder().earnedSeenAt(EarnedSeen.ofBadge(existing, read, now, today));
         return existing == null
-            ? read.toBuilder().firstSeenAt(now).build()
-            : read.toBuilder().id(existing.getId()).firstSeenAt(existing.getFirstSeenAt()).build();
+            ? merged.firstSeenAt(now).build()
+            : merged.id(existing.getId()).firstSeenAt(existing.getFirstSeenAt()).build();
     }
 
     private static BadgeList split(List<Badge> rows) {

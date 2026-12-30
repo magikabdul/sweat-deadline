@@ -54,10 +54,18 @@ next read (up to a day), because `detail` is asked only for followed badges.
 
 ## Morning e-mail
 
-One section "Serie i odznaki" with **one line** (morning only, never in the evening): up to three followed badges with a
+One section "Serie i odznaki" with **one line** (morning only): up to three followed badges with a
 known progress, the closest to their target first, for example `😴 Thirty Good Nights: 9 z 30 dni (30%) · …`.
 It is left out when nothing is followed or no followed badge has a progress yet
 ([reports/morning-email.md](../reports/morning-email.md)).
+
+## Earned badges in the e-mails
+
+A followed badge is named when the application **first sees it earned** (`badge.earned_seen_at`, set when the read shows
+a first or a later `earnedDate` or a higher `earnedNumber`), in the first e-mail that goes out after that: "Zdobyte od
+rana" in the evening one, "Zdobyte od wieczornego e-maila" in the morning one. Garmin's earned date has no time and the
+read is at most every 20 hours, so going by the date would name a badge twice or never
+([reports/morning-email.md](../reports/morning-email.md#what-counts-as-earned-since-the-last-e-mail)).
 
 ## Open
 

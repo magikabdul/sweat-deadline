@@ -26,7 +26,9 @@ import java.io.UncheckedIOException;
 import java.net.ServerSocket;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -103,18 +105,17 @@ class ReportDeliveryIT extends IntegrationTest {
     }
 
     @Test
-    void sendsYesterdaysProgressAndTodaysPlanOnceADay() throws Exception {
+    void sendsWhatDeservesAttentionTodayOnceADay() throws Exception {
         ReportDelivery delivery = reports.send(ReportKind.MORNING, ReportTrigger.SCHEDULED).block();
 
         assertThat(delivery.getStatus()).isEqualTo(DeliveryStatus.SENT);
         assertThat(delivery.getStale()).isFalse();
         assertThat(SMTP.getReceivedMessages()).hasSize(1);
         MimeMessage message = SMTP.getReceivedMessages()[0];
-        assertThat(message.getSubject()).isEqualTo("Sweat Deadline · 11 grudnia: do nadrobienia: 2");
+        assertThat(message.getSubject()).isEqualTo("Sweat Deadline · 11 grudnia: do uratowania: 2");
         assertThat(message.getRecipients(Message.RecipientType.TO)[0]).hasToString(RECIPIENT);
         assertThat(message.getFrom()[0]).hasToString(SENDER);
-        // the 06:40-like synchronisation of the report read the same totals, so yesterday is closed and complete
-        assertThat(text(message)).contains("WCZORAJ, 10 grudnia", "Miesiąc kroków", "Bieg na 50 mil: dziś");
+        assertThat(text(message)).contains("DO URATOWANIA DZIŚ", "Bieg na 50 mil: dziś").doesNotContain("WCZORAJ");
 
         Mono<ReportDelivery> again = reports.send(ReportKind.MORNING, ReportTrigger.SCHEDULED);
         assertThatThrownBy(again::block)
@@ -182,7 +183,7 @@ class ReportDeliveryIT extends IntegrationTest {
     @Test
     void sendsTheEveningReportOnceADayBesideTheMorningOne() throws Exception {
         reports.send(ReportKind.MORNING, ReportTrigger.SCHEDULED).block();
-        CLOCK.set(LocalDateTime.of(2026, 12, 11, 21, 0));
+        CLOCK.set(LocalDateTime.of(2026, 12, 11, 23, 0));
         GARMIN.respond(NON_COMPLETED, 200, list(steps("99000.0", null), run("3000.0", null)));
 
         ReportDelivery delivery = reports.send(ReportKind.EVENING, ReportTrigger.SCHEDULED).block();
@@ -191,8 +192,8 @@ class ReportDeliveryIT extends IntegrationTest {
         assertThat(delivery.getStale()).isFalse();
         assertThat(SMTP.getReceivedMessages()).hasSize(2);
         MimeMessage message = SMTP.getReceivedMessages()[1];
-        assertThat(message.getSubject()).startsWith("Sweat Deadline · 11 grudnia wieczorem: zagrożone jutro:");
-        assertThat(text(message)).contains("DZIŚ, 11 grudnia", "+9", "ZAGROŻONE JUTRO", "Bieg na 50 mil: od jutra");
+        assertThat(message.getSubject()).startsWith("Sweat Deadline · 11 grudnia wieczorem: ruch w");
+        assertThat(text(message)).contains("POSTĘP DZIŚ", "+9", "Stan na 23:00").doesNotContain("ZAGROŻONE");
         client.post().uri("/api/report?kind=EVENING").exchange().expectStatus().isEqualTo(HttpStatus.CONFLICT);
         client.get().uri("/api/report").exchange()
             .expectStatus().isOk()
@@ -206,8 +207,100 @@ class ReportDeliveryIT extends IntegrationTest {
     }
 
     @Test
+    void namesEachEarnedBadgeOnceInTheFirstEmailThatCanKnowIt() throws Exception {
+        reports.send(ReportKind.MORNING, ReportTrigger.SCHEDULED).block();
+        // the challenge was reached at 09:00 and a followed badge a day ago, both only learned about at noon
+        earnedChallenge("Noon Run", LocalDateTime.of(2026, 12, 11, 9, 0), warsaw(12, 0, 11));
+        earnedBadge(1, "Late Streak", LocalDate.of(2026, 12, 10), warsaw(12, 0, 11));
+        CLOCK.set(LocalDateTime.of(2026, 12, 11, 23, 0));
+        GARMIN.respond(NON_COMPLETED, 200, list(steps("99000.0", null), run("3000.0", null)));
+
+        reports.send(ReportKind.EVENING, ReportTrigger.SCHEDULED).block();
+        CLOCK.set(LocalDateTime.of(2026, 12, 12, 7, 0));
+        reports.send(ReportKind.MORNING, ReportTrigger.SCHEDULED).block();
+
+        assertThat(text(SMTP.getReceivedMessages()[1])).contains("ZDOBYTE OD RANA", "Noon Run", "Late Streak");
+        assertThat(text(SMTP.getReceivedMessages()[2])).doesNotContain("Noon Run", "Late Streak");
+    }
+
+    @Test
+    void aBadgeReachedBeforeTheEveningEmailButSeenAfterItIsInTheMorning() throws Exception {
+        reports.send(ReportKind.MORNING, ReportTrigger.SCHEDULED).block();
+        CLOCK.set(LocalDateTime.of(2026, 12, 11, 23, 0));
+        GARMIN.respond(NON_COMPLETED, 200, list(steps("99000.0", null), run("3000.0", null)));
+        reports.send(ReportKind.EVENING, ReportTrigger.SCHEDULED).block();
+        // reached at 22:30, uploaded by the watch at 23:40
+        earnedChallenge("Late Upload", LocalDateTime.of(2026, 12, 11, 22, 30), warsaw(23, 40, 11));
+
+        CLOCK.set(LocalDateTime.of(2026, 12, 12, 7, 0));
+        reports.send(ReportKind.MORNING, ReportTrigger.SCHEDULED).block();
+
+        assertThat(text(SMTP.getReceivedMessages()[1])).doesNotContain("Late Upload");
+        assertThat(text(SMTP.getReceivedMessages()[2])).contains("ZDOBYTE OD WIECZORNEGO E-MAILA", "Late Upload");
+    }
+
+    @Test
+    void whatTheEmailsOwnSynchronisationFindsIsNamedByThatEmailOnly() throws Exception {
+        reports.send(ReportKind.MORNING, ReportTrigger.SCHEDULED).block();
+        CLOCK.set(LocalDateTime.of(2026, 12, 11, 23, 0));
+        // the e-mail is claimed at 23:00:00, Garmin is read half a minute later and has the goal just reached
+        GARMIN.onRequest(NON_COMPLETED, () -> CLOCK.set(LocalDateTime.of(2026, 12, 11, 23, 0, 30)));
+        GARMIN.respond(NON_COMPLETED, 200, list(steps("301000.0", "2026-12-11T22:55:00.0"), run("3000.0", null)));
+
+        reports.send(ReportKind.EVENING, ReportTrigger.SCHEDULED).block();
+        GARMIN.reset();
+        CLOCK.set(LocalDateTime.of(2026, 12, 12, 7, 0));
+        reports.send(ReportKind.MORNING, ReportTrigger.SCHEDULED).block();
+
+        assertThat(text(SMTP.getReceivedMessages()[1])).contains("ZDOBYTE OD RANA", "Miesiąc kroków");
+        assertThat(text(SMTP.getReceivedMessages()[2])).doesNotContain("Miesiąc kroków");
+    }
+
+    @Test
+    void nothingIsLostWhenThePreviousEmailFailed() throws Exception {
+        reports.send(ReportKind.MORNING, ReportTrigger.SCHEDULED).block();
+        earnedChallenge("Noon Run", LocalDateTime.of(2026, 12, 11, 9, 0), warsaw(12, 0, 11));
+        CLOCK.set(LocalDateTime.of(2026, 12, 11, 23, 0));
+        GARMIN.respond(NON_COMPLETED, 200, list(steps("99000.0", null), run("3000.0", null)));
+        SMTP.setUser(SENDER, SENDER, "another-password");
+        assertThat(reports.send(ReportKind.EVENING, ReportTrigger.SCHEDULED).block().getStatus())
+            .isEqualTo(DeliveryStatus.FAILED);
+
+        SMTP.setUser(SENDER, SENDER, PASSWORD);
+        CLOCK.set(LocalDateTime.of(2026, 12, 12, 7, 0));
+        reports.send(ReportKind.MORNING, ReportTrigger.SCHEDULED).block();
+
+        assertThat(SMTP.getReceivedMessages()).hasSize(2);
+        assertThat(text(SMTP.getReceivedMessages()[1])).contains("Noon Run");
+    }
+
+    private static Instant warsaw(int hour, int minute, int day) {
+        return LocalDateTime.of(2026, 12, day, hour, minute).atZone(ZoneId.of("Europe/Warsaw")).toInstant();
+    }
+
+    private void earnedChallenge(String name, LocalDateTime earned, Instant seen) {
+        db.sql("""
+                INSERT INTO challenge (source, garmin_uuid, name, badge_key, kind, unit, state, first_seen_at,
+                                       last_seen_at, earned_at, earned_seen_at)
+                VALUES ('BADGE', :name, :name, :name, 'CUMULATIVE', 'STEPS', 'ENDED', :seen, :seen, :earned, :seen)
+                """)
+            .bind("name", name).bind("seen", seen).bind("earned", earned)
+            .fetch().rowsUpdated().block();
+    }
+
+    private void earnedBadge(long id, String name, LocalDate earned, Instant seen) {
+        db.sql("""
+                INSERT INTO badge (garmin_badge_id, badge_key, name, unit, target, repeatable, earned_number,
+                                   earned_date, listed, first_seen_at, last_seen_at, tracked_at, earned_seen_at)
+                VALUES (:id, :name, :name, 'DAYS', 30, true, 1, :earned, true, :seen, :seen, :seen, :seen)
+                """)
+            .bind("id", id).bind("name", name).bind("earned", earned).bind("seen", seen)
+            .fetch().rowsUpdated().block();
+    }
+
+    @Test
     void sendsTheEveningReportOnScheduleOnlyWhenItIsSwitchedOn() {
-        CLOCK.set(LocalDateTime.of(2026, 12, 11, 21, 0));
+        CLOCK.set(LocalDateTime.of(2026, 12, 11, 23, 0));
 
         new ReportScheduler(reports, properties(false)).eveningReport();
 
@@ -314,8 +407,9 @@ class ReportDeliveryIT extends IntegrationTest {
     }
 
     private static ReportProperties properties(boolean eveningEnabled) {
-        return new ReportProperties(false, "0 0 7 * * *", eveningEnabled, "0 0 21 * * *", SENDER, RECIPIENT, null,
-            Duration.ofSeconds(5), Duration.ofMinutes(10), List.of(), Duration.ofSeconds(5), Duration.ofMillis(100),
+        return new ReportProperties(false, "0 0 7 * * *", eveningEnabled, "0 0 23 * * *", SENDER, RECIPIENT, null,
+            Duration.ofSeconds(5), Duration.ofMinutes(10), List.of(), Duration.ofSeconds(5), Duration.ofSeconds(5),
+            Duration.ofMillis(100),
             Duration.ofHours(9), Duration.ofHours(2));
     }
 

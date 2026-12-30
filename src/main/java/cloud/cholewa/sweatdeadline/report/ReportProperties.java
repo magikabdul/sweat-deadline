@@ -20,7 +20,8 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * @param retryInterval     how soon after a failed attempt another one may be asked for
  * @param retryDelays       waits before the automatic attempts after a send failure, each counted from the failed
  *                          one; empty for none
- * @param watchWait          longest a scheduled e-mail waits for the watch to upload
+ * @param watchWait          longest the scheduled morning e-mail waits for the watch to upload
+ * @param eveningWatchWait   the same for the evening e-mail, shorter so that it and its retries end before midnight
  * @param watchPoll          how often it checks while waiting
  * @param morningWatchMaxAge an upload at most this old lets the morning e-mail go at once
  * @param eveningWatchMaxAge the same for the evening e-mail
@@ -30,7 +31,7 @@ public record ReportProperties(
     @DefaultValue("true") boolean schedulingEnabled,
     @DefaultValue("0 0 7 * * *") String cron,
     @DefaultValue("true") boolean eveningEnabled,
-    @DefaultValue("0 0 21 * * *") String eveningCron,
+    @DefaultValue("0 0 23 * * *") String eveningCron,
     String sender,
     String recipient,
     String appUrl,
@@ -38,6 +39,7 @@ public record ReportProperties(
     @DefaultValue("10m") Duration retryInterval,
     @DefaultValue({"10m", "20m"}) List<Duration> retryDelays,
     @DefaultValue("30m") Duration watchWait,
+    @DefaultValue("15m") Duration eveningWatchWait,
     @DefaultValue("5m") Duration watchPoll,
     @DefaultValue("9h") Duration morningWatchMaxAge,
     @DefaultValue("2h") Duration eveningWatchMaxAge
@@ -47,6 +49,13 @@ public record ReportProperties(
         return switch (kind) {
             case MORNING -> morningWatchMaxAge;
             case EVENING -> eveningWatchMaxAge;
+        };
+    }
+
+    Duration watchWait(ReportKind kind) {
+        return switch (kind) {
+            case MORNING -> watchWait;
+            case EVENING -> eveningWatchWait;
         };
     }
 

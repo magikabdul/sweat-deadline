@@ -82,7 +82,7 @@ with the mail server included, no addresses in the log, and a test e-mail sent w
 `0.5.0` (the evening e-mail, retries) replaced it in December 2026: migration `V4` copies the
 deliveries into `report_dispatch` and leaves `report_delivery` in place, so a rollback to `0.4.0`
 still works (it does not know the deliveries made since). The scheduled 07:00 send was seen on
-20 December; not yet seen: the scheduled 21:00 send.
+20 December; the evening e-mail has gone out at 23:00 since 0.14.0.
 
 `0.6.0` (automatic refresh, the wait for the watch, UI remarks) replaced it on 20 December: migration
 `V5` adds two columns to `sync_run`; health UP, the watch upload time read and the first automatic

@@ -62,9 +62,9 @@ sweat-deadline:
   report:
     scheduling-enabled: true
     cron: ${REPORT_CRON:0 0 7 * * *}
-    # the second e-mail of the day: what was done and what is at risk tomorrow
+    # the second e-mail of the day, late in the evening: the badges earned and the progress made that day
     evening-enabled: ${REPORT_EVENING_ENABLED:true}
-    evening-cron: ${REPORT_EVENING_CRON:0 0 21 * * *}
+    evening-cron: ${REPORT_EVENING_CRON:0 0 23 * * *}
     # secrets, see docs/deployment/credentials.md
     sender: ${MAIL_USERNAME:}
     recipient: ${MAIL_RECIPIENT:}
@@ -73,8 +73,11 @@ sweat-deadline:
     retry-interval: 10m
     # automatic attempts after a send failure: 10 minutes after it, then 20 minutes after that
     retry-delays: 10m, 20m
-    # a scheduled e-mail waits this long for the watch unless its last upload is recent enough
+    # a scheduled e-mail waits this long for the watch unless its last upload is recent enough; the evening one
+    # waits less, so that it and its two retries (10 and 20 minutes later) all fall before the midnight that ends
+    # their day: 23:00 + 15 + 2 min of synchronisation, then 23:27 and 23:47
     watch-wait: 30m
+    evening-watch-wait: 15m
     watch-poll: 5m
     morning-watch-max-age: 9h
     evening-watch-max-age: 2h

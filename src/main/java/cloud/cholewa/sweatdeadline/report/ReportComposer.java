@@ -22,7 +22,9 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -43,17 +45,21 @@ class ReportComposer {
     /** How old the last Garmin read may be for the evening figures to count as today's. */
     private static final Duration EVENING_FRESHNESS = Duration.ofHours(1);
 
+    /** Whole percent from which a challenge near its end counts as close to done. */
+    private static final int NEAR_PERCENT = 90;
+    private static final long NEAR_DAYS = 3;
+
     private final Clock clock;
     private final ReportProperties properties;
 
-    Report.Morning morning(LocalDate date, DayChanges yesterday, List<ChallengeView> current, SyncState sync,
-                           List<ChallengeView> endedWeeks, List<AvailableView> available, List<BadgeView> streaks) {
+    Report.Morning morning(LocalDate date, ReportSources sources) {
+        SyncState sync = sources.sync();
         boolean stale = notReadToday(date, sync);
+        List<ChallengeView> current = sources.current();
         return new Report.Morning(date, stale, warnings(ReportKind.MORNING, stale, "dziś", sync), watch(date, sync),
-            changes(yesterday, joined(date, yesterday, current), List.of(), titles(yesterday.ended().stream()
-                .filter(ReportComposer::missed).toList())),
-            today(withoutRanked(current)), ranking(current, reported(endedWeeks, date.minusDays(1))), offers(available),
-            streaks.stream().map(ReportComposer::streak).toList());
+            titles(sources.day().ended().stream().filter(ReportComposer::missed).toList()), sources.newlyEarned(),
+            today(withoutRanked(current)), morningRanking(date, current, sources.endedWeeks()),
+            offers(sources.available()), sources.followed().stream().map(ReportComposer::streak).toList());
     }
 
     private static Report.Streak streak(BadgeView view) {
@@ -65,72 +71,48 @@ class ReportComposer {
         return "%s (%d%%)".formatted(PolishFormat.progress(view.progress(), view.target(), view.unit()), view.percent());
     }
 
-    /** Running challenges first, the longest running (the most expensive to wait for) at the top. */
-    private static Report.Offers offers(List<AvailableView> available) {
-        return new Report.Offers(offered(available, ChallengePhase.RUNNING), offered(available, ChallengePhase.UPCOMING));
+    /**
+     * One line instead of the list: how many there are, how many already run, and the nearest start. The full list is
+     * in the application.
+     */
+    private static String offers(List<AvailableView> available) {
+        if (available.isEmpty()) {
+            return null;
+        }
+        long running = available.stream().filter(ReportComposer::runningOffer).count();
+        String count = "%d do wyboru%s.".formatted(available.size(),
+            running == 0 ? "" : ", w tym już trwających: " + running);
+        return available.stream()
+            .filter(ReportComposer::upcomingOffer)
+            .min(Comparator.comparing(AvailableView::startDate))
+            .map(view -> nearestStart(count, view))
+            .orElse(count);
     }
 
-    private static List<Report.Offer> offered(List<AvailableView> available, ChallengePhase phase) {
-        return available.stream().filter(view -> inPhase(view, phase)).map(ReportComposer::offer).toList();
+    private static boolean runningOffer(AvailableView view) {
+        return view.phase() == ChallengePhase.RUNNING;
     }
 
-    private static boolean inPhase(AvailableView view, ChallengePhase phase) {
-        return view.phase() == phase;
+    private static boolean upcomingOffer(AvailableView view) {
+        return view.phase() == ChallengePhase.UPCOMING && view.startDate() != null;
     }
 
-    private static Report.Offer offer(AvailableView view) {
-        return new Report.Offer(ChallengeTitles.icon(view.badgeKey(), view.categoryId()),
-            ChallengeTitles.title(view.badgeKey(), view.name()), offerDetail(view), offerNote(view));
+    private static String nearestStart(String count, AvailableView view) {
+        return "%s Najbliższy start %s: „%s”.".formatted(count, PolishFormat.day(view.startDate()),
+            ChallengeTitles.title(view.badgeKey(), view.name()));
     }
 
-    private static String offerDetail(AvailableView view) {
-        String goal = view.goal() == null ? "" : "Cel: %s · ".formatted(PolishFormat.amount(view.goal(), view.unit()));
-        return goal + switch (view.phase()) {
-            case UPCOMING -> starts(view);
-            default -> until(view);
-        };
-    }
-
-    private static String starts(AvailableView view) {
-        String from = "od " + PolishFormat.day(view.startDate());
-        return view.endDate() == null ? from : "%s do %s".formatted(from, PolishFormat.day(view.endDate()));
-    }
-
-    private static String until(AvailableView view) {
-        return view.endDate() == null
-            ? "bez terminu"
-            : "do %s, zostało %s".formatted(PolishFormat.day(view.endDate()), PolishFormat.days(view.daysLeft()));
-    }
-
-    private static String offerNote(AvailableView view) {
-        return switch (view.phase()) {
-            case UPCOMING -> "Start za %s.".formatted(PolishFormat.days(view.daysToStart()));
-            default -> runningNote(view);
-        };
-    }
-
-    /** What waiting has cost: the pace joining today would need, against the one the challenge asked for at its start. */
-    private static String runningNote(AvailableView view) {
-        String running = view.daysRunning() == null || view.daysRunning() == 0
-            ? "Zaczyna się dziś."
-            : "Trwa od %s.".formatted(PolishFormat.days(view.daysRunning()));
-        boolean paced = view.requiredPerDay() != null && view.plannedPerDay() != null && view.daysRunning() != null
-            && view.daysRunning() > 0;
-        return paced
-            ? "%s Dołączając dziś potrzebujesz %s dziennie zamiast %s na starcie."
-            .formatted(running, PolishFormat.amount(view.requiredPerDay(), view.unit()),
-                PolishFormat.amount(view.plannedPerDay(), view.unit()))
-            : running;
-    }
-
-    /** What is not earned at the end of the evening is not missed yet: it is listed as at risk. */
-    Report.Evening evening(LocalDate date, DayChanges today, List<ChallengeView> current, SyncState sync,
-                           List<ChallengeView> endedWeeks) {
+    /** The badges first seen earned since the morning e-mail and the progress made, as far as the watch uploaded it. */
+    Report.Evening evening(LocalDate date, ReportSources sources) {
+        SyncState sync = sources.sync();
         boolean stale = notReadRecently(sync);
+        DayChanges today = sources.day();
         return new Report.Evening(date, stale, warnings(ReportKind.EVENING, stale, "teraz", sync), watch(date, sync),
-            changes(today, titles(today.joined()), titles(today.earned()), List.of()),
-            withoutRanked(current).stream().filter(ReportComposer::atRisk).map(ReportComposer::risk).toList(),
-            ranking(current, reported(endedWeeks, date)));
+            sources.newlyEarned(), changes(today), closing());
+    }
+
+    private String closing() {
+        return EveningNotes.closing(PolishFormat.time(clock.instant(), clock.getZone()));
     }
 
     /** The weekly step challenge has no pace: it is in its own section, never among the plans or the risks. */
@@ -140,6 +122,34 @@ class ReportComposer {
 
     private static boolean ranked(ChallengeView view) {
         return view.source() == ChallengeSource.AD_HOC;
+    }
+
+    /**
+     * The ended weeks first, then the running one, but only while its podium is within reach: otherwise there is
+     * nothing to do about it today.
+     */
+    private List<Report.Ranking> morningRanking(LocalDate date, List<ChallengeView> current,
+                                                List<ChallengeView> endedWeeks) {
+        List<ChallengeView> running = current.stream().filter(view -> podiumInReach(view, date)).toList();
+        return ranking(running, reported(endedWeeks, date.minusDays(1)));
+    }
+
+    /**
+     * On the podium, or the steps missing to it are no more than what the days left bring at the pace of the week so
+     * far.
+     */
+    private static boolean podiumInReach(ChallengeView view, LocalDate date) {
+        Standing standing = view.standing();
+        if (!rankedAndStarted(view) || standing == null) {
+            return false;
+        }
+        if (standing.onPodium() || standing.gap() == null) {
+            return standing.onPodium();
+        }
+        long elapsed = Math.max(ChronoUnit.DAYS.between(view.startDate(), date), 1);
+        long left = Math.max(ChronoUnit.DAYS.between(date, view.endDate()) + 1, 0);
+        BigDecimal perDay = progress(view).divide(BigDecimal.valueOf(elapsed), 3, RoundingMode.HALF_UP);
+        return standing.gap().compareTo(perDay.multiply(BigDecimal.valueOf(left))) <= 0;
     }
 
     /** An ended week is reported while its result is not final, and with the e-mail that follows the final one. */
@@ -263,8 +273,8 @@ class ReportComposer {
         return "Nie udało się %s pobrać danych z Garmina. Poniżej stan z %s.".formatted(when, readAt);
     }
 
-    /** Finished challenges have no progress to report; only the evening e-mail names the day's new ones. */
-    private Report.Changes changes(DayChanges day, List<String> joined, List<String> earned, List<String> missed) {
+    /** Finished challenges have no progress to report. */
+    private Report.Changes changes(DayChanges day) {
         Map<Group, List<DayChanges.Entry>> groups = day.challenges().stream()
             .filter(ReportComposer::measured)
             .filter(entry -> stillOpen(entry, day.date()))
@@ -275,20 +285,7 @@ class ReportComposer {
             entries(groups, Group.UNCHANGED).size(),
             names(entries(groups, Group.INCOMPLETE)),
             names(entries(groups, Group.UNKNOWN)),
-            names(entries(groups, Group.BASELINE)),
-            joined,
-            earned,
-            missed);
-    }
-
-    /** Those first seen yesterday, and those the morning synchronisation found after the last evening one. */
-    private List<String> joined(LocalDate date, DayChanges day, List<ChallengeView> current) {
-        Stream<ChallengeView> thisMorning = current.stream().filter(view -> joinedSeenOn(view, date));
-        return Stream.concat(day.joined().stream(), thisMorning).map(ChallengeTitles::title).distinct().toList();
-    }
-
-    private boolean joinedSeenOn(ChallengeView view, LocalDate date) {
-        return view.joinedSeenAt() != null && dayOf(view.joinedSeenAt()).equals(date);
+            names(entries(groups, Group.BASELINE)));
     }
 
     private Report.Line line(DayChanges.Entry entry) {
@@ -358,26 +355,35 @@ class ReportComposer {
             : PolishFormat.dateTime(progress.baseAt(), clock.getZone());
     }
 
+    /**
+     * Only what deserves attention today: the challenges behind plan that can still be saved, and those close to done
+     * that are missing something. The rest is counted.
+     */
     private static Report.Today today(List<ChallengeView> current) {
+        List<ChallengeView> open = Stream.concat(withStatus(current, PaceStatus.BEHIND), withStatus(current, PaceStatus.ON_TRACK))
+            .filter(ReportComposer::notLost).toList();
+        List<ChallengeView> close = open.stream().filter(ReportComposer::isNear).toList();
         List<Report.Card> behind = withStatus(current, PaceStatus.BEHIND).filter(ReportComposer::notLost)
-            .map(ReportComposer::card).toList();
-        List<Report.Row> onTrack = withStatus(current, PaceStatus.ON_TRACK).filter(ReportComposer::notLost)
-            .map(ReportComposer::row).toList();
-        List<Report.Row> lost = Stream.concat(withStatus(current, PaceStatus.BEHIND), withStatus(current, PaceStatus.ON_TRACK))
-            .filter(ReportComposer::lost).map(ReportComposer::row).toList();
-        return new Report.Today(behind, onTrack, lost,
-            (int) current.stream().filter(ReportComposer::upcoming).count(),
-            (int) withStatus(current, PaceStatus.NOT_APPLICABLE).count());
+            .filter(view -> !isNear(view)).map(ReportComposer::card).toList();
+        int onTrack = (int) withStatus(current, PaceStatus.ON_TRACK).filter(ReportComposer::notLost)
+            .filter(view -> !isNear(view)).count();
+        int lost = (int) Stream.concat(withStatus(current, PaceStatus.BEHIND), withStatus(current, PaceStatus.ON_TRACK))
+            .filter(ReportComposer::lost).count();
+        return new Report.Today(behind, close.stream().map(ReportComposer::nearLine).toList(), onTrack, lost);
     }
 
-    /** Running and not finished, ending today or tomorrow, or behind plan tomorrow without more progress. */
-    private static boolean atRisk(ChallengeView view) {
-        boolean open = startedWith(view, PaceStatus.BEHIND) || startedWith(view, PaceStatus.ON_TRACK);
-        return open && !lost(view) && !withinReach(view)
-            && (view.pace().daysLeft() <= 2 || behindTomorrow(view) || flagged(view));
+    /** One typical session finishes it, or at least nine tenths are made with three days or fewer to go. */
+    private static boolean isNear(ChallengeView view) {
+        return withinReach(view) || percent(view.percent()) >= NEAR_PERCENT && view.pace().daysLeft() <= NEAR_DAYS;
     }
 
-    /** A goal called unrealistic is not at risk: nothing is left to save, so it is no reason to hurry. */
+    private static Report.Near nearLine(ChallengeView view) {
+        return new Report.Near(ChallengeTitles.icon(view), ChallengeTitles.title(view), percent(view.percent()),
+            "Brakuje %s · %s".formatted(PolishFormat.amount(view.pace().remaining(), view.unit()), deadline(view)),
+            forecast(view));
+    }
+
+    /** A goal called unrealistic is nothing to save, so it is no reason to hurry. */
     private static boolean notLost(ChallengeView view) {
         return !lost(view);
     }
@@ -386,25 +392,9 @@ class ReportComposer {
         return view.forecast() != null && view.forecast().status() == ForecastStatus.UNREALISTIC;
     }
 
-    /** One typical session finishes it, so it is no reason to hurry, whatever else would put it on the list. */
+    /** One typical session finishes it, so it is no reason to hurry. */
     private static boolean withinReach(ChallengeView view) {
         return view.forecast() != null && view.forecast().status() == ForecastStatus.WITHIN_REACH;
-    }
-
-    private static boolean flagged(ChallengeView view) {
-        return view.forecast() != null && view.forecast().atRisk();
-    }
-
-    private static boolean behindTomorrow(ChallengeView view) {
-        BigDecimal expectedTomorrow = view.pace().expectedByToday().add(view.pace().plannedPerDay());
-        return progress(view).compareTo(expectedTomorrow) < 0;
-    }
-
-    private static Report.Risk risk(ChallengeView view) {
-        return new Report.Risk(ChallengeTitles.icon(view), ChallengeTitles.title(view), percent(view.percent()),
-            demand(view),
-            "Do celu: %s · %s".formatted(PolishFormat.amount(view.pace().remaining(), view.unit()), lastDay(view)),
-            forecast(view));
     }
 
     /** The finish forecast in words; nothing when there is none or too few days to make one. */
@@ -443,24 +433,6 @@ class ReportComposer {
             : "%s przed końcem".formatted(PolishFormat.days(-forecast.daysLate()));
     }
 
-    /** What is left once today is over, spread over the days after today. */
-    private static String demand(ChallengeView view) {
-        long daysAfterToday = view.pace().daysLeft() - 1;
-        return daysAfterToday == 0
-            ? "dziś " + PolishFormat.amount(view.pace().remaining(), view.unit())
-            : "od jutra %s dziennie".formatted(PolishFormat.amount(
-                view.pace().remaining().divide(BigDecimal.valueOf(daysAfterToday), 3, RoundingMode.HALF_UP),
-                view.unit()));
-    }
-
-    private static String lastDay(ChallengeView view) {
-        return switch (Math.toIntExact(view.pace().daysLeft())) {
-            case 1 -> "kończy się dziś o północy!";
-            case 2 -> "jutro ostatni dzień!";
-            default -> deadline(view);
-        };
-    }
-
     private static BigDecimal progress(ChallengeView view) {
         return view.progress() == null ? BigDecimal.ZERO : view.progress();
     }
@@ -495,11 +467,6 @@ class ReportComposer {
         return view.pace().daysLeft() == 1
             ? "ostatni dzień!"
             : "%s, do %s".formatted(PolishFormat.days(view.pace().daysLeft()), PolishFormat.day(view.endDate()));
-    }
-
-    private static Report.Row row(ChallengeView view) {
-        return new Report.Row(ChallengeTitles.icon(view), ChallengeTitles.title(view), percent(view.percent()),
-            PolishFormat.amount(view.pace().requiredPerDay(), view.unit()), forecast(view));
     }
 
     private static int percent(BigDecimal percent) {

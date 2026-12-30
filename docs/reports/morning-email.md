@@ -45,7 +45,8 @@ contain addresses.
 
 A **scheduled** e-mail that is due checks the watch's
 [last upload](../garmin/integration.md#last-watch-upload). Unless it is recent enough, the report
-waits up to 30 minutes (`watch-wait`), checking every 5 minutes (`watch-poll`), and then sends
+waits up to 30 minutes (`watch-wait`; 15 for the evening e-mail, `evening-watch-wait`, so that it and its retries end
+before midnight), checking every 5 minutes (`watch-poll`), and then sends
 anyway with a warning that the watch has sent nothing new since that time.
 
 | E-mail | Recent enough (owner's decision) |
@@ -72,68 +73,71 @@ the application's banner (the watch check one says progress refreshes only about
 
 ## Content
 
-The data comes from `ChallengeQueryService`: `day(yesterday)`, `current()` (sorted by risk) and
-`syncState()` and `endedWeeks()`, so the weekly step challenge is hidden once Steps Podium is earned, as in the UI.
-Challenge titles and icons are the UI's (`ChallengeTitles` mirrors `frontend/src/format/names.ts`).
+The morning e-mail holds only **what deserves attention today** (owner's decision of 30 December 2026; it used to
+carry yesterday's progress and the whole plan, which the evening e-mail now covers). The data comes from
+`ChallengeQueryService` (`day(yesterday)`, `current()`, `syncState()`, `endedWeeks()`), `AvailableChallengeService`
+and `BadgeService`, gathered once in `ReportSources`, so the weekly step challenge is hidden once Steps Podium is
+earned, as in the UI. Challenge titles and icons are the UI's (`ChallengeTitles` mirrors
+`frontend/src/format/names.ts`).
 
-1. Warnings, when there are any.
-2. **Today's plan** (owner's decision: the ones behind in full, the rest short):
-   - behind: a card each with today's required amount, progress bar, progress and planned
-     percentage, what is left and until when;
-   - on track: one line each with today's required amount;
-   - "Nierealne, nie do nadrobienia": one line each for the challenges whose goal the
-     [forecast](../domain/challenges.md#finish-forecast) calls unrealistic. They are in no other list and are
-     not counted in the subject's "do nadrobienia";
-   - under each card and line the [finish forecast](../domain/challenges.md#finish-forecast) when there is one:
-     "Prognoza: cel 29 grudnia, 2 dni przed końcem", or in red "Zagrożone: ..." when the challenge is flagged
-     (late, no progress), in grey "Nierealne: ..." when its goal is practically out of reach ("Nierealne: brak postępu od początku wyzwania" when nothing was made at all), "W zasięgu: wystarczy jeden aktywny dzień" when one typical session finishes it (not flagged); nothing when there are too few days to tell;
-   - without a measurable pace and not started yet: counted only; finished ones are not mentioned.
-3. **Step ranking** ("Ranking kroków", both e-mails; only while the weekly step challenge is not hidden):
-   - an ended week first ([final result](../domain/challenges.md#final-result)): place and steps, the lead or
-     what was missing to the podium, and "wynik końcowy" or "stan z ostatniego odczytu, wynik jeszcze
-     nieostateczny". It is listed while it is not final (at most 3 days), and once final: in the evening e-mail
-     of that day and the morning e-mail of the next;
-   - the running week: place and steps, the steps missing to the podium or the lead over the 4th place, days
-     left.
+1. Warnings, when there are any. The ones about Garmin access that stopped and about stale data stay in both
+   e-mails.
+2. **"Zdobyte od wieczornego e-maila"**, when there is something: the challenges and followed badges the application
+   **first saw as earned** after the previous e-mail went out ([how it is told](#what-counts-as-earned-since-the-last-e-mail)).
+   The evening e-mail could not name them, and the morning one has no "yesterday" section to catch them.
+3. **"Do uratowania dziś"**: the challenges behind plan that can still be saved with what is needed today, a card
+   each (today's required amount, progress bar, progress and planned percentage, what is left and until when, the
+   [finish forecast](../domain/challenges.md#finish-forecast)). Not among them: a goal the forecast calls unrealistic
+   (nothing to save) and one "within reach" (it is close to done, below).
+4. **"Prawie gotowe"**: running challenges close to done that are missing something: "W zasięgu: wystarczy jeden
+   aktywny dzień" (the remainder fits one typical session), or at least 90% done with three days or fewer to go. Each
+   says what is missing and until when.
+5. One counting line for everything else: "Na dobrej drodze: 2. Poza zasięgiem: 5 (lista w aplikacji)." The challenges on
+   plan and the unrealistic ones are never listed (nothing to do today); a part with a zero count is left out.
+   Challenges not started yet and ones without a measurable pace are not mentioned. Finished ones are not mentioned.
+6. "Wczoraj zakończone bez celu": challenges that ended yesterday without their goal, one line, when there are any. A
+   week of steps is never listed as ended without its goal: its result is in the step ranking.
+7. **Step ranking** ("Ranking kroków"; only while the weekly step challenge is not hidden): an ended week first
+   ([final result](../domain/challenges.md#final-result)): place and steps, the lead or what was missing to the podium,
+   and "wynik końcowy" or "stan z ostatniego odczytu, wynik jeszcze nieostateczny"; listed while it is not final (at most
+   3 days) and in the morning e-mail after it became final. The **running** week only while its podium is within reach:
+   the owner is on the podium, or the steps missing to it are no more than the days left bring at the pace of the week so
+   far. Otherwise there is nothing to do about it today. The evening e-mail has no ranking.
+8. **"Nowe wyzwania"** (since 0.11.0, one line since 0.14.0): the Garmin badge challenges not joined and not hidden
+   ([challenges.md](../domain/challenges.md#available-challenges)), as one line with the count, how many already run
+   and the nearest start: "40 do wyboru, w tym już trwających: 3. Najbliższy start 1 stycznia: „Winter Steps”." The full
+   list is in the application ("Nowe wyzwania", where an unwanted challenge is hidden with "Nie interesuje mnie"); the
+   e-mail says so and that joining happens in Garmin Connect. Nothing when there are none. A failing read of this list is
+   a [Garmin health](../domain/challenges.md#garmin-health) warning like any other.
+9. **"Serie i odznaki"** (since 0.13.0): **one line** with up to three followed streaks and badges, the closest to their
+   target first ([badges.md](../domain/badges.md)), for example
+   `😴 Thirty Good Nights: 9 z 30 dni (30%) · 🧘 Hundred Yoga Sessions: 40 z 100 aktywności (40%)` (illustrative). Left out
+   when nothing is followed or no followed badge has a known progress.
 
-   That challenge is in no other list: not behind, not on track, not at risk, not counted
-   ([challenges.md](../domain/challenges.md#weekly-step-challenge)).
-4. **Yesterday**: progress per challenge still open at the end of that day; then challenges ended
-   without their goal ("can no longer be finished") and newly joined (yesterday or found this morning).
-   Finished challenges (earned by that day or at their goal) are left out entirely; the weekly step
-   challenge stays, it has no step goal. A week of steps is never listed as ended without its goal: its result
-   is in the step ranking section.
+The subject counts what to save and what is close to done ("do uratowania: 2, prawie gotowe: 1"), or says "wszystko
+zgodnie z planem".
 
-Only a delta with `fullDay: true` is shown as yesterday's progress. The others are qualified:
+## What counts as earned since the last e-mail
 
-| Quality | In the e-mail |
-|---------|---------------|
-| `COMPLETE`, `FROM_START` | the value; zeros are only counted ("Bez postępu") |
-| `NOT_CLOSED` | "co najmniej X", the evening reading is missing |
-| `SPANS_DAYS` | "≈ X", includes earlier days since the base reading |
-| `PARTIAL` | "≥ X", counted from the first reading |
-| any of the three with 0 | named as no progress in an incomplete reading |
-| `BASELINE` | named as first reading |
-| `NO_DATA` | named as no data, never as zero |
+Garmin only says **when the goal was reached**, which can be well before the watch uploaded it (reached at 22:30,
+uploaded at 23:40), and a followed badge has only a date. So the e-mails do not go by that time. The synchronisation
+records when the application **first saw** a challenge or badge as earned (`earned_seen_at` on `challenge` and `badge`,
+migration `V11`; set once, again when a repeatable badge is earned again) and each e-mail names what was first seen after
+the **previous e-mail that went out** (the latest `SENT` delivery of either kind, by its `sent_at`). Not the time the
+attempt began: an e-mail reads Garmin after it is claimed, so what that very read finds is named by that e-mail and not
+again by the next one. Only a read that finishes in the seconds between composing and sending an e-mail is missed. So
+every earned challenge or followed badge is named exactly once, in the first e-mail that can know it:
 
-One-time challenges never have readings and are left out of the per-challenge lines.
+- reached before the evening e-mail but seen after it: in the morning e-mail;
+- seen before it: in the evening e-mail only;
+- a followed badge read a day late: named once, by the e-mail after the read;
+- the previous e-mail failed: the one before it counts, so nothing is lost; before the very first e-mail, everything
+  recorded counts.
 
-5. **"Wyzwania, do których nie dołączyłeś"** (morning only, since 0.11.0; owner's decision of 21 December 2026), after the
-   step ranking and before "Yesterday": the Garmin badge challenges not joined and not hidden
-   ([challenges.md](../domain/challenges.md#available-challenges)), **every day** while they are available. Nothing is
-   shown when there are none. The evening e-mail never mentions them.
-   - "Już trwają – każdy dzień zwłoki podnosi potrzebne tempo" first, each with its goal, the end and the days left, and
-     "Trwa od 17 dni. Dołączając dziś potrzebujesz 21,4 km dziennie zamiast 9,7 km na starcie." (the cost of waiting);
-   - then "Startują wkrótce" with "Start za 14 dni.";
-   - a note that joining happens in Garmin Connect and that an unwanted challenge is hidden in the application
-     ("Nowe wyzwania", "Nie interesuje mnie"). A hidden challenge never appears here again.
-   A failing read of this list is a [Garmin health](../domain/challenges.md#garmin-health) warning like any other;
-   while it fails the section shows the list as last read.
-6. **"Serie i odznaki"** (morning only, since 0.13.0), after the offers: **one line** with up to three streaks and
-   badges the owner follows ([badges.md](../domain/badges.md)), the closest to their target first, for example
-   `😴 Thirty Good Nights: 9 z 30 dni (30%) · 🧘 Hundred Yoga Sessions: 40 z 100 aktywności (40%)`
-   (illustrative). Left out when nothing is followed or no followed badge has a known progress. The evening e-mail never
-   mentions it.
+Rows earned before the column existed, challenges found already earned by the first import, and badges first listed long
+after they were earned (more than two days) have no moment and are never named. If the previous e-mail was not the usual
+one (it failed), the heading "Zdobyte od wieczornego e-maila" / "Zdobyte od rana" is a little imprecise; the content is
+right.
 
 ## Sample and tests
 

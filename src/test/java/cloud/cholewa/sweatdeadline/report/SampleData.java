@@ -42,13 +42,13 @@ final class SampleData {
     }
 
     static ReportProperties properties() {
-        return new ReportProperties(false, "0 0 7 * * *", true, "0 0 21 * * *", "from@example.test",
+        return new ReportProperties(false, "0 0 7 * * *", true, "0 0 23 * * *", "from@example.test",
             "to@example.test", "https://app.example.test", Duration.ofSeconds(5), Duration.ofMinutes(10),
-            List.of(Duration.ofMinutes(10), Duration.ofMinutes(20)), Duration.ofMinutes(30), Duration.ofMinutes(5),
-            Duration.ofHours(9), Duration.ofHours(2));
+            List.of(Duration.ofMinutes(10), Duration.ofMinutes(20)), Duration.ofMinutes(30), Duration.ofMinutes(15),
+            Duration.ofMinutes(5), Duration.ofHours(9), Duration.ofHours(2));
     }
 
-    private static final ChallengeView STEPS = view(1, "Step Month", "challenge_total_step_300k_2026_12", 4,
+    static final ChallengeView STEPS = view(1, "Step Month", "challenge_total_step_300k_2026_12", 4,
         ChallengeUnit.STEPS, "300000", "188400", PaceStatus.ON_TRACK, "7971.43", "164516", 14);
     static final ChallengeView RUN = view(2, "Run 50 Miles", "challenge_total_run_50miles_2026_12", 1,
         ChallengeUnit.DISTANCE_M, "80467.2", "31200", PaceStatus.BEHIND, "3519.09", "44127", 14);
@@ -130,14 +130,14 @@ final class SampleData {
 
     private static DayChanges.Entry todayEntry(ChallengeView view, String delta, boolean earlierDays) {
         return new DayChanges.Entry(view, new DayProgress(TODAY, view.progress(), new BigDecimal(delta),
-            DeltaQuality.IN_PROGRESS, TODAY.minusDays(1), at(TODAY.minusDays(1), 23, 45), at(TODAY, 21, 0), false,
+            DeltaQuality.IN_PROGRESS, TODAY.minusDays(1), at(TODAY.minusDays(1), 23, 45), at(TODAY, 23, 0), false,
             earlierDays, false));
     }
 
     /** A challenge first imported this morning: there is no earlier day to count from. */
     static DayChanges.Entry sinceFirstReading(ChallengeView view, String delta) {
         return new DayChanges.Entry(view, new DayProgress(TODAY, view.progress(), new BigDecimal(delta),
-            DeltaQuality.IN_PROGRESS, TODAY, at(TODAY, 6, 40), at(TODAY, 21, 0), false, false, false));
+            DeltaQuality.IN_PROGRESS, TODAY, at(TODAY, 6, 40), at(TODAY, 23, 0), false, false, false));
     }
 
     static SyncState readAt(int hour, int minute) {

@@ -13,7 +13,7 @@
 
 ![GitHub top language](https://img.shields.io/github/languages/top/magikabdul/sweat-deadline?style=plastic)
 ![Java](https://img.shields.io/badge/java-21-yellow?style=plastic)
-![SpringBoot](https://img.shields.io/badge/SpringBoot-4.2.0-blue?style=plastic)
+![SpringBoot](https://img.shields.io/badge/SpringBoot-4.2.1-blue?style=plastic)
 ![React](https://img.shields.io/badge/React-19-61dafb?style=plastic&logo=react)
 ![Vite](https://img.shields.io/badge/Vite-8-646cff?style=plastic&logo=vite)
 [![Coverage](https://sonarcloud.io/api/project_badges/measure?project=magikabdul_sweat-deadline&metric=coverage)](https://sonarcloud.io/summary/new_code?id=magikabdul_sweat-deadline)
@@ -38,8 +38,8 @@ do each day to finish on time. This application:
 - stores a daily snapshot, so it can tell what is new every day,
 - keeps the data fresh by itself: it reads Garmin again when your watch has uploaded something new,
 - shows the challenges of the month in a web UI,
-- sends a morning e-mail at 7:00 with yesterday's progress and a plan for today, and an optional
-  one at 21:00 with today's progress and what is at risk tomorrow.
+- sends a morning e-mail at 7:00 with only what deserves attention today (what can still be saved, what is
+  close to done), and an optional one at 23:00 with the badges earned and the progress made that day.
 
 > **Status:** the features above are built - see [docs/roadmap.md](docs/roadmap.md).
 
@@ -47,7 +47,7 @@ do each day to finish on time. This application:
 
 | Layer    | Technology                                                          |
 |----------|---------------------------------------------------------------------|
-| Backend  | Java 21, Spring Boot 4.2.0, WebFlux (Project Reactor), R2DBC, Flyway |
+| Backend  | Java 21, Spring Boot 4.2.1, WebFlux (Project Reactor), R2DBC, Flyway |
 | Database | PostgreSQL                                                          |
 | Frontend | React 19, TypeScript, Vite 8 - bundled into the same jar            |
 | Mail     | Spring Mail over SMTP                                               |
@@ -93,7 +93,7 @@ For UI work run `npm run dev` in `frontend/`; Vite proxies `/api` to the backend
 | `MAIL_RECIPIENT`    | _(empty)_                     | who gets the morning e-mail |
 | `REPORT_CRON`       | `0 0 7 * * *`                 | morning e-mail (Europe/Warsaw) |
 | `REPORT_EVENING_ENABLED` | `true`                   | send the evening e-mail |
-| `REPORT_EVENING_CRON` | `0 0 21 * * *`              | evening e-mail (Europe/Warsaw) |
+| `REPORT_EVENING_CRON` | `0 0 23 * * *`              | evening e-mail (Europe/Warsaw) |
 | `APP_URL`           | _(empty)_                     | UI address linked from the e-mail |
 | `GARMIN_TOKEN_ENCRYPTION_KEY` | _(empty)_           | AES key of the stored Garmin tokens ([credentials](docs/deployment/credentials.md)) |
 | `GARMIN_BOOTSTRAP_TOKENS` | _(empty)_               | token file of `tools/garmin-login`, imported once |

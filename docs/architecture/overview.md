@@ -9,7 +9,7 @@ Garmin Connect ──(HTTPS)──> garmin ──> challenge ──> PostgreSQL
                                                           │
                                    React UI <── REST API ─┤
                                                           │
-                              SMTP <── report (07:00, 21:00)
+                              SMTP <── report (07:00, 23:00)
 ```
 
 ## Modules (packages under `cloud.cholewa.sweatdeadline`)
@@ -29,7 +29,7 @@ Garmin Connect ──(HTTPS)──> garmin ──> challenge ──> PostgreSQL
 - **Flyway** runs over JDBC at startup; the application itself uses only R2DBC.
 - **Scheduling:** Spring `@Scheduled` with cron in the `Europe/Warsaw` zone (the image sets
   `TZ=Europe/Warsaw`): synchronisations at 06:40 and 23:45, the
-  [automatic refresh](../domain/challenges.md#automatic-refresh) every 5 minutes in the daytime, the e-mails at 07:00 and 21:00, token keep-alive at 03:15
+  [automatic refresh](../domain/challenges.md#automatic-refresh) every 5 minutes in the daytime, the e-mails at 07:00 and 23:00, token keep-alive at 03:15
   ([challenges.md](../domain/challenges.md#schedule)). One replica, so no distributed lock is
   needed; synchronisations are serialised in memory.
 - **Time:** one `Clock` bean in `sweat-deadline.zone`; every "day" (snapshots, deltas, pace) is a

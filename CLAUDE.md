@@ -1,9 +1,9 @@
 # sweat-deadline
 
 Full-stack application that tracks the Garmin Connect challenges of its owner, stores a daily
-snapshot of their progress and sends a morning e-mail (7:00, Europe/Warsaw) with yesterday's
-progress and a plan for today, and an optional evening one (21:00) with today's progress and what is
-at risk tomorrow. Single deployable: Spring Boot backend serving the React UI.
+snapshot of their progress and sends a morning e-mail (7:00, Europe/Warsaw) with only what
+deserves attention today, and an optional evening one (23:00) with the badges earned and the progress
+made that day. Single deployable: Spring Boot backend serving the React UI.
 
 ## Working rules
 
@@ -58,7 +58,7 @@ and waits for their yes; one approval covers only the action named.
 
 ## Stack
 
-Java 21, Spring Boot 4.2.0, WebFlux (Project Reactor), R2DBC + PostgreSQL, Flyway (JDBC only for
+Java 21, Spring Boot 4.2.1, WebFlux (Project Reactor), R2DBC + PostgreSQL, Flyway (JDBC only for
 migrations), Spring Mail, Lombok. Frontend: React 19 + TypeScript + Vite 8 in `frontend/`, built
 by `frontend-maven-plugin` into `target/classes/static`. Maven, single module.
 

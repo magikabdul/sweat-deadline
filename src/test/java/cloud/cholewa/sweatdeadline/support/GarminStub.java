@@ -39,6 +39,7 @@ public final class GarminStub {
     private final Map<String, Deque<Response>> queued = new HashMap<>();
     private final Map<String, Response> defaults = new HashMap<>();
     private final List<Request> requests = new ArrayList<>();
+    private final Map<String, Runnable> hooks = new HashMap<>();
 
     private GarminStub(HttpServer server) {
         this.server = server;
@@ -65,6 +66,12 @@ public final class GarminStub {
         queued.clear();
         defaults.clear();
         requests.clear();
+        hooks.clear();
+    }
+
+    /** Runs {@code action} each time {@code path} is requested, before it is answered (e.g. to move a test clock). */
+    public synchronized void onRequest(String path, Runnable action) {
+        hooks.put(path, action);
     }
 
     public synchronized void respond(String path, int status, String body) {
@@ -91,11 +98,16 @@ public final class GarminStub {
         String path = exchange.getRequestURI().getPath();
         String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
         Response response;
+        Runnable hook;
         synchronized (this) {
+            hook = hooks.get(path);
             requests.add(new Request(exchange.getRequestMethod(), path, exchange.getRequestURI().getQuery(),
                 exchange.getRequestHeaders().getFirst(HttpHeaders.AUTHORIZATION), body));
             Deque<Response> queue = queued.get(path);
             response = queue != null && !queue.isEmpty() ? queue.poll() : defaults.get(path);
+        }
+        if (hook != null) {
+            hook.run();
         }
         Response chosen = response != null ? response : new Response(HttpStatus.NOT_FOUND.value(), "{}", Duration.ZERO);
         if (chosen.delay().isZero()) {

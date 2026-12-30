@@ -12,7 +12,7 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 /**
- * Holds a scheduled e-mail back until the watch has uploaded recently, for at most {@code watch-wait}
+ * Holds a scheduled e-mail back until the watch has uploaded recently, for at most {@code watch-wait} (15 minutes for the evening e-mail)
  * (docs/reports/morning-email.md, "Waiting for the watch").
  */
 @Slf4j
@@ -29,15 +29,15 @@ class WatchWait {
      * over; an empty value when it is not known.
      */
     Mono<Optional<Instant>> await(ReportKind kind) {
-        return Mono.defer(() -> poll(clock.instant().minus(properties.watchMaxAge(kind))));
+        return Mono.defer(() -> poll(kind, clock.instant().minus(properties.watchMaxAge(kind))));
     }
 
-    private Mono<Optional<Instant>> poll(Instant freshFrom) {
+    private Mono<Optional<Instant>> poll(ReportKind kind, Instant freshFrom) {
         return Flux.interval(Duration.ZERO, properties.watchPoll())
             .onBackpressureDrop()
             .concatMap(tick -> lastUpload(), 1)
             .takeUntil(upload -> fresh(upload, freshFrom))
-            .take(properties.watchWait())
+            .take(properties.watchWait(kind))
             .takeLast(1)
             .next()
             .defaultIfEmpty(Optional.empty())

@@ -48,6 +48,8 @@ public class Challenge {
     private Instant lastSeenAt;
     /** Garmin's local time of reaching the goal. */
     private LocalDateTime earnedAt;
+    /** When the application first saw it earned; {@code null} for one earned before that was recorded. */
+    private Instant earnedSeenAt;
     private Instant closedAt;
     private FinalSource finalSource;
 }
