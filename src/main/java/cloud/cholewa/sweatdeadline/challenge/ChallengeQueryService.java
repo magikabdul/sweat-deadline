@@ -56,11 +56,6 @@ public class ChallengeQueryService {
         return LocalDate.now(clock);
     }
 
-    /**
-     * Joined challenges that are upcoming or running, most at risk first: running ones by pace ratio, then the
-     * others by end date. A challenge past its end date is left out even while it is still stored as active, until
-     * the next synchronisation settles its final value.
-     */
     /** The challenges the application first saw earned after that moment, for the e-mails. */
     public Mono<List<EarnedChallenge>> earnedSince(Instant since) {
         return challenges.findByEarnedSeenAtGreaterThan(since)
@@ -72,6 +67,11 @@ public class ChallengeQueryService {
         return new EarnedChallenge(challenge.getBadgeKey(), challenge.getName());
     }
 
+    /**
+     * Joined challenges that are upcoming or running, most at risk first: running ones by pace ratio, then the
+     * others by end date. A challenge past its end date is left out even while it is still stored as active, until
+     * the next synchronisation settles its final value.
+     */
     public Mono<List<ChallengeView>> current() {
         LocalDate today = today();
         // every state is read: an earned Steps Podium hides the weekly challenge even once it left the joined list
