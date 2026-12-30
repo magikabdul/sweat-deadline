@@ -24,7 +24,7 @@ import org.springframework.mail.MailException;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
-import reactor.util.function.Tuple6;
+import reactor.util.function.Tuple8;
 
 /**
  * Sends each kind of e-mail at most once per day: the day and kind are claimed in the database first, so a restart or
@@ -174,17 +174,31 @@ public class ReportService {
 
     private Mono<Report> compose(LocalDate date, ReportKind kind) {
         return Mono.zip(queries.day(kind.summarised(date)), queries.current(), queries.syncState(), queries.endedWeeks(),
-                availableChallenges.reminders(), badges.reported())
+                availableChallenges.reminders(), badges.reported(), badges.earnedSince(date.minusDays(1)),
+                eveningSentAt(date))
+            .map(ReportService::sourcesOf)
             .map(sources -> compose(date, kind, sources));
     }
 
-    private Report compose(LocalDate date, ReportKind kind,
-                           Tuple6<DayChanges, List<ChallengeView>, SyncState, List<ChallengeView>, List<AvailableView>,
-                               List<BadgeView>> sources) {
+    /** When the evening e-mail of the day before went out, to tell what it could not have named. */
+    private Mono<Optional<Instant>> eveningSentAt(LocalDate date) {
+        return deliveries.findByReportDateAndKind(date.minusDays(1), ReportKind.EVENING)
+            .filter(delivery -> delivery.getStatus() == DeliveryStatus.SENT)
+            .map(delivery -> Optional.ofNullable(delivery.getSentAt()))
+            .defaultIfEmpty(Optional.empty());
+    }
+
+    private static ReportSources sourcesOf(
+        Tuple8<DayChanges, List<ChallengeView>, SyncState, List<ChallengeView>, List<AvailableView>, List<BadgeView>,
+            List<BadgeView>, Optional<Instant>> sources) {
+        return new ReportSources(sources.getT1(), sources.getT2(), sources.getT3(), sources.getT4(), sources.getT5(),
+            sources.getT6(), sources.getT7(), sources.getT8().orElse(null));
+    }
+
+    private Report compose(LocalDate date, ReportKind kind, ReportSources sources) {
         return switch (kind) {
-            case MORNING -> composer.morning(date, sources.getT1(), sources.getT2(), sources.getT3(), sources.getT4(),
-                sources.getT5(), sources.getT6());
-            case EVENING -> composer.evening(date, sources.getT1(), sources.getT2(), sources.getT3(), sources.getT4());
+            case MORNING -> composer.morning(date, sources);
+            case EVENING -> composer.evening(date, sources);
         };
     }
 

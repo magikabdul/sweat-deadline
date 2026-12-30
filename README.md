@@ -38,8 +38,8 @@ do each day to finish on time. This application:
 - stores a daily snapshot, so it can tell what is new every day,
 - keeps the data fresh by itself: it reads Garmin again when your watch has uploaded something new,
 - shows the challenges of the month in a web UI,
-- sends a morning e-mail at 7:00 with yesterday's progress and a plan for today, and an optional
-  one at 21:00 with today's progress and what is at risk tomorrow.
+- sends a morning e-mail at 7:00 with only what deserves attention today (what can still be saved, what is
+  close to done), and an optional one at 23:00 with the badges earned and the progress made that day.
 
 > **Status:** the features above are built - see [docs/roadmap.md](docs/roadmap.md).
 
@@ -93,7 +93,7 @@ For UI work run `npm run dev` in `frontend/`; Vite proxies `/api` to the backend
 | `MAIL_RECIPIENT`    | _(empty)_                     | who gets the morning e-mail |
 | `REPORT_CRON`       | `0 0 7 * * *`                 | morning e-mail (Europe/Warsaw) |
 | `REPORT_EVENING_ENABLED` | `true`                   | send the evening e-mail |
-| `REPORT_EVENING_CRON` | `0 0 21 * * *`              | evening e-mail (Europe/Warsaw) |
+| `REPORT_EVENING_CRON` | `0 0 23 * * *`              | evening e-mail (Europe/Warsaw) |
 | `APP_URL`           | _(empty)_                     | UI address linked from the e-mail |
 | `GARMIN_TOKEN_ENCRYPTION_KEY` | _(empty)_           | AES key of the stored Garmin tokens ([credentials](docs/deployment/credentials.md)) |
 | `GARMIN_BOOTSTRAP_TOKENS` | _(empty)_               | token file of `tools/garmin-login`, imported once |

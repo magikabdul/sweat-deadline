@@ -5,6 +5,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -48,6 +49,17 @@ public class BadgeService {
     /** The followed badges with a known progress that are closest to their target, for the morning e-mail. */
     public Mono<List<BadgeView>> reported() {
         return list().map(BadgeList::tracked).map(BadgeService::closest);
+    }
+
+    /** The followed badges earned on or after that day, for the e-mails. */
+    public Mono<List<BadgeView>> earnedSince(LocalDate from) {
+        return list().map(BadgeList::tracked).map(tracked -> earnedFrom(tracked, from));
+    }
+
+    private static List<BadgeView> earnedFrom(List<BadgeView> tracked, LocalDate from) {
+        return tracked.stream()
+            .filter(view -> view.earnedDate() != null && !view.earnedDate().isBefore(from))
+            .toList();
     }
 
     public Mono<BadgeView> track(long id) {

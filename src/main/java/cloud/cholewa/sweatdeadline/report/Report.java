@@ -22,9 +22,16 @@ public sealed interface Report {
 
     ReportKind kind();
 
-    /** Yesterday's progress and today's plan. */
-    record Morning(LocalDate date, boolean stale, List<String> warnings, String watch, Changes yesterday, Today today,
-                   List<Ranking> ranking, Offers offers, List<Streak> streaks) implements Report {
+    /**
+     * What deserves attention today (docs/reports/morning-email.md).
+     *
+     * @param missed   challenges that ended yesterday without their goal
+     * @param overnight challenges and followed badges earned after the evening e-mail went out
+     * @param offers   one line about the challenges not joined; null when there are none
+     */
+    record Morning(LocalDate date, boolean stale, List<String> warnings, String watch, List<String> missed,
+                   List<String> overnight, Today today, List<Ranking> ranking, String offers, List<Streak> streaks)
+        implements Report {
 
         @Override
         public ReportKind kind() {
@@ -33,17 +40,22 @@ public sealed interface Report {
     }
 
     /**
-     * What was done today and what is at risk tomorrow.
+     * What the day brought: the badges earned and the progress made, as far as the watch had uploaded.
      *
-     * @param atRisk challenges ending today or tomorrow, behind plan tomorrow if nothing more is done, or flagged by
-     *               the finish forecast
+     * @param earned  challenges and followed badges earned that day
+     * @param closing the closing note: the time of the figures and where the final result of the day is
      */
-    record Evening(LocalDate date, boolean stale, List<String> warnings, String watch, Changes today, List<Risk> atRisk,
-                   List<Ranking> ranking) implements Report {
+    record Evening(LocalDate date, boolean stale, List<String> warnings, String watch, List<String> earned,
+                   Changes today, String closing) implements Report {
 
         @Override
         public ReportKind kind() {
             return ReportKind.EVENING;
+        }
+
+        /** Nothing earned and nothing made. */
+        public boolean quiet() {
+            return earned.isEmpty() && today.progressed().isEmpty();
         }
     }
 
@@ -55,7 +67,6 @@ public sealed interface Report {
      * @param incomplete challenges with no progress in an incomplete reading, so not known to be zero
      * @param unknown    challenges without a reading that day
      * @param baseline   challenges read for the first time, without a day's figure
-     * @param missed     challenges that ended that day without their goal
      */
     record Changes(
         LocalDate date,
@@ -63,21 +74,17 @@ public sealed interface Report {
         int unchanged,
         List<String> incomplete,
         List<String> unknown,
-        List<String> baseline,
-        List<String> joined,
-        List<String> earned,
-        List<String> missed
+        List<String> baseline
     ) {
     }
 
     /**
-     * @param behind      challenges to catch up, most at risk first
-     * @param onTrack     the others that are running with a pace
-     * @param lost        challenges whose goal is practically out of reach (forecast "unrealistic"): nothing to catch up
-     * @param upcoming    number of challenges not started yet
-     * @param withoutPace number of running challenges that have no measurable pace
+     * @param behind  challenges behind plan that can still be saved with what is needed today, most at risk first
+     * @param near    challenges close to done that are missing something
+     * @param onTrack number of the other running challenges that are on plan
+     * @param lost    number of challenges whose goal is practically out of reach (forecast "unrealistic")
      */
-    record Today(List<Card> behind, List<Row> onTrack, List<Row> lost, int upcoming, int withoutPace) {
+    record Today(List<Card> behind, List<Near> near, int onTrack, int lost) {
     }
 
     /** One challenge's change that day; {@code note} qualifies a figure that is not exactly that day's. */
@@ -99,8 +106,8 @@ public sealed interface Report {
     ) {
     }
 
-    /** A challenge in the short list. */
-    record Row(String icon, String name, int percent, String requiredToday, Forecast forecast) {
+    /** A challenge close to done; {@code missing} says what is left and until when. */
+    record Near(String icon, String name, int percent, String missing, Forecast forecast) {
     }
 
     /**
@@ -108,21 +115,6 @@ public sealed interface Report {
      * challenge has no forecast or too few days to make one.
      */
     record Forecast(String text, boolean warn) {
-    }
-
-    /**
-     * Garmin badge challenges the owner has not joined (morning only): the ones already running first, because every
-     * day of delay raises the pace needed, then the ones that start soon.
-     */
-    record Offers(List<Offer> running, List<Offer> upcoming) {
-
-        boolean isEmpty() {
-            return running.isEmpty() && upcoming.isEmpty();
-        }
-    }
-
-    /** One challenge to join: {@code detail} is its goal and dates, {@code note} what waiting costs or when it starts. */
-    record Offer(String icon, String name, String detail, String note) {
     }
 
     /**
@@ -134,11 +126,5 @@ public sealed interface Report {
 
     /** The weekly step challenge: {@code place} is the owner's place and steps, {@code gap} the way to the podium. */
     record Ranking(String icon, String name, String place, String gap) {
-    }
-
-    /**
-     * A challenge at risk. {@code demand} is what it asks for next, {@code detail} what is left and until when.
-     */
-    record Risk(String icon, String name, int percent, String demand, String detail, Forecast forecast) {
     }
 }

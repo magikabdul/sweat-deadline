@@ -11,7 +11,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import reactor.core.publisher.Flux;
 
 /**
- * The 07:00 and 21:00 reports, and the automatic attempts after a failed send.
+ * The 07:00 and 23:00 reports, and the automatic attempts after a failed send.
  */
 @Slf4j
 @Configuration(proxyBeanMethods = false)
@@ -28,7 +28,7 @@ public class ReportScheduler {
         send(ReportKind.MORNING);
     }
 
-    @Scheduled(cron = "${sweat-deadline.report.evening-cron:0 0 21 * * *}",
+    @Scheduled(cron = "${sweat-deadline.report.evening-cron:0 0 23 * * *}",
         zone = "${sweat-deadline.zone:Europe/Warsaw}")
     public void eveningReport() {
         if (!properties.eveningEnabled()) {

@@ -9,24 +9,26 @@ import cloud.cholewa.sweatdeadline.challenge.ChallengePhase;
 import cloud.cholewa.sweatdeadline.challenge.ChallengeUnit;
 import cloud.cholewa.sweatdeadline.challenge.ChallengeView;
 import cloud.cholewa.sweatdeadline.challenge.DayChanges;
-import cloud.cholewa.sweatdeadline.challenge.GarminSource;
-import cloud.cholewa.sweatdeadline.challenge.SourceProblem;
-import cloud.cholewa.sweatdeadline.garmin.GarminProblem;
-import cloud.cholewa.sweatdeadline.challenge.SyncState;
 import cloud.cholewa.sweatdeadline.challenge.DeltaQuality;
 import cloud.cholewa.sweatdeadline.challenge.Forecast;
 import cloud.cholewa.sweatdeadline.challenge.ForecastStatus;
+import cloud.cholewa.sweatdeadline.challenge.GarminSource;
+import cloud.cholewa.sweatdeadline.challenge.SourceProblem;
 import cloud.cholewa.sweatdeadline.challenge.Standing;
+import cloud.cholewa.sweatdeadline.challenge.SyncState;
 import cloud.cholewa.sweatdeadline.challenge.SyncStatus;
+import cloud.cholewa.sweatdeadline.garmin.GarminProblem;
 import java.math.BigDecimal;
-import java.time.Instant;
-import java.time.LocalDate;
-import java.time.ZoneId;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
@@ -34,30 +36,56 @@ class ReportComposerTest {
 
     private final ReportComposer composer = new ReportComposer(SampleData.CLOCK, SampleData.properties());
 
-    private Report.Morning morning(LocalDate date, DayChanges yesterday, List<ChallengeView> current, SyncState sync,
-                                   List<ChallengeView> endedWeeks) {
-        return composer.morning(date, yesterday, current, sync, endedWeeks, List.of(), List.of());
+    private static ReportSources.ReportSourcesBuilder sources(DayChanges day, List<ChallengeView> current,
+                                                                SyncState sync) {
+        return ReportSources.builder().day(day).current(current).sync(sync);
+    }
+
+    private Report.Morning morning(DayChanges yesterday, List<ChallengeView> current, SyncState sync) {
+        return composer.morning(SampleData.TODAY, sources(yesterday, current, sync).build());
+    }
+
+    private Report.Morning morning(ReportSources sources) {
+        return composer.morning(SampleData.TODAY, sources);
+    }
+
+    private static ReportComposer evening() {
+        return new ReportComposer(Clock.fixed(SampleData.at(SampleData.TODAY, 23, 0), SampleData.WARSAW),
+            SampleData.properties());
+    }
+
+    private static Report.Evening evening(DayChanges today, List<ChallengeView> current, SyncState sync) {
+        return evening().evening(SampleData.TODAY, sources(today, current, sync).build());
     }
 
     @Test
-    void remindsAboutChallengesNotJoinedWithTheRunningOnesFirstAndWhatWaitingCosts() {
-        Report.Morning report = composer.morning(SampleData.TODAY, SampleData.yesterday(), SampleData.current(),
-            SampleData.fresh(), List.of(), SampleData.available(), List.of());
+    void sumsUpTheChallengesNotJoinedInOneLineWithTheNearestStart() {
+        Report.Morning report = morning(sources(SampleData.yesterday(), SampleData.current(), SampleData.fresh())
+            .available(SampleData.available()).build());
 
-        assertThat(report.offers().running()).singleElement().satisfies(offer -> {
-            assertThat(offer.name()).isEqualTo("Bieganie – etap 4");
-            assertThat(offer.detail().replace('\u00a0', ' ')).isEqualTo("Cel: 300 km · do 31 grudnia, zostało 14 dni");
-            assertThat(offer.note().replace('\u00a0', ' ')).isEqualTo(
-                "Trwa od 17 dni. Dołączając dziś potrzebujesz 21,4 km dziennie zamiast 9,7 km na starcie.");
-        });
-        assertThat(report.offers().upcoming()).singleElement().satisfies(offer -> {
-            assertThat(offer.name()).isEqualTo("Miesiąc kroków");
-            assertThat(offer.detail().replace('\u00a0', ' ')).isEqualTo("Cel: 300 000 kroków · od 1 stycznia do 31 stycznia");
-            assertThat(offer.note()).isEqualTo("Start za 14 dni.");
-        });
+        assertThat(report.offers()).isEqualTo(
+            "2 do wyboru, w tym już trwających: 1. Najbliższy start 1 stycznia: „Miesiąc kroków”.");
+    }
+
+    @Test
+    void fortyOffersStayOneLineAndTheListIsLeftToTheApplication() {
+        List<AvailableView> offers = IntStream.rangeClosed(1, 40).mapToObj(ReportComposerTest::offer).toList();
+
+        Report.Morning report = morning(sources(SampleData.yesterday(), SampleData.current(), SampleData.fresh())
+            .available(offers).build());
         ReportMessage message = new ReportRenderer(SampleData.properties()).render(report);
-        assertThat(message.text()).contains("WYZWANIA, DO KTÓRYCH NIE DOŁĄCZYŁEŚ", "Już trwają", "Startują wkrótce");
-        assertThat(message.html()).contains("Wyzwania, do których nie dołączyłeś", "Nie interesuje mnie");
+
+        assertThat(report.offers()).startsWith("40 do wyboru. Najbliższy start 2 stycznia:");
+        assertThat(message.text()).contains("NOWE WYZWANIA", "40 do wyboru", "Pełna lista jest w aplikacji")
+            .doesNotContain("Cel: ", "Start za");
+        assertThat(message.html()).contains("Nowe wyzwania", "40 do wyboru").doesNotContain("Start za");
+    }
+
+    private static AvailableView offer(int number) {
+        return new AvailableView(number, "Step Month", "challenge_total_step_300k_2027_01", 4, ChallengeUnit.STEPS, 5,
+            new BigDecimal("300000"), LocalDate.of(2027, 1, 1).plusDays(number), LocalDate.of(2027, 1, 31),
+            ChallengePhase.UPCOMING, 14L + number, null, 31L, new BigDecimal("9677.419"), new BigDecimal("9677.419"),
+            null, null);
     }
 
     @Test
@@ -66,19 +94,28 @@ class ReportComposerTest {
             ChallengeUnit.STEPS, 5, null, LocalDate.of(2027, 1, 1), null, ChallengePhase.UPCOMING, 14L, null, null,
             null, null, null, null);
 
-        Report.Morning report = composer.morning(SampleData.TODAY, SampleData.yesterday(), SampleData.current(),
-            SampleData.fresh(), List.of(), List.of(open), List.of());
+        Report.Morning report = morning(sources(SampleData.yesterday(), SampleData.current(), SampleData.fresh())
+            .available(List.of(open)).build());
 
-        assertThat(report.offers().upcoming()).singleElement()
-            .satisfies(offer -> assertThat(offer.detail()).isEqualTo("od 1 stycznia"));
+        assertThat(report.offers()).isEqualTo("1 do wyboru. Najbliższy start 1 stycznia: „Miesiąc kroków”.");
+    }
+
+    @Test
+    void saysNothingAboutChallengesNotJoinedWhenThereAreNone() {
+        Report.Morning report = morning(SampleData.yesterday(), SampleData.current(), SampleData.fresh());
+
+        ReportMessage message = new ReportRenderer(SampleData.properties()).render(report);
+
+        assertThat(report.offers()).isNull();
+        assertThat(message.text()).doesNotContain("NOWE WYZWANIA");
+        assertThat(message.html()).doesNotContain("Nowe wyzwania");
     }
 
     @Test
     void sumsUpTheFollowedStreaksInOneLineAndSaysNothingWhenThereAreNone() {
-        Report.Morning with = composer.morning(SampleData.TODAY, SampleData.yesterday(), SampleData.current(),
-            SampleData.fresh(), List.of(), List.of(), streaks());
-        Report.Morning without = morning(SampleData.TODAY, SampleData.yesterday(), SampleData.current(),
-            SampleData.fresh(), List.of());
+        Report.Morning with = morning(sources(SampleData.yesterday(), SampleData.current(), SampleData.fresh())
+            .followed(streaks()).build());
+        Report.Morning without = morning(SampleData.yesterday(), SampleData.current(), SampleData.fresh());
         ReportRenderer renderer = new ReportRenderer(SampleData.properties());
 
         assertThat(with.streaks()).extracting(Report.Streak::name, Report.Streak::progress)
@@ -99,7 +136,7 @@ class ReportComposerTest {
         SyncState sync = new SyncState(null, false, false, fresh.lastRun(), fresh.lastSuccessfulRun(), false,
             List.of(problem), null, null, null);
 
-        Report.Morning report = morning(SampleData.TODAY, SampleData.yesterday(), SampleData.current(), sync, List.of());
+        Report.Morning report = morning(SampleData.yesterday(), SampleData.current(), sync);
 
         assertThat(report.stale()).isFalse();
         assertThat(report.warnings()).singleElement().asString()
@@ -107,13 +144,12 @@ class ReportComposerTest {
     }
 
     @Test
-    void theEveningSaysNothingAboutStreaks() {
-        Report.Evening report = evening().evening(SampleData.TODAY, SampleData.today(), SampleData.current(),
-            SampleData.readAt(20, 59), List.of());
+    void theEveningSaysNothingAboutStreaksOffersOrRisks() {
+        Report.Evening report = evening(SampleData.today(), SampleData.current(), SampleData.readAt(22, 59));
 
         ReportMessage message = new ReportRenderer(SampleData.properties()).render(report);
 
-        assertThat(message.text()).doesNotContain("SERIE I ODZNAKI");
+        assertThat(message.text()).doesNotContain("SERIE I ODZNAKI", "NOWE WYZWANIA", "ZAGROŻONE", "RANKING");
     }
 
     @Test
@@ -144,6 +180,13 @@ class ReportComposerTest {
             .isEqualTo("3 z 10 (jednostka nieznana)");
     }
 
+    @Test
+    void countsTheNounInTheRightPolishForm() {
+        assertThat(PolishFormat.counted(1, "odznaka", "odznaki", "odznak")).isEqualTo("1 odznaka");
+        assertThat(PolishFormat.counted(3, "odznaka", "odznaki", "odznak")).isEqualTo("3 odznaki");
+        assertThat(PolishFormat.counted(5, "odznaka", "odznaki", "odznak")).isEqualTo("5 odznak");
+    }
+
     private static List<BadgeView> streaks() {
         return List.of(
             new BadgeView(1, "Thirty Good Nights", "sleep_30_days", 7, ChallengeUnit.DAYS, 4, BigDecimal.valueOf(30),
@@ -153,84 +196,104 @@ class ReportComposerTest {
                 null));
     }
 
+    private static BadgeView earnedYesterday() {
+        return new BadgeView(4, "Thirty Good Nights", "sleep_30_days", 7, ChallengeUnit.DAYS, 4,
+            BigDecimal.valueOf(30), BigDecimal.valueOf(30), 100, BigDecimal.ZERO, true, 1,
+            SampleData.TODAY.minusDays(1), null, null, null);
+    }
+
+    private static BadgeView earnedBadge(LocalDate earned) {
+        return new BadgeView(3, "Hundred Yoga Sessions", "yoga_100_times", 1, ChallengeUnit.ACTIVITIES, 3,
+            BigDecimal.valueOf(100), BigDecimal.valueOf(100), 100, BigDecimal.ZERO, false, 1, earned, null, null,
+            null);
+    }
+
     @Test
-    void saysNothingAboutChallengesNotJoinedWhenThereAreNone() {
-        Report.Morning report = morning(SampleData.TODAY, SampleData.yesterday(), SampleData.current(),
-            SampleData.fresh(), List.of());
+    void theMorningIsNotAboutYesterdayAtAll() {
+        Report.Morning report = morning(SampleData.yesterday(), SampleData.current(), SampleData.fresh());
 
         ReportMessage message = new ReportRenderer(SampleData.properties()).render(report);
 
-        assertThat(message.text()).doesNotContain("NIE DOŁĄCZYŁEŚ");
-        assertThat(message.html()).doesNotContain("nie dołączyłeś");
+        assertThat(message.text()).doesNotContain("WCZORAJ", "Miesiąc kroków", "Brak danych", "Nowe wyzwania");
+        assertThat(message.html()).doesNotContain("Wczoraj, ", "Brak zanotowanych postępów");
     }
 
     @Test
-    void sortsYesterdayByHowGoodTheFigureIs() {
-        Report.Changes yesterday = morning(SampleData.TODAY, SampleData.yesterday(), SampleData.current(),
-            SampleData.fresh(), List.of()).yesterday();
-
-        assertThat(yesterday.progressed()).extracting(Report.Line::name, Report.Line::note)
-            .containsExactly(
-                tuple("Miesiąc kroków", null),
-                tuple("Bieg na 50 mil", null),
-                tuple("Spalanie kalorii",
-                    "brak wieczornego odczytu, reszta trafi do dzisiejszego wyniku"),
-                tuple("Czas na spacer", "zawiera też wcześniejsze dni, od 15 gru, 23:45"));
-        assertThat(yesterday.progressed()).extracting(Report.Line::amount)
-            .map(amount -> amount.replace('\u00a0', ' '))
-            .containsExactly("+11 240 kroków", "+8,2 km", "co najmniej +310 kcal", "≈ +1 h 10 min");
-        assertThat(yesterday.unchanged()).isEqualTo(1);
-        assertThat(yesterday.unknown()).containsExactly("Medytacje");
-        assertThat(yesterday.baseline()).containsExactly("K2");
-        assertThat(yesterday.incomplete()).containsExactly("Polubienia");
-        assertThat(yesterday.joined()).containsExactly("Spacer weekendowy");
-        assertThat(yesterday.earned()).isEmpty();
-        assertThat(yesterday.missed()).containsExactly("Szybki marsz");
-    }
-
-    @Test
-    void plansTodayWithTheChallengesToCatchUpFirst() {
-        Report.Morning report = morning(SampleData.TODAY, SampleData.yesterday(), SampleData.current(),
-            SampleData.fresh(), List.of());
+    void plansTodayWithTheChallengesToSaveFirstAndTheOnesCloseToDoneApart() {
+        Report.Morning report = morning(SampleData.yesterday(), SampleData.current(), SampleData.fresh());
 
         assertThat(report.stale()).isFalse();
         assertThat(report.warnings()).isEmpty();
         assertThat(report.today().behind()).extracting(Report.Card::name)
-            .containsExactly("Bieg na 50 mil", "Spalanie kalorii", "Aktywny miesiąc");
-        assertThat(report.today().behind().getLast().remaining()).endsWith("ostatni dzień!");
-        assertThat(report.today().onTrack()).extracting(Report.Row::name)
-            .containsExactly("Miesiąc kroków", "Czas na spacer");
-        assertThat(report.today().withoutPace()).isEqualTo(1);
-        assertThat(report.today().upcoming()).isEqualTo(1);
-    }
-
-    @Test
-    void theWeeklyStepsHaveTheirOwnSectionAndNoPlanOrRisk() {
-        List<ChallengeView> current = List.of(SampleData.weekly(
-            new Standing(5, false, new BigDecimal("28408"), new BigDecimal("3412"), null)));
-
-        Report.Morning morning = morning(SampleData.TODAY, SampleData.day(), current, SampleData.fresh(), List.of());
-        Report.Evening evening = composer.evening(SampleData.TODAY, SampleData.day(), current, SampleData.fresh(), List.of());
-
-        assertThat(morning.today().behind()).isEmpty();
-        assertThat(morning.today().onTrack()).isEmpty();
-        assertThat(morning.today().withoutPace()).isZero();
-        assertThat(evening.atRisk()).isEmpty();
-        assertThat(evening.ranking()).isEqualTo(morning.ranking());
-        assertThat(morning.ranking()).singleElement().satisfies(entry -> {
-            assertThat(entry.name()).isEqualTo("Tygodniowe 50 tys. kroków");
-            assertThat(spaced(entry.place())).isEqualTo("5. miejsce · 24 996 kroków");
-            assertThat(spaced(entry.gap())).isEqualTo("Brakuje 3 412 kroków do podium · 3 dni, do 20 grudnia");
+            .containsExactly("Bieg na 50 mil", "Spalanie kalorii");
+        assertThat(report.today().near()).singleElement().satisfies(near -> {
+            assertThat(near.name()).isEqualTo("Aktywny miesiąc");
+            assertThat(near.percent()).isEqualTo(95);
+            assertThat(near.missing()).endsWith("ostatni dzień!").startsWith("Brakuje 1");
         });
+        assertThat(report.today().onTrack()).isEqualTo(2);
+        assertThat(report.today().lost()).isZero();
     }
 
     @Test
-    void onThePodiumTheWeeklyStepsShowTheLead() {
-        Report.Morning report = morning(SampleData.TODAY, SampleData.day(), List.of(SampleData.weekly(
-            new Standing(2, true, new BigDecimal("23756"), new BigDecimal("1240"), null))), SampleData.fresh(), List.of());
+    void theChallengesOnTrackAndOutOfReachAreOnlyCounted() {
+        List<ChallengeView> current = SampleData.current().stream().map(ReportComposerTest::unrealisticRun).toList();
 
-        assertThat(report.ranking()).extracting(entry -> spaced(entry.gap()))
-            .containsExactly("Przewaga 1 240 kroków nad 4. miejscem · 3 dni, do 20 grudnia");
+        Report.Morning report = morning(SampleData.yesterday(), current, SampleData.fresh());
+        ReportMessage message = new ReportRenderer(SampleData.properties()).render(report);
+
+        assertThat(report.today().lost()).isEqualTo(1);
+        assertThat(report.today().behind()).extracting(Report.Card::name).containsExactly("Spalanie kalorii");
+        assertThat(message.text()).contains("Na dobrej drodze: 2. Poza zasięgiem: 1 (lista w aplikacji).")
+            .doesNotContain("Bieg na 50 mil");
+        assertThat(message.html()).contains("Na dobrej drodze: 2. Poza zasięgiem: 1");
+    }
+
+    @Test
+    void aGoalWithinReachOfOneSessionIsCloseToDoneNotToSave() {
+        List<ChallengeView> current = SampleData.current().stream().map(ReportComposerTest::withinReachRun).toList();
+
+        Report.Morning report = morning(SampleData.yesterday(), current, SampleData.fresh());
+
+        assertThat(report.today().behind()).extracting(Report.Card::name).containsExactly("Spalanie kalorii");
+        Report.Near near = report.today().near().stream().filter(entry -> entry.name().equals("Bieg na 50 mil"))
+            .findFirst().orElseThrow();
+        assertThat(near.forecast().warn()).isFalse();
+        assertThat(near.forecast().text()).isEqualTo("W zasięgu: wystarczy jeden aktywny dzień");
+    }
+
+    @Test
+    void sayInTheMorningWhenTheGoalIsLateAndNothingOtherwise() {
+        List<ChallengeView> current = SampleData.current().stream().map(ReportComposerTest::forecasted).toList();
+
+        Report.Morning report = morning(SampleData.yesterday(), current, SampleData.fresh());
+
+        Report.Card run = report.today().behind().getFirst();
+        assertThat(run.forecast().warn()).isTrue();
+        assertThat(run.forecast().text())
+            .isEqualTo("Zagrożone: przy obecnym tempie cel dopiero 5 stycznia, 5 dni po terminie");
+        ReportMessage message = new ReportRenderer(SampleData.properties()).render(report);
+        assertThat(message.text()).contains("Zagrożone: przy obecnym tempie cel dopiero 5 stycznia");
+        assertThat(message.html()).contains("Zagrożone: przy obecnym tempie cel dopiero 5 stycznia");
+    }
+
+    @Test
+    void theSubjectCountsWhatToSaveAndWhatIsCloseToDone() {
+        Report.Morning report = morning(SampleData.yesterday(), SampleData.current(), SampleData.fresh());
+
+        ReportMessage message = new ReportRenderer(SampleData.properties()).render(report);
+
+        assertThat(message.subject()).isEqualTo("Sweat Deadline · 18 grudnia: do uratowania: 2, prawie gotowe: 1");
+    }
+
+    @Test
+    void aChallengeThatEndedWithoutItsGoalIsNamedInTheMorning() {
+        Report.Morning report = morning(SampleData.yesterday(), SampleData.current(), SampleData.fresh());
+
+        ReportMessage message = new ReportRenderer(SampleData.properties()).render(report);
+
+        assertThat(report.missed()).containsExactly("Szybki marsz");
+        assertThat(message.text()).contains("Wczoraj zakończone bez celu: Szybki marsz");
     }
 
     @Test
@@ -239,9 +302,48 @@ class ReportComposerTest {
             List.of(SampleData.weekly(new Standing(5, false, new BigDecimal("28408"), new BigDecimal("3412"), null))),
             List.of());
 
-        Report.Morning report = morning(SampleData.TODAY, ended, List.of(), SampleData.fresh(), List.of());
+        Report.Morning report = morning(ended, List.of(), SampleData.fresh());
 
-        assertThat(report.yesterday().missed()).isEmpty();
+        assertThat(report.missed()).isEmpty();
+    }
+
+    @Test
+    void theWeeklyStepsHaveTheirOwnSectionAndNoPlan() {
+        List<ChallengeView> current = List.of(SampleData.weekly(
+            new Standing(5, false, new BigDecimal("28408"), new BigDecimal("3412"), null)));
+
+        Report.Morning morning = morning(SampleData.day(), current, SampleData.fresh());
+        Report.Evening evening = evening(SampleData.day(), current, SampleData.fresh());
+        ReportMessage message = new ReportRenderer(SampleData.properties()).render(evening);
+
+        assertThat(morning.today().behind()).isEmpty();
+        assertThat(morning.today().near()).isEmpty();
+        assertThat(morning.today().onTrack()).isZero();
+        assertThat(message.text()).doesNotContain("RANKING");
+        assertThat(morning.ranking()).singleElement().satisfies(entry -> {
+            assertThat(entry.name()).isEqualTo("Tygodniowe 50 tys. kroków");
+            assertThat(spaced(entry.place())).isEqualTo("5. miejsce · 24 996 kroków");
+            assertThat(spaced(entry.gap())).isEqualTo("Brakuje 3 412 kroków do podium · 3 dni, do 20 grudnia");
+        });
+    }
+
+    @Test
+    void aRunningWeekIsLeftOutWhileThePodiumIsOutOfReach() {
+        List<ChallengeView> current = List.of(SampleData.weekly(
+            new Standing(9, false, new BigDecimal("80000"), new BigDecimal("60000"), null)));
+
+        Report.Morning report = morning(SampleData.day(), current, SampleData.fresh());
+
+        assertThat(report.ranking()).isEmpty();
+    }
+
+    @Test
+    void onThePodiumTheWeeklyStepsShowTheLead() {
+        Report.Morning report = morning(SampleData.day(), List.of(SampleData.weekly(
+            new Standing(2, true, new BigDecimal("23756"), new BigDecimal("1240"), null))), SampleData.fresh());
+
+        assertThat(report.ranking()).extracting(entry -> spaced(entry.gap()))
+            .containsExactly("Przewaga 1 240 kroków nad 4. miejscem · 3 dni, do 20 grudnia");
     }
 
     @Test
@@ -249,7 +351,8 @@ class ReportComposerTest {
         List<ChallengeView> ended = List.of(SampleData.endedWeek(
             new Standing(5, false, new BigDecimal("28408"), new BigDecimal("3412"), null)));
 
-        Report.Morning report = morning(SampleData.TODAY, SampleData.day(), List.of(), SampleData.fresh(), ended);
+        Report.Morning report = morning(sources(SampleData.day(), List.of(), SampleData.fresh())
+            .endedWeeks(ended).build());
 
         assertThat(report.ranking()).singleElement().satisfies(entry -> assertThat(spaced(entry.gap())).isEqualTo(
             "Poza podium, do podium zabrakło 3 412 kroków · tydzień do 17 grudnia, "
@@ -257,31 +360,62 @@ class ReportComposerTest {
     }
 
     @Test
-    void theFinalResultIsReportedOnceByEachKindOfEmail() {
+    void theFinalResultIsReportedInTheMorning() {
         Instant yesterdayAfternoon = SampleData.TODAY.minusDays(1).atTime(12, 45).atZone(ZoneId.of("Europe/Warsaw"))
             .toInstant();
         List<ChallengeView> ended = List.of(SampleData.endedWeek(
             new Standing(2, true, new BigDecimal("23756"), new BigDecimal("1240"), yesterdayAfternoon)));
 
-        Report.Morning morning = morning(SampleData.TODAY, SampleData.day(), List.of(), SampleData.fresh(), ended);
-        Report.Evening evening = composer.evening(SampleData.TODAY, SampleData.day(), List.of(), SampleData.fresh(), ended);
+        Report.Morning morning = morning(sources(SampleData.day(), List.of(), SampleData.fresh())
+            .endedWeeks(ended).build());
 
         assertThat(morning.ranking()).singleElement().satisfies(entry -> {
             assertThat(spaced(entry.place())).isEqualTo("2. miejsce · 24 996 kroków");
             assertThat(spaced(entry.gap())).isEqualTo(
                 "Na podium, przewaga 1 240 kroków nad 4. miejscem · tydzień do 17 grudnia, wynik końcowy");
         });
-        // the evening e-mail of that day already had it
-        assertThat(evening.ranking()).isEmpty();
     }
 
-    private static List<ChallengeView> withWeekly() {
-        return Stream.concat(SampleData.current().stream(), Stream.of(SampleData.weekly(
-            new Standing(5, false, new BigDecimal("28408"), new BigDecimal("3412"), null)))).toList();
+    @Test
+    void namesWhatWasEarnedAfterTheEveningEmailWentOut() {
+        LocalDateTime lateYesterday = SampleData.TODAY.minusDays(1).atTime(23, 30);
+        LocalDateTime earlyYesterday = SampleData.TODAY.minusDays(1).atTime(22, 0);
+        ChallengeView late = SampleData.earnedAt(SampleData.CALORIES, lateYesterday);
+        ChallengeView early = SampleData.earnedAt(SampleData.RUN, earlyYesterday);
+        ChallengeView thisNight = SampleData.earnedAt(SampleData.STEPS, SampleData.TODAY.atTime(2, 10));
+        DayChanges yesterday = new DayChanges(SampleData.TODAY.minusDays(1), List.of(), List.of(), List.of(late, early),
+            List.of(), List.of());
+
+        Report.Morning report = morning(sources(yesterday, List.of(thisNight), SampleData.fresh())
+            .eveningSentAt(SampleData.at(SampleData.TODAY.minusDays(1), 23, 10))
+            .earnedBadges(List.of(earnedBadge(SampleData.TODAY))).build());
+        ReportMessage message = new ReportRenderer(SampleData.properties()).render(report);
+
+        assertThat(report.overnight()).containsExactly("Spalanie kalorii", "Miesiąc kroków", "Hundred Yoga Sessions");
+        assertThat(message.text()).contains("ZDOBYTE W NOCY", "🏅 Spalanie kalorii");
+        assertThat(message.html()).contains("Zdobyte w nocy");
     }
 
-    private static List<ChallengeView> withForecasts(List<ChallengeView> views) {
-        return views.stream().map(ReportComposerTest::forecasted).toList();
+    @Test
+    void withoutAnEveningEmailEverythingEarnedYesterdayIsNamed() {
+        ChallengeView early = SampleData.earnedAt(SampleData.RUN, SampleData.TODAY.minusDays(1).atTime(9, 0));
+        DayChanges yesterday = new DayChanges(SampleData.TODAY.minusDays(1), List.of(), List.of(), List.of(early),
+            List.of(), List.of());
+
+        Report.Morning report = morning(yesterday, List.of(), SampleData.fresh());
+
+        assertThat(report.overnight()).containsExactly("Bieg na 50 mil");
+    }
+
+    @Test
+    void saysNothingOvernightWhenNothingWasEarned() {
+        Report.Morning report = morning(SampleData.day(), SampleData.current(), SampleData.fresh());
+
+        ReportMessage message = new ReportRenderer(SampleData.properties()).render(report);
+
+        assertThat(report.overnight()).isEmpty();
+        assertThat(message.text()).doesNotContain("ZDOBYTE W NOCY");
+        assertThat(message.html()).doesNotContain("Zdobyte w nocy");
     }
 
     private static String spaced(String text) {
@@ -294,18 +428,16 @@ class ReportComposerTest {
             SampleData.entry(SampleData.CARDIO, DeltaQuality.COMPLETE, "600"),
             SampleData.entry(SampleData.CARDIO, DeltaQuality.NO_DATA, null));
 
-        Report.Changes yesterday = morning(SampleData.TODAY, finished, List.of(), SampleData.fresh(), List.of())
-            .yesterday();
+        Report.Changes today = evening(finished, List.of(), SampleData.readAt(22, 59)).today();
 
-        assertThat(yesterday.progressed()).isEmpty();
-        assertThat(yesterday.unknown()).isEmpty();
-        assertThat(yesterday.unchanged()).isZero();
+        assertThat(today.progressed()).isEmpty();
+        assertThat(today.unknown()).isEmpty();
+        assertThat(today.unchanged()).isZero();
     }
 
     @Test
     void warnsWhenGarminWasNotReadToday() {
-        Report.Morning report = morning(SampleData.TODAY, SampleData.yesterday(), SampleData.current(),
-            SampleData.staleAndLoggedOut(), List.of());
+        Report.Morning report = morning(SampleData.yesterday(), SampleData.current(), SampleData.staleAndLoggedOut());
 
         assertThat(report.stale()).isTrue();
         assertThat(report.warnings()).hasSize(2);
@@ -318,35 +450,36 @@ class ReportComposerTest {
         DayChanges nothing = new DayChanges(SampleData.TODAY.minusDays(1), List.of(), List.of(), List.of(), List.of(),
             List.of());
 
-        assertThat(morning(SampleData.TODAY, nothing, List.of(), SampleData.read(SyncStatus.PARTIAL), List.of()).warnings())
+        assertThat(morning(nothing, List.of(), SampleData.read(SyncStatus.PARTIAL)).warnings())
             .singleElement().asString().contains("niepełna");
-        assertThat(morning(SampleData.TODAY, nothing, List.of(), SampleData.neverRead(), List.of()).warnings())
+        assertThat(morning(nothing, List.of(), SampleData.neverRead()).warnings())
             .singleElement().asString().contains("żadnych danych");
     }
 
     /** Also leaves the sample the owner reviews in target/report-sample. */
     @Test
     void rendersBothBodies() throws Exception {
-        Report.Morning report = composer.morning(SampleData.TODAY, SampleData.yesterday(), withForecasts(withWeekly()),
-            SampleData.fresh(), List.of(), SampleData.available(), streaks());
+        Report.Morning report = morning(sources(SampleData.yesterday(), withForecasts(withWeekly()), SampleData.fresh())
+            .available(SampleData.available()).followed(streaks()).build());
         ReportRenderer renderer = new ReportRenderer(SampleData.properties());
 
         ReportMessage message = renderer.render(report);
 
-        assertThat(message.subject()).isEqualTo("Sweat Deadline · 18 grudnia: do nadrobienia: 3");
-        assertThat(message.text()).contains("PLAN NA DZIŚ", "Bieg na 50 mil", "Brak danych (to nie znaczy zero): Medytacje",
-            "RANKING KROKÓW", "do podium", "SERIE I ODZNAKI",
-            "Thirty Good Nights: 9 z 30 dni (30%) · ");
-        assertThat(message.html()).contains("Plan na dziś", "Miesiąc kroków", "https://app.example.test", "Serie i odznaki");
+        assertThat(message.subject()).isEqualTo("Sweat Deadline · 18 grudnia: do uratowania: 2, prawie gotowe: 1");
+        assertThat(message.text()).contains("DO URATOWANIA DZIŚ", "Bieg na 50 mil", "PRAWIE GOTOWE", "RANKING KROKÓW",
+            "do podium", "NOWE WYZWANIA", "SERIE I ODZNAKI", "Thirty Good Nights: 9 z 30 dni (30%) · ");
+        assertThat(message.html()).contains("Do uratowania dziś", "Prawie gotowe", "https://app.example.test",
+            "Serie i odznaki");
         Path sample = Files.createDirectories(Path.of("target", "report-sample"));
         Files.writeString(sample.resolve("report.html"), message.html(), StandardCharsets.UTF_8);
         Files.writeString(sample.resolve("report.txt"), message.subject() + "\n\n" + message.text(), StandardCharsets.UTF_8);
     }
 
     @Test
-    void sumsUpTheEveningWithWhatIsAtRiskTomorrow() {
-        Report.Evening report = evening().evening(SampleData.TODAY, SampleData.today(), SampleData.current(),
-            SampleData.readAt(20, 59), List.of());
+    void sumsUpTheEveningWithTheBadgesEarnedAndTheProgressMade() {
+        Report.Evening report = evening().evening(SampleData.TODAY, sources(SampleData.today(), SampleData.current(),
+            SampleData.readAt(22, 59)).earnedBadges(List.of(earnedBadge(SampleData.TODAY),
+            earnedYesterday())).build());
 
         assertThat(report.stale()).isFalse();
         assertThat(report.warnings()).isEmpty();
@@ -354,20 +487,17 @@ class ReportComposerTest {
             .containsExactly(tuple("Miesiąc kroków", null), tuple("Bieg na 50 mil", null),
                 tuple("Czas na spacer", "zawiera też wcześniejsze dni, od 17 gru, 23:45"));
         assertThat(report.today().unchanged()).isEqualTo(2);
-        assertThat(report.today().earned()).containsExactly("Intensywne cardio");
-        assertThat(report.today().missed()).isEmpty();
-        assertThat(report.atRisk()).extracting(Report.Risk::name)
-            .containsExactly("Bieg na 50 mil", "Spalanie kalorii", "Aktywny miesiąc");
-        assertThat(report.atRisk().getFirst().demand()).startsWith("od jutra").endsWith("dziennie");
-        assertThat(report.atRisk().getLast().detail()).endsWith("kończy się dziś o północy!");
+        assertThat(report.earned()).containsExactly("Intensywne cardio", "Hundred Yoga Sessions");
+        assertThat(report.quiet()).isFalse();
+        assertThat(report.closing()).startsWith("Stan na 23:00").contains("Dziś i wczoraj");
     }
 
     @Test
     void qualifiesAnEveningFigureCountedOnlyFromTheFirstReadingOfTheDay() {
-        Report.Evening report = evening().evening(SampleData.TODAY,
+        Report.Evening report = evening(
             SampleData.day(SampleData.sinceFirstReading(SampleData.RUN, "3000"),
                 SampleData.sinceFirstReading(SampleData.CALORIES, "0")),
-            List.of(), SampleData.readAt(20, 59), List.of());
+            List.of(), SampleData.readAt(22, 59));
 
         assertThat(report.today().progressed()).singleElement().satisfies(line -> {
             assertThat(line.amount()).startsWith("≥ +");
@@ -379,8 +509,7 @@ class ReportComposerTest {
 
     @Test
     void callsTheEveningFiguresStaleWhenOnlyTheMorningReadWorked() {
-        Report.Evening report = evening().evening(SampleData.TODAY, SampleData.today(), List.of(),
-            SampleData.readAt(6, 40), List.of());
+        Report.Evening report = evening(SampleData.today(), List.of(), SampleData.readAt(6, 40));
 
         assertThat(report.stale()).isTrue();
         assertThat(report.warnings()).singleElement().asString().contains("Nie udało się teraz pobrać", "06:40");
@@ -389,14 +518,15 @@ class ReportComposerTest {
     /** Also leaves the sample the owner reviews in target/report-sample. */
     @Test
     void rendersTheEveningBodies() throws Exception {
-        Report report = evening().evening(SampleData.TODAY, SampleData.today(), withForecasts(withWeekly()),
-            SampleData.readAt(20, 59), List.of());
+        Report report = evening().evening(SampleData.TODAY, sources(SampleData.today(), withForecasts(withWeekly()),
+            SampleData.readAt(22, 59)).earnedBadges(List.of(earnedBadge(SampleData.TODAY))).build());
 
         ReportMessage message = new ReportRenderer(SampleData.properties()).render(report);
 
-        assertThat(message.subject()).isEqualTo("Sweat Deadline · 18 grudnia wieczorem: zagrożone jutro: 3");
-        assertThat(message.text()).contains("DZIŚ, 18 grudnia", "ZAGROŻONE JUTRO", "zegarek");
-        assertThat(message.html()).contains("Dziś, 18 grudnia", "Ranking kroków", "Zagrożone jutro", "od jutra");
+        assertThat(message.subject())
+            .isEqualTo("Sweat Deadline · 18 grudnia wieczorem: 2 odznaki, ruch w 3 wyzwaniach");
+        assertThat(message.text()).contains("ZDOBYTE DZIŚ", "🏅 Intensywne cardio", "POSTĘP DZIŚ", "Stan na 23:00", "zegarek");
+        assertThat(message.html()).contains("Zdobyte dziś", "Postęp dziś", "Dziś i wczoraj");
         Path sample = Files.createDirectories(Path.of("target", "report-sample"));
         Files.writeString(sample.resolve("evening.html"), message.html(), StandardCharsets.UTF_8);
         Files.writeString(sample.resolve("evening.txt"), message.subject() + "\n\n" + message.text(),
@@ -404,97 +534,36 @@ class ReportComposerTest {
     }
 
     @Test
-    void saysSoWhenNothingIsAtRisk() {
-        Report report = evening().evening(SampleData.TODAY, SampleData.day(), List.of(), SampleData.readAt(20, 59), List.of());
+    void aQuietEveningIsStillSentAndSaysSo() {
+        Report.Evening report = evening(SampleData.day(), List.of(), SampleData.readAt(22, 59));
 
         ReportMessage message = new ReportRenderer(SampleData.properties()).render(report);
 
-        assertThat(message.subject()).endsWith("nic nie jest zagrożone");
-        assertThat(message.text()).contains("Nic nie jest zagrożone");
-        assertThat(message.html()).contains("Nic nie jest zagrożone");
+        assertThat(report.quiet()).isTrue();
+        assertThat(message.subject()).endsWith("bez odznak i bez postępu");
+        assertThat(message.text()).contains("Dziś bez odznak i bez postępu.").doesNotContain("ZDOBYTE");
+        assertThat(message.html()).contains("Dziś bez odznak i bez postępu.");
     }
 
     @Test
-    void sayInTheMorningWhenTheGoalIsReachedAndWhatIsAtRisk() {
-        List<ChallengeView> current = SampleData.current().stream().map(ReportComposerTest::forecasted).toList();
+    void anEveningWithOnlyABadgeIsNotQuiet() {
+        Report.Evening report = evening().evening(SampleData.TODAY, sources(SampleData.day(), List.of(),
+            SampleData.readAt(22, 59)).earnedBadges(List.of(earnedBadge(SampleData.TODAY))).build());
 
-        Report.Morning report = morning(SampleData.TODAY, SampleData.yesterday(), current, SampleData.fresh(),
-            List.of());
-
-        Report.Card run = report.today().behind().getFirst();
-        assertThat(run.forecast().warn()).isTrue();
-        assertThat(run.forecast().text())
-            .isEqualTo("Zagrożone: przy obecnym tempie cel dopiero 5 stycznia, 5 dni po terminie");
-        Report.Row steps = report.today().onTrack().getFirst();
-        assertThat(steps.forecast().warn()).isFalse();
-        assertThat(steps.forecast().text()).isEqualTo("Prognoza: cel 29 grudnia, 2 dni przed końcem");
-        assertThat(report.today().onTrack().getLast().forecast()).isNull();
         ReportMessage message = new ReportRenderer(SampleData.properties()).render(report);
-        assertThat(message.text()).contains("Zagrożone: przy obecnym tempie cel dopiero 5 stycznia");
-        assertThat(message.html()).contains("Prognoza: cel 29 grudnia, 2 dni przed końcem");
+
+        assertThat(report.quiet()).isFalse();
+        assertThat(message.subject()).endsWith("1 odznaka");
+        assertThat(message.text()).doesNotContain("Dziś bez odznak");
     }
 
-    @Test
-    void aForecastFlagPutsAChallengeOnTheEveningRiskList() {
-        List<ChallengeView> current = SampleData.current().stream().map(ReportComposerTest::lateSteps).toList();
-
-        Report.Evening report = evening().evening(SampleData.TODAY, SampleData.today(), current,
-            SampleData.readAt(20, 59), List.of());
-
-        assertThat(report.atRisk()).extracting(Report.Risk::name)
-            .containsExactly("Bieg na 50 mil", "Spalanie kalorii", "Aktywny miesiąc", "Miesiąc kroków");
-        assertThat(report.atRisk().getLast().forecast().text()).contains("po terminie");
+    private static List<ChallengeView> withWeekly() {
+        return Stream.concat(SampleData.current().stream(), Stream.of(SampleData.weekly(
+            new Standing(5, false, new BigDecimal("28408"), new BigDecimal("3412"), null)))).toList();
     }
 
-    /** The run is late, the steps are on time, the walk has too few days. */
-    private static ChallengeView lateSteps(ChallengeView view) {
-        return view.name().equals("Step Month")
-            ? SampleData.withForecast(view, new Forecast(ForecastStatus.LATE, true, SampleData.TODAY.plusDays(20), 7L,
-            new BigDecimal("900"), 7, false))
-            : view;
-    }
-
-    @Test
-    void anUnrealisticGoalIsNamedSoAndIsNotOnTheEveningRiskList() {
-        List<ChallengeView> current = SampleData.current().stream().map(ReportComposerTest::unrealisticRun).toList();
-
-        Report.Evening evening = evening().evening(SampleData.TODAY, SampleData.today(), current,
-            SampleData.readAt(20, 59), List.of());
-        Report.Morning morning = morning(SampleData.TODAY, SampleData.yesterday(), current,
-            SampleData.fresh(), List.of());
-
-        assertThat(evening.atRisk()).extracting(Report.Risk::name)
-            .contains("Spalanie kalorii").doesNotContain("Bieg na 50 mil");
-        Report.Forecast note = morning.today().lost().getFirst().forecast();
-        assertThat(note.warn()).isFalse();
-        assertThat(note.text()).startsWith("Nierealne: potrzeba");
-        assertThat(morning.today().behind()).extracting(Report.Card::name)
-            .contains("Spalanie kalorii").doesNotContain("Bieg na 50 mil");
-        assertThat(morning.today().lost()).extracting(Report.Row::name).containsExactly("Bieg na 50 mil");
-    }
-
-    @Test
-    void aGoalWithinReachOfOneSessionIsNotFlaggedAndSaysSo() {
-        List<ChallengeView> current = SampleData.current().stream().map(ReportComposerTest::withinReachRun).toList();
-
-        Report.Morning morning = morning(SampleData.TODAY, SampleData.yesterday(), current,
-            SampleData.fresh(), List.of());
-
-        Report.Forecast note = morning.today().behind().stream().filter(card -> card.name().equals("Bieg na 50 mil"))
-            .findFirst().orElseThrow().forecast();
-        assertThat(note.warn()).isFalse();
-        assertThat(note.text()).isEqualTo("W zasięgu: wystarczy jeden aktywny dzień");
-    }
-
-    @Test
-    void aGoalWithinReachIsNotOnTheEveningRiskList() {
-        List<ChallengeView> current = SampleData.current().stream().map(ReportComposerTest::withinReachRun).toList();
-
-        Report.Evening evening = evening().evening(SampleData.TODAY, SampleData.today(), current,
-            SampleData.readAt(20, 59), List.of());
-
-        assertThat(evening.atRisk()).extracting(Report.Risk::name)
-            .contains("Spalanie kalorii").doesNotContain("Bieg na 50 mil");
+    private static List<ChallengeView> withForecasts(List<ChallengeView> views) {
+        return views.stream().map(ReportComposerTest::forecasted).toList();
     }
 
     private static ChallengeView withinReachRun(ChallengeView view) {
@@ -523,20 +592,18 @@ class ReportComposerTest {
         };
     }
 
-    private static ReportComposer evening() {
-        return new ReportComposer(Clock.fixed(SampleData.at(SampleData.TODAY, 21, 0), SampleData.WARSAW), SampleData.properties());
-    }
-
     @Test
     void escapesNamesAndShowsStaleDataInTheSubject() {
-        Report.Morning report = morning(SampleData.TODAY,
+        Report.Evening evening = evening(
             SampleData.day(SampleData.entry(SampleData.unknown("<b>Own & new</b>"), DeltaQuality.COMPLETE, "1")),
-            List.of(), SampleData.neverRead(), List.of());
+            List.of(), SampleData.neverRead());
+        Report.Morning morning = morning(SampleData.day(), List.of(), SampleData.neverRead());
 
-        ReportMessage message = new ReportRenderer(SampleData.properties()).render(report);
+        ReportMessage message = new ReportRenderer(SampleData.properties()).render(evening);
+        ReportMessage morningMessage = new ReportRenderer(SampleData.properties()).render(morning);
 
         assertThat(message.html()).contains("&lt;b&gt;Own &amp; new&lt;/b&gt;").doesNotContain("<b>Own");
-        assertThat(message.subject()).contains("nieaktualne dane", "wszystko zgodnie z planem");
-        assertThat(message.text()).contains("Nic do nadrobienia.");
+        assertThat(morningMessage.subject()).contains("nieaktualne dane", "wszystko zgodnie z planem");
+        assertThat(morningMessage.text()).contains("Nic do nadrobienia.");
     }
 }

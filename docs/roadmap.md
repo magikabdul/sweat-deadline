@@ -29,7 +29,8 @@ Each step ends with its own release and cluster deployment, see the definition o
 To be discussed in detail once the MVP works:
 
 - Evening summary as an optional second e-mail, with automatic retries of a failed send. _(done: 0.5.0,
-  [reports/evening-email.md](reports/evening-email.md); the first scheduled 21:00 send is still to be seen)_
+  [reports/evening-email.md](reports/evening-email.md); moved to 23:00 and reduced to the badges earned and the
+  progress made in 0.14.0, together with a morning e-mail of only what deserves attention)_
 - Data fresh by itself: watch check and refresh on change, e-mails waiting for the watch; toasts and
   denser views. _(0.6.0; see [domain/challenges.md](domain/challenges.md#automatic-refresh))_
 - Weekly step challenge: show the place in the ranking, since what counts is the podium and not the
@@ -52,6 +53,11 @@ To be discussed in detail once the MVP works:
   only hourly (owner's request, 21 December 2026). _(done: 0.12.0, see
   [domain/challenges.md](domain/challenges.md#the-watch-check-warning); a real failing check cannot be provoked in the
   cluster, so it is covered by tests only)_
+- Focused e-mails (owner's decisions of 30 December 2026): the morning one only what deserves attention today (what can
+  still be saved, what is close to done, badges earned after the evening e-mail, the new challenges as one line), the
+  evening one at 23:00 only the badges earned and the progress made that day, with a shorter wait for the watch so that
+  every attempt ends before midnight. _(done: 0.14.0, see [reports/morning-email.md](reports/morning-email.md) and
+  [reports/evening-email.md](reports/evening-email.md))_
 - Suggested workout that counts towards several challenges at once.
 - Reminder about badge challenges not joined yet, read from `badgeChallenge/available` only (no virtual trails and
   no weekly step challenge), repeated daily, in the morning e-mail only, with a "not interested" action that hides a

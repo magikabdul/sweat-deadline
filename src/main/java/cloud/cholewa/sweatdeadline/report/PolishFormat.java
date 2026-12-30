@@ -99,6 +99,11 @@ final class PolishFormat {
         return counted(BigDecimal.valueOf(count), "dzień", "dni", "dni");
     }
 
+    /** A whole count with its noun in the right form: "1 odznaka", "2 odznaki", "5 odznak". */
+    static String counted(long count, String one, String few, String many) {
+        return counted(BigDecimal.valueOf(count), one, few, many);
+    }
+
     private static String kilometres(BigDecimal metres) {
         return number(metres.divide(THOUSAND), "#,##0.#") + " km";
     }

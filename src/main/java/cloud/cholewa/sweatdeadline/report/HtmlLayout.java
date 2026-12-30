@@ -13,7 +13,6 @@ final class HtmlLayout extends ReportLayout {
     private static final String MUTED = "#62707f";
     private static final String LINE = "#dfe5ea";
     private static final String ACCENT = "#2563a8";
-    private static final String GOOD = "#1f8a4c";
     private static final String WARN = "#b7791f";
     private static final String WARN_BG = "#fbf1dc";
     private static final String CARD = "background:#ffffff;border:1px solid " + LINE + ";border-radius:10px;";
@@ -56,27 +55,43 @@ final class HtmlLayout extends ReportLayout {
     }
 
     @Override
-    void yesterday(Report.Changes day) {
-        changes("Wczoraj, ", day);
+    void overnight(List<String> earned) {
+        badges("Zdobyte w nocy", earned);
+    }
+
+    @Override
+    void earned(List<String> earned) {
+        badges("Zdobyte dziś", earned);
+    }
+
+    private void badges(String title, List<String> earned) {
+        if (earned.isEmpty()) {
+            return;
+        }
+        heading(title);
+        add(BLOCK + CARD + "padding:4px 12px;\">" + TABLE + ">");
+        earned.forEach(name -> add("<tr><td style=\"padding:6px 0;\">🏅 " + escape(name) + "</td></tr>"));
+        add("</table>" + END);
+    }
+
+    @Override
+    void missed(List<String> missed) {
+        names("Wczoraj zakończone bez celu", missed);
     }
 
     @Override
     void doneToday(Report.Changes day) {
-        changes("Dziś, ", day);
+        changes(day);
     }
 
     @Override
-    void watchSync() {
-        muted(EveningNotes.WATCH_SYNC);
+    void quiet() {
+        add(SPACED_CARD + EveningNotes.QUIET + END);
     }
 
     @Override
-    void risks(List<Report.Risk> risks) {
-        heading("Zagrożone jutro");
-        if (risks.isEmpty()) {
-            add(BLOCK + CARD + "padding:12px;\">" + EveningNotes.NOTHING_AT_RISK + END);
-        }
-        risks.forEach(this::risk);
+    void closing(String closing) {
+        muted(closing);
     }
 
     @Override
@@ -88,16 +103,13 @@ final class HtmlLayout extends ReportLayout {
     }
 
     @Override
-    void offers(Report.Offers offers) {
-        if (offers.isEmpty()) {
+    void offers(String offers) {
+        if (offers == null) {
             return;
         }
-        heading("Wyzwania, do których nie dołączyłeś");
-        subheading("Już trwają – każdy dzień zwłoki podnosi potrzebne tempo", offers.running());
-        offers.running().forEach(offer -> offerEntry(offer, WARN));
-        subheading("Startują wkrótce", offers.upcoming());
-        offers.upcoming().forEach(offer -> offerEntry(offer, MUTED));
-        add(MUTED_BLOCK + MUTED + ";\">Dołączasz w Garmin Connect. Niechciane wyzwanie ukryjesz w aplikacji: Nowe wyzwania, Nie interesuje mnie." + END);
+        add(SPACED_CARD + BLOCK + "font-weight:600;\">🆕 Nowe wyzwania" + END + DIV + escape(offers) + END
+            + MUTED_BLOCK + MUTED + ";margin-top:4px;\">Pełna lista jest w aplikacji (Nowe wyzwania); dołączasz w Garmin Connect."
+            + END + END);
     }
 
     @Override
@@ -109,32 +121,11 @@ final class HtmlLayout extends ReportLayout {
             + DIV + escape(StreakLine.of(streaks)) + END + END);
     }
 
-    private void subheading(String text, List<Report.Offer> offers) {
-        if (!offers.isEmpty()) {
-            add(MUTED_BLOCK + MUTED + ";font-weight:600;margin-top:6px;\">" + escape(text) + END);
-        }
-    }
-
-    private void offerEntry(Report.Offer offer, String noteColor) {
-        add(SPACED_CARD
-            + BLOCK + "font-weight:600;\">" + offer.icon() + " " + escape(offer.name()) + END
-            + DIV + escape(offer.detail()) + END
-            + BLOCK + "margin-top:4px;color:" + noteColor + ";\">" + escape(offer.note()) + END + END);
-    }
-
     private void rankingEntry(Report.Ranking entry) {
         add(SPACED_CARD
             + BLOCK + "font-weight:600;\">" + entry.icon() + " " + escape(entry.name()) + END
             + DIV + escape(entry.place()) + END
             + MUTED_BLOCK + MUTED + ";\">" + escape(entry.gap()) + END + END);
-    }
-
-    private void risk(Report.Risk risk) {
-        add(SPACED_CARD
-            + titleRow(risk.icon(), risk.name(), risk.demand())
-            + bar(risk.percent())
-            + MUTED_BLOCK + MUTED + ";\">" + risk.percent() + "% · " + escape(risk.detail()) + END
-            + forecast(risk.forecast()) + END);
     }
 
     private static String forecast(Report.Forecast forecast) {
@@ -161,14 +152,27 @@ final class HtmlLayout extends ReportLayout {
 
     @Override
     void today(Report.Today today) {
-        heading("Plan na dziś");
+        heading("Do uratowania dziś");
         if (today.behind().isEmpty()) {
             add(BLOCK + CARD + "padding:12px;\">Nic do nadrobienia 💪" + END);
         }
         today.behind().forEach(this::card);
-        rows(today.onTrack(), GOOD, "Zgodnie z planem – dziś potrzeba");
-        rows(today.lost(), MUTED, "Nierealne, nie do nadrobienia – dziś potrzeba");
-        muted("Bez tempa: %d · jeszcze nie ruszyły: %d".formatted(today.withoutPace(), today.upcoming()));
+        if (!today.near().isEmpty()) {
+            heading("Prawie gotowe");
+        }
+        today.near().forEach(this::near);
+        String tally = tally(today);
+        if (tally != null) {
+            muted(tally);
+        }
+    }
+
+    private void near(Report.Near near) {
+        add(SPACED_CARD
+            + BLOCK + "font-weight:600;\">" + near.icon() + " " + escape(near.name()) + " <span style=\"color:" + MUTED
+            + ";font-weight:400;\">" + near.percent() + "%</span>" + END
+            + DIV + escape(near.missing()) + END
+            + forecast(near.forecast()) + END);
     }
 
     private void card(Report.Card card) {
@@ -189,39 +193,19 @@ final class HtmlLayout extends ReportLayout {
         return TABLE + " style=\"margin:8px 0;\"><tr>" + filled + empty + "</tr></table>";
     }
 
-    private void rows(List<Report.Row> rows, String color, String title) {
-        if (rows.isEmpty()) {
-            return;
+    private void changes(Report.Changes day) {
+        if (!day.progressed().isEmpty()) {
+            heading("Postęp dziś");
+            add(BLOCK + CARD + "padding:4px 12px;\">" + TABLE + ">");
+            day.progressed().forEach(this::progress);
+            add("</table>" + END);
         }
-        add(BLOCK + CARD + "padding:4px 12px;margin-top:8px;\">" + TABLE + ">"
-            + "<tr><td colspan=\"2\" style=\"padding:6px 0;color:" + color
-            + ";font-weight:600;\">" + title + "</td></tr>");
-        rows.forEach(this::onTrackRow);
-        add("</table>" + END);
-    }
-
-    private void onTrackRow(Report.Row row) {
-        tableRow(row.icon() + " " + escape(row.name()) + " <span style=\"color:" + MUTED + ";\">" + row.percent()
-            + "%</span>" + forecast(row.forecast()), escape(row.requiredToday()));
-    }
-
-    private void changes(String title, Report.Changes day) {
-        heading(title + PolishFormat.day(day.date()));
-        add(BLOCK + CARD + "padding:4px 12px;\">" + TABLE + ">");
-        if (day.progressed().isEmpty()) {
-            add("<tr><td style=\"padding:6px 0;\">Brak zanotowanych postępów.</td></tr>");
-        }
-        day.progressed().forEach(this::progress);
-        add("</table>" + END);
         if (day.unchanged() > 0) {
             muted("Bez postępu: " + day.unchanged());
         }
         names("Brak postępu w niepełnym odczycie", day.incomplete());
         names("Brak danych (to nie znaczy zero)", day.unknown());
         names("Pierwszy odczyt, liczymy od teraz", day.baseline());
-        names("🏅 Zaliczone", day.earned());
-        names("Zakończone bez celu", day.missed());
-        names("🆕 Nowe wyzwania", day.joined());
     }
 
     private void progress(Report.Line line) {

@@ -6,14 +6,14 @@ import java.time.LocalDate;
  * Which of the day's e-mails.
  */
 public enum ReportKind {
-    /** Yesterday's progress and today's plan. */
+    /** What deserves attention today. */
     MORNING {
         @Override
         LocalDate summarised(LocalDate date) {
             return date.minusDays(1);
         }
     },
-    /** What was done today and what is at risk tomorrow. */
+    /** The badges earned and the progress made today. */
     EVENING {
         @Override
         LocalDate summarised(LocalDate date) {

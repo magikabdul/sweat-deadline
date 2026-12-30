@@ -22,27 +22,42 @@ final class TextLayout extends ReportLayout {
     }
 
     @Override
-    void yesterday(Report.Changes day) {
-        changes("WCZORAJ, ", day);
+    void overnight(List<String> earned) {
+        if (!earned.isEmpty()) {
+            section("ZDOBYTE W NOCY");
+            earned.forEach(name -> line("- 🏅 " + name));
+        }
+    }
+
+    @Override
+    void missed(List<String> missed) {
+        if (!missed.isEmpty()) {
+            line("");
+        }
+        names("Wczoraj zakończone bez celu", missed);
+    }
+
+    @Override
+    void earned(List<String> earned) {
+        if (!earned.isEmpty()) {
+            section("ZDOBYTE DZIŚ");
+            earned.forEach(name -> line("- 🏅 " + name));
+        }
     }
 
     @Override
     void doneToday(Report.Changes day) {
-        changes("DZIŚ, ", day);
+        changes(day);
     }
 
     @Override
-    void watchSync() {
-        line("").line(EveningNotes.WATCH_SYNC);
+    void quiet() {
+        line("").line(EveningNotes.QUIET);
     }
 
     @Override
-    void risks(List<Report.Risk> risks) {
-        section("ZAGROŻONE JUTRO");
-        if (risks.isEmpty()) {
-            line(EveningNotes.NOTHING_AT_RISK);
-        }
-        risks.forEach(this::risk);
+    void closing(String closing) {
+        line("").line(closing);
     }
 
     @Override
@@ -54,14 +69,12 @@ final class TextLayout extends ReportLayout {
     }
 
     @Override
-    void offers(Report.Offers offers) {
-        if (offers.isEmpty()) {
-            return;
+    void offers(String offers) {
+        if (offers != null) {
+            section("NOWE WYZWANIA");
+            line(offers);
+            line("Pełna lista jest w aplikacji (Nowe wyzwania); dołączasz w Garmin Connect.");
         }
-        section("WYZWANIA, DO KTÓRYCH NIE DOŁĄCZYŁEŚ");
-        offerGroup("Już trwają – każdy dzień zwłoki podnosi potrzebne tempo:", offers.running());
-        offerGroup("Startują wkrótce:", offers.upcoming());
-        line("").line("Dołączasz w Garmin Connect. Niechciane wyzwanie ukryjesz w aplikacji: Nowe wyzwania, Nie interesuje mnie.");
     }
 
     @Override
@@ -72,27 +85,9 @@ final class TextLayout extends ReportLayout {
         }
     }
 
-    private void offerGroup(String title, List<Report.Offer> offers) {
-        if (!offers.isEmpty()) {
-            line(title);
-        }
-        offers.forEach(this::offerEntry);
-    }
-
-    private void offerEntry(Report.Offer offer) {
-        line("- %s: %s".formatted(offer.name(), offer.detail()));
-        line("  " + offer.note());
-    }
-
     private void rankingEntry(Report.Ranking entry) {
         line("- %s: %s".formatted(entry.name(), entry.place()));
         line("  " + entry.gap());
-    }
-
-    private void risk(Report.Risk risk) {
-        line("- %s: %s (%d%%)".formatted(risk.name(), risk.demand(), risk.percent()));
-        line("  " + risk.detail());
-        forecast(risk.forecast());
     }
 
     private void forecast(Report.Forecast forecast) {
@@ -107,18 +102,17 @@ final class TextLayout extends ReportLayout {
 
     @Override
     void today(Report.Today today) {
-        section("PLAN NA DZIŚ");
+        section("DO URATOWANIA DZIŚ");
         line(today.behind().isEmpty() ? "Nic do nadrobienia." : "Do nadrobienia:");
         today.behind().forEach(this::card);
-        if (!today.onTrack().isEmpty()) {
-            line("").line("Zgodnie z planem (dziś potrzeba):");
+        if (!today.near().isEmpty()) {
+            section("PRAWIE GOTOWE");
         }
-        today.onTrack().forEach(this::row);
-        if (!today.lost().isEmpty()) {
-            line("").line("Nierealne, nie do nadrobienia (dziś potrzeba):");
+        today.near().forEach(this::near);
+        String tally = tally(today);
+        if (tally != null) {
+            line("").line(tally);
         }
-        today.lost().forEach(this::row);
-        line("").line("Bez tempa: %d · jeszcze nie ruszyły: %d".formatted(today.withoutPace(), today.upcoming()));
     }
 
     private void card(Report.Card card) {
@@ -128,15 +122,14 @@ final class TextLayout extends ReportLayout {
         forecast(card.forecast());
     }
 
-    private void row(Report.Row row) {
-        line("- %s: %s (%d%%)".formatted(row.name(), row.requiredToday(), row.percent()));
-        forecast(row.forecast());
+    private void near(Report.Near near) {
+        line("- %s (%d%%): %s".formatted(near.name(), near.percent(), near.missing()));
+        forecast(near.forecast());
     }
 
-    private void changes(String title, Report.Changes day) {
-        section(title + PolishFormat.day(day.date()));
-        if (day.progressed().isEmpty()) {
-            line("Brak zanotowanych postępów.");
+    private void changes(Report.Changes day) {
+        if (!day.progressed().isEmpty()) {
+            section("POSTĘP DZIŚ");
         }
         day.progressed().forEach(this::progress);
         if (day.unchanged() > 0) {
@@ -145,9 +138,6 @@ final class TextLayout extends ReportLayout {
         names("Brak postępu w niepełnym odczycie", day.incomplete());
         names("Brak danych (to nie znaczy zero)", day.unknown());
         names("Pierwszy odczyt, liczymy od teraz", day.baseline());
-        names("Zaliczone", day.earned());
-        names("Zakończone bez celu", day.missed());
-        names("Nowe wyzwania", day.joined());
     }
 
     private void progress(Report.Line item) {

@@ -103,18 +103,17 @@ class ReportDeliveryIT extends IntegrationTest {
     }
 
     @Test
-    void sendsYesterdaysProgressAndTodaysPlanOnceADay() throws Exception {
+    void sendsWhatDeservesAttentionTodayOnceADay() throws Exception {
         ReportDelivery delivery = reports.send(ReportKind.MORNING, ReportTrigger.SCHEDULED).block();
 
         assertThat(delivery.getStatus()).isEqualTo(DeliveryStatus.SENT);
         assertThat(delivery.getStale()).isFalse();
         assertThat(SMTP.getReceivedMessages()).hasSize(1);
         MimeMessage message = SMTP.getReceivedMessages()[0];
-        assertThat(message.getSubject()).isEqualTo("Sweat Deadline · 11 grudnia: do nadrobienia: 2");
+        assertThat(message.getSubject()).isEqualTo("Sweat Deadline · 11 grudnia: do uratowania: 2");
         assertThat(message.getRecipients(Message.RecipientType.TO)[0]).hasToString(RECIPIENT);
         assertThat(message.getFrom()[0]).hasToString(SENDER);
-        // the 06:40-like synchronisation of the report read the same totals, so yesterday is closed and complete
-        assertThat(text(message)).contains("WCZORAJ, 10 grudnia", "Miesiąc kroków", "Bieg na 50 mil: dziś");
+        assertThat(text(message)).contains("DO URATOWANIA DZIŚ", "Bieg na 50 mil: dziś").doesNotContain("WCZORAJ");
 
         Mono<ReportDelivery> again = reports.send(ReportKind.MORNING, ReportTrigger.SCHEDULED);
         assertThatThrownBy(again::block)
@@ -182,7 +181,7 @@ class ReportDeliveryIT extends IntegrationTest {
     @Test
     void sendsTheEveningReportOnceADayBesideTheMorningOne() throws Exception {
         reports.send(ReportKind.MORNING, ReportTrigger.SCHEDULED).block();
-        CLOCK.set(LocalDateTime.of(2026, 12, 11, 21, 0));
+        CLOCK.set(LocalDateTime.of(2026, 12, 11, 23, 0));
         GARMIN.respond(NON_COMPLETED, 200, list(steps("99000.0", null), run("3000.0", null)));
 
         ReportDelivery delivery = reports.send(ReportKind.EVENING, ReportTrigger.SCHEDULED).block();
@@ -191,8 +190,8 @@ class ReportDeliveryIT extends IntegrationTest {
         assertThat(delivery.getStale()).isFalse();
         assertThat(SMTP.getReceivedMessages()).hasSize(2);
         MimeMessage message = SMTP.getReceivedMessages()[1];
-        assertThat(message.getSubject()).startsWith("Sweat Deadline · 11 grudnia wieczorem: zagrożone jutro:");
-        assertThat(text(message)).contains("DZIŚ, 11 grudnia", "+9", "ZAGROŻONE JUTRO", "Bieg na 50 mil: od jutra");
+        assertThat(message.getSubject()).startsWith("Sweat Deadline · 11 grudnia wieczorem: ruch w");
+        assertThat(text(message)).contains("POSTĘP DZIŚ", "+9", "Stan na 23:00").doesNotContain("ZAGROŻONE");
         client.post().uri("/api/report?kind=EVENING").exchange().expectStatus().isEqualTo(HttpStatus.CONFLICT);
         client.get().uri("/api/report").exchange()
             .expectStatus().isOk()
@@ -207,7 +206,7 @@ class ReportDeliveryIT extends IntegrationTest {
 
     @Test
     void sendsTheEveningReportOnScheduleOnlyWhenItIsSwitchedOn() {
-        CLOCK.set(LocalDateTime.of(2026, 12, 11, 21, 0));
+        CLOCK.set(LocalDateTime.of(2026, 12, 11, 23, 0));
 
         new ReportScheduler(reports, properties(false)).eveningReport();
 
@@ -314,8 +313,9 @@ class ReportDeliveryIT extends IntegrationTest {
     }
 
     private static ReportProperties properties(boolean eveningEnabled) {
-        return new ReportProperties(false, "0 0 7 * * *", eveningEnabled, "0 0 21 * * *", SENDER, RECIPIENT, null,
-            Duration.ofSeconds(5), Duration.ofMinutes(10), List.of(), Duration.ofSeconds(5), Duration.ofMillis(100),
+        return new ReportProperties(false, "0 0 7 * * *", eveningEnabled, "0 0 23 * * *", SENDER, RECIPIENT, null,
+            Duration.ofSeconds(5), Duration.ofMinutes(10), List.of(), Duration.ofSeconds(5), Duration.ofSeconds(5),
+            Duration.ofMillis(100),
             Duration.ofHours(9), Duration.ofHours(2));
     }
 
